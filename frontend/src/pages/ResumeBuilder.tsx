@@ -151,6 +151,14 @@ const ResumeBuilder = () => {
       const response = await axiosInstance.post('/resume', {
         ...resumeData,
         skills: resumeData.skills.split(',').map(skill => skill.trim()),
+        experience: resumeData.experience.map((experience, index) => ({
+          ...experience,
+          id: index + 1,
+        })),
+        education: resumeData.education.map((education, index) => ({
+          ...education,
+          id: index + 1,
+        })),
       }, {
         responseType: 'blob', // Para receber o PDF como blob
       });

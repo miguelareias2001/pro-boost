@@ -1,14 +1,24 @@
 const express = require('express');
+const cors = require('cors'); // Adicionado
 const dotenv = require('dotenv');
 const resumeRoutes = require('./routes/resume');
 const cardRoutes = require('./routes/card');
 const signatureRoutes = require('./routes/signature');
+const morgan = require('morgan');
 
 dotenv.config();
 const app = express();
 
 // Middleware
+app.use(cors({
+  origin: 'http://localhost:8080',
+  methods: ['GET', 'POST'], // Métodos permitidos
+  allowedHeaders: ['Content-Type'], // Headers permitidos
+}));
 app.use(express.json());
+
+// Logger
+app.use(morgan('dev'));
 
 // Routes
 app.use('/api/resume', resumeRoutes);
