@@ -1,0 +1,294 @@
+"use client"
+
+import { useState, useEffect } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Separator } from "@/components/ui/separator"
+import { ArrowLeft, CreditCard, FileText, Mail, Package, Shield, Clock } from "lucide-react"
+import { loadStripe } from "@stripe/stripe-js"
+import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js"
+
+const documentOptions = {
+  resume: { title: "Resume", price: 5, icon: FileText },
+  "business-card": { title: "Business Card", price: 2, icon: CreditCard },
+  "email-signature": { title: "Email Signature", price: 2, icon: Mail },
+}
+
+const styles = {
+  modern: "Modern",
+  classic: "Classic",
+  creative: "Creative",
+  minimal: "Minimal",
+  corporate: "Corporate",
+  vibrant: "Vibrant",
+}
+
+const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
+
+function PaymentForm({ amount, types, styles, formData }: any) {
+  const stripe = useStripe()
+  const elements = useElements()
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState(false)
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setLoading(true)
+    setError(null)
+
+    // Cria o Payment Intent no backend
+    const res = await fetch("/api/create-payment-intent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amount, types, styles, formData }),
+    })
+    const data = await res.json()
+    if (!data.clientSecret) {
+      setError("Erro ao criar pagamento.")
+      setLoading(false)
+      return
+    }
+
+    // Confirma o pagamento com Stripe.js
+    const result = await stripe?.confirmCardPayment(data.clientSecret, {
+      payment_method: {
+        card: elements?.getElement(CardElement)!,
+        billing_details: {
+          name: formData?.fullName,
+          email: formData?.email,
+        },
+      },
+    })
+
+    if (result?.error) {
+      setError(result.error.message || "Erro no pagamento.")
+      setLoading(false)
+    } else if (result?.paymentIntent?.status === "succeeded") {
+      setSuccess(true)
+      setLoading(false)
+      // Redireciona ou mostra mensagem de sucesso
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <CardElement options={{ hidePostalCode: true }} className="p-3 border rounded-lg bg-gray-100 dark:bg-gray-800" />
+      {error && <div className="text-red-600 text-sm">{error}</div>}
+      {success ? (
+        <div className="text-green-600 font-bold">Pagamento realizado com sucesso!</div>
+      ) : (
+        <Button type="submit" className="w-full" size="lg" disabled={loading || !stripe || !elements}>
+          {loading ? "A processar..." : `Pagar $${amount / 100}`}
+        </Button>
+      )}
+    </form>
+  )
+}
+
+export default function CheckoutPage() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const selectedTypes = searchParams.getAll("types")
+
+  const [selectedStyles, setSelectedStyles] = useState<string[]>([])
+  const [formData, setFormData] = useState<any>(null)
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    // Load saved data
+    const savedStyles = localStorage.getItem("selectedStyles")
+    const savedFormData = localStorage.getItem("formData")
+
+    if (savedStyles) setSelectedStyles(JSON.parse(savedStyles))
+    if (savedFormData) setFormData(JSON.parse(savedFormData))
+  }, [])
+
+  const calculateTotal = () => {
+    if (selectedTypes.length === 3) return 7 // Complete bundle
+    return selectedTypes.reduce((total, type) => {
+      const option = documentOptions[type as keyof typeof documentOptions]
+      return total + (option?.price || 0)
+    }, 0)
+  }
+
+  const calculateTotalFiles = () => {
+    return selectedTypes.length * selectedStyles.length * 3
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 py-8">
+      <div className="container mx-auto px-4 max-w-6xl">
+        <div className="flex items-center gap-4 mb-8">
+          <Button variant="outline" onClick={() => router.back()} className="flex items-center gap-2">
+            <ArrowLeft className="h-4 w-4" />
+            Back
+          </Button>
+          <div>
+            <h1 className="text-3xl font-bold">Complete Your Order</h1>
+            <p className="text-gray-600 dark:text-gray-400">Review your selection and proceed to payment</p>
+          </div>
+        </div>
+
+        <div className="grid lg:grid-cols-3 gap-8">
+          {/* Order Summary */}
+          <div className="lg:col-span-2 space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Order Summary</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div>
+                  <h3 className="font-semibold mb-4">Selected Documents</h3>
+                  <div className="space-y-3">
+                    {selectedTypes.map((type) => {
+                      const option = documentOptions[type as keyof typeof documentOptions]
+                      const Icon = option.icon
+                      return (
+                        <div
+                          key={type}
+                          className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-lg"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="bg-blue-100 dark:bg-blue-900 p-2 rounded-lg">
+                              <Icon className="h-5 w-5 text-blue-600" />
+                            </div>
+                            <div>
+                              <span className="font-medium">{option.title}</span>
+                              <div className="text-sm text-gray-500">3 AI-generated variations</div>
+                            </div>
+                          </div>
+                          <span className="font-semibold">${option.price}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <Separator />
+
+                <div>
+                  <h3 className="font-semibold mb-4">Selected Styles</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedStyles.map((styleId) => (
+                      <Badge key={styleId} variant="secondary" className="px-3 py-1">
+                        {styles[styleId as keyof typeof styles]}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+
+                <Separator />
+
+                <div>
+                  <h3 className="font-semibold mb-4">Generation Details</h3>
+                  <div className="grid md:grid-cols-3 gap-4 text-center">
+                    <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg">
+                      <div className="text-2xl font-bold text-blue-600">{calculateTotalFiles()}</div>
+                      <div className="text-sm text-gray-600 dark:text-gray-400">Total Files</div>
+                    </div>
+                    <div className="bg-green-50 dark:bg-green-900/20 p-4 rounded-lg">
+                      <div className="text-2xl font-bold text-green-600">{selectedStyles.length}</div>
+                      <div className="text-sm text-gray-600 dark:text-gray-400">Styles Applied</div>
+                    </div>
+                    <div className="bg-purple-50 dark:bg-purple-900/20 p-4 rounded-lg">
+                      <div className="text-2xl font-bold text-purple-600">3</div>
+                      <div className="text-sm text-gray-600 dark:text-gray-400">Variations Each</div>
+                    </div>
+                  </div>
+                </div>
+
+                {selectedTypes.length === 3 && (
+                  <div className="bg-green-50 dark:bg-green-900/20 p-4 rounded-lg border border-green-200 dark:border-green-800">
+                    <div className="flex items-center gap-3">
+                      <div className="bg-green-100 dark:bg-green-900/30 p-2 rounded-full">
+                        <Package className="h-5 w-5 text-green-600" />
+                      </div>
+                      <div>
+                        <div className="font-semibold text-green-700 dark:text-green-300">Complete Bundle Discount</div>
+                        <div className="text-sm text-green-600 dark:text-green-400">
+                          Save $2 with the complete package!
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Payment Section */}
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Payment Summary</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  {selectedTypes.map((type) => {
+                    const option = documentOptions[type as keyof typeof documentOptions]
+                    return (
+                      <div key={type} className="flex justify-between text-sm">
+                        <span>{option.title}</span>
+                        <span>${option.price}</span>
+                      </div>
+                    )
+                  })}
+                  {selectedTypes.length === 3 && (
+                    <div className="flex justify-between text-sm text-green-600 font-medium">
+                      <span>Bundle Discount</span>
+                      <span>-$2</span>
+                    </div>
+                  )}
+                </div>
+
+                <Separator />
+
+                <div className="flex justify-between items-center text-lg font-bold">
+                  <span>Total:</span>
+                  <span className="text-2xl text-blue-600">${calculateTotal()}</span>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <CreditCard className="h-5 w-5" />
+                  Payment Method
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <Elements stripe={stripePromise}>
+                  <PaymentForm amount={calculateTotal() * 100} types={selectedTypes} styles={selectedStyles} formData={formData} />
+                </Elements>
+
+                <div className="flex items-center gap-2 text-xs text-gray-500 justify-center">
+                  <Shield className="h-3 w-3" />
+                  <span>Secure payment powered by Stripe</span>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-gray-50 dark:bg-gray-800">
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 mb-2">
+                  <Clock className="h-4 w-4" />
+                  <span className="font-medium">What happens next?</span>
+                </div>
+                <ul className="text-xs text-gray-500 space-y-1">
+                  <li>• Payment processing (instant)</li>
+                  <li>• AI document generation (2-3 minutes)</li>
+                  <li>• Download ready files</li>
+                  <li>• Email confirmation sent</li>
+                </ul>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
