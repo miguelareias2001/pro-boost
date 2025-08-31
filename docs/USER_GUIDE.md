@@ -1,102 +1,58 @@
 # User Guide
 
-This comprehensive guide will walk you through using Pro Boost to generate professional documents with AI.
+This guide explains how to use Pro Boost to generate professional documents.
 
-## Overview
+## What Pro Boost Does
 
-Pro Boost is designed to help you create professional documents quickly and easily. The application uses artificial intelligence to generate high-quality resumes, business cards, and email signatures based on your personal information and style preferences.
+Pro Boost uses Google's Gemini AI to generate three types of professional documents:
+- **Resumes** (PDF format) - $5 for 3 variations
+- **Business Cards** (HTML format) - $2 for 3 variations  
+- **Email Signatures** (HTML format) - $2 for 3 variations
 
-## Getting Started
+## How to Use
 
-### Step 1: Access the Application
+### 1. Select Document Types
+- Visit the home page
+- Click on the document types you want (Resume, Business Card, Email Signature)
+- See the total price update automatically
+- Bundle discount: All 3 types for $7 (save $2)
 
-1. Open your web browser
-2. Navigate to the Pro Boost application (typically `http://localhost:3000` for local development)
-3. You'll see the home page with document type options
-
-### Step 2: Select Document Types
-
-![Document Selection](../images/document-selection.png)
-
-**Available Document Types:**
-
-- **Resume** ($5) - Professional resumes in PDF format
-  - ATS-friendly formatting
-  - Professional layouts  
-  - Customizable sections
-  - Generates 3 unique variations
-
-- **Business Card** ($2) - Business cards in HTML format
-  - Modern designs
-  - Contact optimization
-  - Print-ready formats (3.5" x 2" or 89mm x 51mm)
-  - Generates 3 unique variations
-
-- **Email Signature** ($2) - Email signatures in HTML format
-  - Email client compatible
-  - Professional branding
-  - Social media links
-  - Generates 3 unique variations
-
-**How to Select:**
-- Click on any document type card to select it
-- You can select multiple document types
-- Selected cards will be highlighted with a blue border
-- The total price updates automatically
-
-### Step 3: Choose Your Styles
-
-![Style Selection](../images/style-selection.png)
-
-**Available Styles:**
-
-1. **Modern** - Clean, contemporary designs with smooth lines and modern typography
-2. **Classic** - Traditional, timeless layouts that work well in conservative industries
-3. **Creative** - Unique, eye-catching designs that help you stand out
-4. **Minimal** - Simple, elegant formatting with plenty of white space
-5. **Corporate** - Professional, business-focused styling for corporate environments
-6. **Vibrant** - Bold, colorful designs that make a strong impression
-
-**Style Selection Rules:**
-- You can select up to 3 different styles
+### 2. Choose Styles
+- Select up to 3 styles from: Modern, Classic, Creative, Minimal, Corporate, Vibrant
 - Each style generates 3 unique variations of your documents
-- Preview available for each style
-- Selected styles are highlighted and show a checkmark
+- You can mix and match styles
 
-**Pro Tip:** Choose styles that match your industry and personal brand. Conservative industries may prefer Classic or Corporate, while creative fields might benefit from Creative or Vibrant styles.
+### 3. Fill Out Information
+The form adapts based on your selections:
 
-### Step 4: Fill Out Your Information
+**Personal Info (all documents):**
+- Full name, email, phone, address
+- Website and LinkedIn (optional)
 
-![Form Page](../images/form-page.png)
+**Resume-specific:**
+- Professional summary
+- Work experience (company, position, duration, description)
+- Education (institution, degree, year)
+- Skills list
 
-The form is dynamically customized based on your selected document types:
+**Business Card/Email Signature:**
+- Job title
+- Company name
+- Department (email signatures only)
 
-#### Personal Information (Required for all documents)
-- **Full Name**: Your complete name as it should appear
-- **Email**: Professional email address
-- **Phone**: Phone number with country code
-- **Address**: City and state/country
-- **Website**: Personal or portfolio website (optional)
-- **LinkedIn**: LinkedIn profile URL (optional)
+### 4. Payment & Generation
+- Review your order and complete payment via Stripe
+- Watch the AI generate your documents in real-time
+- Download completed documents:
+  - Resumes as PDF files
+  - Business cards and email signatures as HTML files
 
-#### Resume-Specific Fields (if Resume selected)
-- **Professional Summary**: Brief overview of your experience and goals
-- **Work Experience**: 
-  - Company name
-  - Job position/title
-  - Duration (e.g., "Jan 2020 - Present")
-  - Job description and achievements
-  - Use the "+" button to add multiple positions
-- **Education**:
-  - Institution name
-  - Degree and field of study
-  - Graduation year
-  - Add multiple entries as needed
-- **Skills**: Add individual skills using the input field and "+" button
+## Tips
 
-#### Business Card Specific Fields (if Business Card selected)
-- **Job Title**: Your current position or professional title
-- **Company**: Company or organization name
+- **Resume**: Focus on quantifiable achievements in work experience
+- **Business Card**: Keep contact information current and professional
+- **Email Signature**: Include department for larger organizations
+- **Styles**: Choose styles appropriate for your industry
 
 #### Email Signature Specific Fields (if Email Signature selected)
 - **Department**: Your department within the organization
@@ -108,8 +64,6 @@ The form is dynamically customized based on your selected document types:
 - Review your information for accuracy before proceeding
 
 ### Step 5: Review and Payment
-
-![Checkout Page](../images/checkout-page.png)
 
 **Order Review:**
 - Review selected document types and styles
@@ -131,8 +85,6 @@ The form is dynamically customized based on your selected document types:
 
 ### Step 6: Document Generation
 
-![Generation Page](../images/generation-page.png)
-
 **Generation Process:**
 1. **AI Processing**: Google's Gemini AI creates your documents
 2. **Style Application**: Each selected style is applied with unique variations
@@ -152,13 +104,9 @@ The form is dynamically customized based on your selected document types:
 
 ### Step 7: Download Your Documents
 
-![Download Page](../images/download-page.png)
-
 **Download Options:**
-- **Individual Downloads**: Download each document separately
-- **Bulk Download**: Download all documents in a ZIP file
+- **Individual Downloads**: Download each document separately  
 - **Preview**: View documents before downloading
-- **Regenerate**: Request new variations if needed
 
 **File Formats:**
 - **Resumes**: PDF format, optimized for printing and ATS systems
