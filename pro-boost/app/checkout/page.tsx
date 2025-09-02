@@ -10,6 +10,40 @@ import { ArrowLeft, CreditCard, FileText, Mail, Package, Shield, Clock } from "l
 import { loadStripe } from "@stripe/stripe-js"
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js"
 
+type DocumentType = "resume" | "business-card" | "email-signature"
+
+interface FormData {
+  fullName: string
+  email: string
+  phone: string
+  address: string
+  website: string
+  linkedin: string
+  professionalSummary: string
+  experience: Array<{
+    company: string
+    position: string
+    duration: string
+    description: string
+  }>
+  education: Array<{
+    institution: string
+    degree: string
+    year: string
+  }>
+  skills: string[]
+  jobTitle: string
+  company: string
+  department: string
+}
+
+interface PaymentFormProps {
+  amount: number
+  types: DocumentType[]
+  styles: string[]
+  formData: FormData
+}
+
 const documentOptions = {
   resume: { title: "Resume", price: 5, icon: FileText },
   "business-card": { title: "Business Card", price: 2, icon: CreditCard },
@@ -27,7 +61,7 @@ const styles = {
 
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
 
-function PaymentForm({ amount, types, styles, formData }: any) {
+function PaymentForm({ amount, types, styles, formData }: PaymentFormProps) {
   const stripe = useStripe()
   const elements = useElements()
   const [loading, setLoading] = useState(false)
@@ -52,10 +86,16 @@ function PaymentForm({ amount, types, styles, formData }: any) {
       return
     }
 
+    const cardElement = elements?.getElement(CardElement)
+    if (!cardElement) {
+      setError("Card element not found")
+      return
+    }
+
     // Confirma o pagamento com Stripe.js
     const result = await stripe?.confirmCardPayment(data.clientSecret, {
       payment_method: {
-        card: elements?.getElement(CardElement)!,
+        card: cardElement,
         billing_details: {
           name: formData?.fullName,
           email: formData?.email,
@@ -94,8 +134,7 @@ export default function CheckoutPage() {
   const selectedTypes = searchParams.getAll("types")
 
   const [selectedStyles, setSelectedStyles] = useState<string[]>([])
-  const [formData, setFormData] = useState<any>(null)
-  const [loading, setLoading] = useState(false)
+  const [formData, setFormData] = useState<FormData | null>(null)
 
   useEffect(() => {
     // Load saved data

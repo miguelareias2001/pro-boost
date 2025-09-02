@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { ArrowLeft, ArrowRight, Plus, X, User, Briefcase, GraduationCap, Award } from "lucide-react"
+import { ArrowLeft, ArrowRight, Plus, X, User, Briefcase, GraduationCap, Award, Loader2 } from "lucide-react"
 
 type FormData = {
   // Personal information
@@ -63,8 +63,10 @@ export default function FormPage() {
   })
 
   const [skillInput, setSkillInput] = useState("")
+  const [errors, setErrors] = useState<Partial<Record<keyof FormData, string>>>({})
+  const [isValidating, setIsValidating] = useState(false)
 
-  const handleInputChange = (field: keyof FormData, value: any) => {
+  const handleInputChange = (field: keyof FormData, value: string | string[] | Array<{company: string, position: string, duration: string, description: string}> | Array<{institution: string, degree: string, year: string}>) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
   }
 
@@ -113,7 +115,64 @@ export default function FormPage() {
     }))
   }
 
+  const validateField = (field: keyof FormData, value: string): string | null => {
+    switch (field) {
+      case 'fullName':
+        return value.trim().length < 2 ? 'Full name must be at least 2 characters' : null
+      case 'email':
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+        return !emailRegex.test(value) ? 'Please enter a valid email address' : null
+      case 'professionalSummary':
+        if (needsResumeFields && value.trim().length < 50) {
+          return 'Professional summary should be at least 50 characters for better resume quality'
+        }
+        return null
+      default:
+        return null
+    }
+  }
+
+  const validateForm = (): boolean => {
+    const newErrors: Partial<Record<keyof FormData, string>> = {}
+    
+    // Always required fields
+    const fullNameError = validateField('fullName', formData.fullName)
+    if (fullNameError) newErrors.fullName = fullNameError
+    
+    const emailError = validateField('email', formData.email)
+    if (emailError) newErrors.email = emailError
+    
+    // Resume-specific validations
+    if (needsResumeFields) {
+      const summaryError = validateField('professionalSummary', formData.professionalSummary)
+      if (summaryError) newErrors.professionalSummary = summaryError
+      
+      // Check if at least one work experience is filled
+      const hasValidExperience = formData.experience.some(exp => 
+        exp.company.trim() && exp.position.trim() && exp.duration.trim()
+      )
+      if (!hasValidExperience) {
+        newErrors.experience = 'Please add at least one work experience entry'
+      }
+      
+      // Check if at least 3 skills are added
+      if (formData.skills.length < 3) {
+        newErrors.skills = 'Please add at least 3 skills for a complete resume'
+      }
+    }
+    
+    setErrors(newErrors)
+    return Object.keys(newErrors).length === 0
+  }
+
   const handleContinue = () => {
+    setIsValidating(true)
+    
+    if (!validateForm()) {
+      setIsValidating(false)
+      return
+    }
+
     // Save data to localStorage for next step
     localStorage.setItem("formData", JSON.stringify(formData))
 
@@ -161,7 +220,9 @@ export default function FormPage() {
                     onChange={(e) => handleInputChange("fullName", e.target.value)}
                     placeholder="John Doe"
                     required
+                    className={errors.fullName ? "border-red-500" : ""}
                   />
+                  {errors.fullName && <p className="text-red-500 text-sm mt-1">{errors.fullName}</p>}
                 </div>
                 <div>
                   <Label htmlFor="email">Email Address *</Label>
@@ -172,7 +233,9 @@ export default function FormPage() {
                     onChange={(e) => handleInputChange("email", e.target.value)}
                     placeholder="john@example.com"
                     required
+                    className={errors.email ? "border-red-500" : ""}
                   />
+                  {errors.email && <p className="text-red-500 text-sm mt-1">{errors.email}</p>}
                 </div>
                 <div>
                   <Label htmlFor="phone">Phone Number</Label>
@@ -272,8 +335,10 @@ export default function FormPage() {
                     value={formData.professionalSummary}
                     onChange={(e) => handleInputChange("professionalSummary", e.target.value)}
                     rows={4}
-                    className="resize-none"
+                    className={`resize-none ${errors.professionalSummary ? "border-red-500" : ""}`}
                   />
+                  {errors.professionalSummary && <p className="text-red-500 text-sm mt-1">{errors.professionalSummary}</p>}
+                  <p className="text-sm text-gray-500 mt-1">Current length: {formData.professionalSummary.length} characters (recommended: 50+)</p>
                 </CardContent>
               </Card>
 
@@ -355,6 +420,7 @@ export default function FormPage() {
                     <Plus className="h-4 w-4" />
                     Add Experience
                   </Button>
+                  {errors.experience && <p className="text-red-500 text-sm mt-2">{errors.experience}</p>}
                 </CardContent>
               </Card>
 
@@ -462,15 +528,31 @@ export default function FormPage() {
                       </div>
                     ))}
                   </div>
+                  {errors.skills && <p className="text-red-500 text-sm mt-2">{errors.skills}</p>}
+                  <p className="text-sm text-gray-500 mt-1">Skills added: {formData.skills.length} (recommended: 3+)</p>
                 </CardContent>
               </Card>
             </>
           )}
 
           <div className="flex justify-end pt-6">
-            <Button onClick={handleContinue} size="lg" className="flex items-center gap-2">
-              Continue to Styles
-              <ArrowRight className="h-4 w-4" />
+            <Button 
+              onClick={handleContinue} 
+              size="lg" 
+              className="flex items-center gap-2"
+              disabled={isValidating}
+            >
+              {isValidating ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Validating...
+                </>
+              ) : (
+                <>
+                  Continue to Styles
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
             </Button>
           </div>
         </div>

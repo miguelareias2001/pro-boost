@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -17,6 +17,31 @@ import {
   RefreshCw,
   AlertCircle,
 } from "lucide-react"
+
+interface FormData {
+  fullName: string
+  email: string
+  phone: string
+  address: string
+  website: string
+  linkedin: string
+  professionalSummary: string
+  experience: Array<{
+    company: string
+    position: string
+    duration: string
+    description: string
+  }>
+  education: Array<{
+    institution: string
+    degree: string
+    year: string
+  }>
+  skills: string[]
+  jobTitle: string
+  company: string
+  department: string
+}
 
 type GeneratedFile = {
   id: string
@@ -49,7 +74,7 @@ export default function GeneratePage() {
   const selectedTypes = searchParams.getAll("types")
 
   const [selectedStyles, setSelectedStyles] = useState<string[]>([])
-  const [formData, setFormData] = useState<any>(null)
+  const [formData, setFormData] = useState<FormData | null>(null)
   const [progress, setProgress] = useState(0)
   const [currentStep, setCurrentStep] = useState("")
   const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([])
@@ -69,9 +94,9 @@ export default function GeneratePage() {
     if (selectedStyles.length > 0 && formData) {
       startGeneration()
     }
-  }, [selectedStyles, formData])
+  }, [selectedStyles, formData, startGeneration])
 
-  const startGeneration = async () => {
+  const startGeneration = useCallback(async () => {
     const totalFiles = selectedTypes.length * selectedStyles.length * 3
     let completedFiles = 0
     setError(null)
@@ -153,9 +178,9 @@ export default function GeneratePage() {
 
     setCurrentStep("Generation complete!")
     setIsComplete(true)
-  }
+  }, [selectedTypes, selectedStyles, formData])
 
-  const generatePDF = async (htmlContent: string, filename: string) => {
+  const generatePDF = async (htmlContent: string, _filename: string) => {
     try {
       // Import jsPDF dynamically to avoid SSR issues
       const { jsPDF } = await import("jspdf")
@@ -481,7 +506,7 @@ export default function GeneratePage() {
           <Card className="mt-8 bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800">
             <CardContent className="pt-6">
               <div className="text-center">
-                <h3 className="font-semibold text-blue-900 dark:text-blue-100 mb-2">What's Next?</h3>
+                <h3 className="font-semibold text-blue-900 dark:text-blue-100 mb-2">What&apos;s Next?</h3>
                 <p className="text-sm text-blue-700 dark:text-blue-300 mb-4">
                   Your documents are ready! PDF files are generated as actual PDFs that can be opened in any PDF reader.
                 </p>
