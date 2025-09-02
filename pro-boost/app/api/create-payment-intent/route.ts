@@ -1,13 +1,33 @@
 import { type NextRequest, NextResponse } from "next/server"
 import Stripe from "stripe"
+import type { PaymentIntentRequest } from "@/lib/types"
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: "2025-05-28.basil",
-})
+// Initialize Stripe with proper error handling for missing API key
+const stripe = process.env.STRIPE_SECRET_KEY 
+  ? new Stripe(process.env.STRIPE_SECRET_KEY, {
+      apiVersion: "2024-06-20", // Use stable API version
+    })
+  : null
 
 export async function POST(req: NextRequest) {
   try {
-    const { amount, types, styles, formData } = await req.json()
+    // Check if Stripe is properly configured
+    if (!stripe) {
+      return NextResponse.json(
+        { error: "Stripe API key not configured. Please add STRIPE_SECRET_KEY to environment variables." },
+        { status: 500 }
+      )
+    }
+
+    const { amount, types, styles, formData }: PaymentIntentRequest = await req.json()
+
+    // Validate required parameters
+    if (!amount || !types || !formData) {
+      return NextResponse.json(
+        { error: "Missing required parameters: amount, types, and formData are required." },
+        { status: 400 }
+      )
+    }
 
     // Create Payment Intent
     const paymentIntent = await stripe.paymentIntents.create({
@@ -16,8 +36,8 @@ export async function POST(req: NextRequest) {
       metadata: {
         types: JSON.stringify(types),
         styles: JSON.stringify(styles),
-        customerName: formData.fullName,
-        customerEmail: formData.email,
+        customerName: formData.fullName || "Unknown",
+        customerEmail: formData.email || "Unknown",
       },
     })
 
@@ -26,6 +46,18 @@ export async function POST(req: NextRequest) {
     })
   } catch (error) {
     console.error("Stripe error:", error)
-    return NextResponse.json({ error: "Payment processing error" }, { status: 500 })
+    
+    // Provide more detailed error information
+    if (error instanceof Error) {
+      return NextResponse.json(
+        { error: `Payment processing error: ${error.message}` },
+        { status: 500 }
+      )
+    }
+    
+    return NextResponse.json(
+      { error: "Payment processing error" },
+      { status: 500 }
+    )
   }
 }

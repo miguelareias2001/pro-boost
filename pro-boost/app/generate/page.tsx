@@ -17,42 +17,7 @@ import {
   RefreshCw,
   AlertCircle,
 } from "lucide-react"
-
-interface FormData {
-  fullName: string
-  email: string
-  phone: string
-  address: string
-  website: string
-  linkedin: string
-  professionalSummary: string
-  experience: Array<{
-    company: string
-    position: string
-    duration: string
-    description: string
-  }>
-  education: Array<{
-    institution: string
-    degree: string
-    year: string
-  }>
-  skills: string[]
-  jobTitle: string
-  company: string
-  department: string
-}
-
-type GeneratedFile = {
-  id: string
-  type: string
-  style: string
-  variation: number
-  filename: string
-  content: string
-  format: "pdf" | "html"
-  size: string
-}
+import type { DocumentType, FormData, StyleType, GeneratedFile } from "@/lib/types"
 
 const documentOptions = {
   resume: { title: "Resume", icon: FileText, format: "pdf" as const },
@@ -71,9 +36,9 @@ const styles = {
 
 export default function GeneratePage() {
   const searchParams = useSearchParams()
-  const selectedTypes = searchParams.getAll("types")
+  const selectedTypes = searchParams.getAll("types") as DocumentType[]
 
-  const [selectedStyles, setSelectedStyles] = useState<string[]>([])
+  const [selectedStyles, setSelectedStyles] = useState<StyleType[]>([])
   const [formData, setFormData] = useState<FormData | null>(null)
   const [progress, setProgress] = useState(0)
   const [currentStep, setCurrentStep] = useState("")

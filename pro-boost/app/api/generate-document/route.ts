@@ -1,10 +1,11 @@
 import { google } from "@ai-sdk/google"
 import { generateText } from "ai"
 import { type NextRequest, NextResponse } from "next/server"
+import type { GenerateDocumentRequest, GenerateDocumentResponse } from "@/lib/types"
 
-export async function POST(req: NextRequest) {
+export async function POST(req: NextRequest): Promise<NextResponse<GenerateDocumentResponse>> {
   try {
-    const { type, formData, style, variation } = await req.json()
+    const { type, formData, style, variation }: GenerateDocumentRequest = await req.json()
 
     // Validate required environment variable
     if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {

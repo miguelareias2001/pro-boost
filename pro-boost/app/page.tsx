@@ -7,33 +7,35 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox"
 import { FileText, CreditCard, Mail, Package, Sparkles } from "lucide-react"
 import { ThemeToggle } from "@/components/theme-toggle"
+import type { DocumentType, DocumentOption } from "@/lib/types"
 
-type DocumentType = "resume" | "business-card" | "email-signature"
-
-const documentOptions = [
+const documentOptions: DocumentOption[] = [
   {
-    id: "resume" as DocumentType,
+    id: "resume",
     title: "Resume",
     description: "Generate 3 professional versions in PDF format",
     price: 5,
     icon: FileText,
     features: ["ATS-friendly formatting", "Professional layouts", "Customizable sections"],
+    format: "pdf",
   },
   {
-    id: "business-card" as DocumentType,
+    id: "business-card",
     title: "Business Card",
     description: "Generate 3 versions in HTML format",
     price: 2,
     icon: CreditCard,
     features: ["Modern designs", "Contact optimization", "Print-ready formats"],
+    format: "html",
   },
   {
-    id: "email-signature" as DocumentType,
+    id: "email-signature",
     title: "Email Signature",
     description: "Generate 3 versions in HTML format",
     price: 2,
     icon: Mail,
     features: ["Email client compatible", "Professional branding", "Social media links"],
+    format: "html",
   },
 ]
 

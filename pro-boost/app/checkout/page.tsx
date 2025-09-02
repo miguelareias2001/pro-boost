@@ -9,39 +9,13 @@ import { Separator } from "@/components/ui/separator"
 import { ArrowLeft, CreditCard, FileText, Mail, Package, Shield, Clock } from "lucide-react"
 import { loadStripe } from "@stripe/stripe-js"
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js"
-
-type DocumentType = "resume" | "business-card" | "email-signature"
-
-interface FormData {
-  fullName: string
-  email: string
-  phone: string
-  address: string
-  website: string
-  linkedin: string
-  professionalSummary: string
-  experience: Array<{
-    company: string
-    position: string
-    duration: string
-    description: string
-  }>
-  education: Array<{
-    institution: string
-    degree: string
-    year: string
-  }>
-  skills: string[]
-  jobTitle: string
-  company: string
-  department: string
-}
+import type { DocumentType, FormData, StyleType } from "@/lib/types"
 
 interface PaymentFormProps {
   amount: number
   types: DocumentType[]
-  styles: string[]
-  formData: FormData
+  styles: StyleType[]
+  formData: FormData | null
 }
 
 const documentOptions = {
@@ -109,7 +83,15 @@ function PaymentForm({ amount, types, styles, formData }: PaymentFormProps) {
     } else if (result?.paymentIntent?.status === "succeeded") {
       setSuccess(true)
       setLoading(false)
-      // Redireciona ou mostra mensagem de sucesso
+      
+      // Redirect to generate page after successful payment
+      const params = new URLSearchParams()
+      types.forEach((type) => params.append("types", type))
+      
+      // Small delay to show success message
+      setTimeout(() => {
+        window.location.href = `/generate?${params.toString()}`
+      }, 2000)
     }
   }
 
@@ -118,10 +100,13 @@ function PaymentForm({ amount, types, styles, formData }: PaymentFormProps) {
       <CardElement options={{ hidePostalCode: true }} className="p-3 border rounded-lg bg-gray-100 dark:bg-gray-800" />
       {error && <div className="text-red-600 text-sm">{error}</div>}
       {success ? (
-        <div className="text-green-600 font-bold">Pagamento realizado com sucesso!</div>
+        <div className="space-y-4">
+          <div className="text-green-600 font-bold text-center">Payment successful!</div>
+          <div className="text-sm text-center text-gray-600">Redirecting to document generation...</div>
+        </div>
       ) : (
         <Button type="submit" className="w-full" size="lg" disabled={loading || !stripe || !elements}>
-          {loading ? "A processar..." : `Pagar $${amount / 100}`}
+          {loading ? "Processing..." : `Pay $${amount / 100}`}
         </Button>
       )}
     </form>
@@ -131,9 +116,9 @@ function PaymentForm({ amount, types, styles, formData }: PaymentFormProps) {
 export default function CheckoutPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const selectedTypes = searchParams.getAll("types")
+  const selectedTypes = searchParams.getAll("types") as DocumentType[]
 
-  const [selectedStyles, setSelectedStyles] = useState<string[]>([])
+  const [selectedStyles, setSelectedStyles] = useState<StyleType[]>([])
   const [formData, setFormData] = useState<FormData | null>(null)
 
   useEffect(() => {

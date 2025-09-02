@@ -8,43 +8,12 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { ArrowLeft, ArrowRight, Plus, X, User, Briefcase, GraduationCap, Award, Loader2 } from "lucide-react"
-
-type FormData = {
-  // Personal information
-  fullName: string
-  email: string
-  phone: string
-  address: string
-  website: string
-  linkedin: string
-
-  // For resume
-  professionalSummary: string
-  experience: Array<{
-    company: string
-    position: string
-    duration: string
-    description: string
-  }>
-  education: Array<{
-    institution: string
-    degree: string
-    year: string
-  }>
-  skills: string[]
-
-  // For business card
-  jobTitle: string
-  company: string
-
-  // For email signature
-  department: string
-}
+import type { FormData, ExperienceEntry, EducationEntry, DocumentType } from "@/lib/types"
 
 export default function FormPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const selectedTypes = searchParams.getAll("types")
+  const selectedTypes = searchParams.getAll("types") as DocumentType[]
 
   const [formData, setFormData] = useState<FormData>({
     fullName: "",
@@ -66,7 +35,7 @@ export default function FormPage() {
   const [errors, setErrors] = useState<Partial<Record<keyof FormData, string>>>({})
   const [isValidating, setIsValidating] = useState(false)
 
-  const handleInputChange = (field: keyof FormData, value: string | string[] | Array<{company: string, position: string, duration: string, description: string}> | Array<{institution: string, degree: string, year: string}>) => {
+  const handleInputChange = (field: keyof FormData, value: string | string[] | ExperienceEntry[] | EducationEntry[]) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
   }
 
