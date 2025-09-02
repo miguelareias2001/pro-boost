@@ -180,84 +180,210 @@ export default function GeneratePage() {
     setIsComplete(true)
   }, [selectedTypes, selectedStyles, formData])
 
-  const generatePDF = async (htmlContent: string, _filename: string) => {
+  const generatePDF = async (htmlContent: string, filename: string) => {
     try {
       // Import jsPDF dynamically to avoid SSR issues
       const { jsPDF } = await import("jspdf")
 
-      // Create a temporary div to render HTML
-      const tempDiv = document.createElement("div")
-      tempDiv.innerHTML = htmlContent
-      tempDiv.style.position = "absolute"
-      tempDiv.style.left = "-9999px"
-      tempDiv.style.width = "800px"
-      tempDiv.style.fontFamily = "Arial, sans-serif"
-      tempDiv.style.fontSize = "14px"
-      tempDiv.style.lineHeight = "1.6"
-      tempDiv.style.color = "#000"
-      tempDiv.style.background = "#fff"
-      tempDiv.style.padding = "40px"
-      document.body.appendChild(tempDiv)
+      // Parse form data from localStorage to create structured PDF
+      const savedFormData = localStorage.getItem("formData")
+      const formData = savedFormData ? JSON.parse(savedFormData) : null
 
-      // Create PDF
+      // Create PDF with better formatting for resumes
       const pdf = new jsPDF("p", "mm", "a4")
       const pageWidth = pdf.internal.pageSize.getWidth()
       const pageHeight = pdf.internal.pageSize.getHeight()
-
-      // Extract text content and format it
-      const textContent = tempDiv.innerText || tempDiv.textContent || ""
-      const lines = textContent.split("\n").filter((line) => line.trim())
-
-      let yPosition = 20
-      const lineHeight = 7
       const margin = 20
       const maxWidth = pageWidth - margin * 2
+      let yPosition = margin
 
-      // Add content to PDF
-      pdf.setFontSize(16)
-      pdf.setFont(undefined, "bold")
-
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim()
-        if (!line) continue
-
-        // Check if we need a new page
-        if (yPosition > pageHeight - 30) {
-          pdf.addPage()
-          yPosition = 20
-        }
-
-        // Determine if this is a header (first few lines or lines that look like headers)
-        const isHeader = i < 3 || (line.length < 50 && !line.includes("."))
-
-        if (isHeader) {
-          pdf.setFontSize(14)
-          pdf.setFont(undefined, "bold")
-        } else {
-          pdf.setFontSize(11)
-          pdf.setFont(undefined, "normal")
-        }
-
-        // Split long lines
-        const splitLines = pdf.splitTextToSize(line, maxWidth)
-
-        for (const splitLine of splitLines) {
+      // Helper function to add text with automatic line wrapping
+      const addText = (text: string, fontSize: number, isBold: boolean = false, indent: number = 0) => {
+        pdf.setFontSize(fontSize)
+        pdf.setFont(undefined, isBold ? "bold" : "normal")
+        
+        const lines = pdf.splitTextToSize(text, maxWidth - indent)
+        
+        for (const line of lines) {
+          // Check if we need a new page
           if (yPosition > pageHeight - 30) {
             pdf.addPage()
-            yPosition = 20
+            yPosition = margin
           }
-          pdf.text(splitLine, margin, yPosition)
-          yPosition += lineHeight
+          
+          pdf.text(line, margin + indent, yPosition)
+          yPosition += fontSize * 0.35 + 2 // Better line spacing based on font size
         }
-
-        // Add extra space after headers
-        if (isHeader) {
-          yPosition += 3
-        }
+        
+        return yPosition
       }
 
-      // Clean up
-      document.body.removeChild(tempDiv)
+      // Helper function to add section spacing
+      const addSectionSpacing = () => {
+        yPosition += 8
+      }
+
+      if (formData && filename.includes("resume")) {
+        // Generate structured resume PDF
+        
+        // Header - Name and Contact Info
+        if (formData.fullName) {
+          addText(formData.fullName.toUpperCase(), 20, true)
+          yPosition += 4
+        }
+        
+        // Contact information on one line if possible
+        const contactInfo = []
+        if (formData.email) contactInfo.push(formData.email)
+        if (formData.phone) contactInfo.push(formData.phone)
+        if (formData.address) contactInfo.push(formData.address)
+        
+        if (contactInfo.length > 0) {
+          addText(contactInfo.join(" • "), 11, false)
+        }
+        
+        // Links
+        const links = []
+        if (formData.website) links.push(formData.website)
+        if (formData.linkedin) links.push(formData.linkedin)
+        
+        if (links.length > 0) {
+          addText(links.join(" • "), 11, false)
+        }
+        
+        addSectionSpacing()
+
+        // Professional Summary
+        if (formData.professionalSummary && formData.professionalSummary.trim()) {
+          addText("PROFESSIONAL SUMMARY", 14, true)
+          yPosition += 2
+          addText(formData.professionalSummary.trim(), 11, false)
+          addSectionSpacing()
+        }
+
+        // Work Experience
+        if (formData.experience && formData.experience.length > 0) {
+          const validExperience = formData.experience.filter(exp => 
+            exp.company?.trim() || exp.position?.trim() || exp.description?.trim()
+          )
+          
+          if (validExperience.length > 0) {
+            addText("WORK EXPERIENCE", 14, true)
+            yPosition += 4
+            
+            validExperience.forEach((exp, index) => {
+              if (exp.company?.trim()) {
+                addText(exp.company.trim(), 12, true)
+              }
+              
+              if (exp.position?.trim() || exp.duration?.trim()) {
+                const positionLine = []
+                if (exp.position?.trim()) positionLine.push(exp.position.trim())
+                if (exp.duration?.trim()) positionLine.push(exp.duration.trim())
+                addText(positionLine.join(" • "), 11, false)
+              }
+              
+              if (exp.description?.trim()) {
+                yPosition += 1
+                addText(exp.description.trim(), 10, false, 5)
+              }
+              
+              // Add space between experiences except for the last one
+              if (index < validExperience.length - 1) {
+                yPosition += 6
+              }
+            })
+            
+            addSectionSpacing()
+          }
+        }
+
+        // Education
+        if (formData.education && formData.education.length > 0) {
+          const validEducation = formData.education.filter(edu => 
+            edu.institution?.trim() || edu.degree?.trim() || edu.year?.trim()
+          )
+          
+          if (validEducation.length > 0) {
+            addText("EDUCATION", 14, true)
+            yPosition += 4
+            
+            validEducation.forEach((edu, index) => {
+              if (edu.institution?.trim()) {
+                addText(edu.institution.trim(), 12, true)
+              }
+              
+              if (edu.degree?.trim() || edu.year?.trim()) {
+                const eduLine = []
+                if (edu.degree?.trim()) eduLine.push(edu.degree.trim())
+                if (edu.year?.trim()) eduLine.push(edu.year.trim())
+                addText(eduLine.join(" • "), 11, false)
+              }
+              
+              // Add space between education entries except for the last one
+              if (index < validEducation.length - 1) {
+                yPosition += 4
+              }
+            })
+            
+            addSectionSpacing()
+          }
+        }
+
+        // Skills
+        if (formData.skills && formData.skills.length > 0) {
+          addText("SKILLS", 14, true)
+          yPosition += 2
+          
+          // Group skills in lines to make better use of space
+          const skillsText = formData.skills.join(" • ")
+          addText(skillsText, 11, false)
+        }
+
+      } else {
+        // Fallback to basic HTML parsing for non-resume documents
+        const tempDiv = document.createElement("div")
+        tempDiv.innerHTML = htmlContent
+        tempDiv.style.position = "absolute"
+        tempDiv.style.left = "-9999px"
+        document.body.appendChild(tempDiv)
+
+        const textContent = tempDiv.innerText || tempDiv.textContent || ""
+        const lines = textContent.split("\n").filter((line) => line.trim())
+
+        for (const line of lines) {
+          if (!line.trim()) continue
+
+          // Simple formatting based on content patterns
+          const isHeader = line.length < 50 && !line.includes(".")
+          const fontSize = isHeader ? 14 : 11
+          const isBold = isHeader
+
+          if (yPosition > pageHeight - 30) {
+            pdf.addPage()
+            yPosition = margin
+          }
+
+          pdf.setFontSize(fontSize)
+          pdf.setFont(undefined, isBold ? "bold" : "normal")
+
+          const splitLines = pdf.splitTextToSize(line, maxWidth)
+          for (const splitLine of splitLines) {
+            if (yPosition > pageHeight - 30) {
+              pdf.addPage()
+              yPosition = margin
+            }
+            pdf.text(splitLine, margin, yPosition)
+            yPosition += fontSize * 0.35 + 2
+          }
+
+          if (isHeader) {
+            yPosition += 4
+          }
+        }
+
+        document.body.removeChild(tempDiv)
+      }
 
       return pdf
     } catch (error) {
