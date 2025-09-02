@@ -3,26 +3,67 @@ import { generateText } from "ai"
 import { type NextRequest, NextResponse } from "next/server"
 import type { GenerateDocumentRequest, GenerateDocumentResponse } from "@/lib/types"
 
+// Style-specific instructions for better differentiation
+const getStyleInstructions = (style: StyleType, type: DocumentType) => {
+  const instructions = {
+    modern: {
+      systemPrompt: "Clean, contemporary design with blue accents (#3B82F6), sans-serif fonts (Arial, Helvetica), minimalist layout with plenty of white space, subtle shadows, and rounded corners.",
+      designElements: "Use blue gradient headers, card-based layouts, modern typography, subtle borders, and clean spacing. Incorporate modern UI elements like progress bars or badges where appropriate."
+    },
+    classic: {
+      systemPrompt: "Elegant, traditional design with dark colors (#1F2937), serif fonts (Times New Roman, Georgia), professional conservative styling, formal layout, and structured sections.",
+      designElements: "Use traditional formatting, formal headers, centered text for titles, classic borders, conservative color palette, and professional spacing. Emphasize hierarchy with font weights."
+    },
+    creative: {
+      systemPrompt: "Colorful, innovative design with purple/violet gradients (#7C3AED, #A855F7), modern fonts, bold creative layouts, vibrant backgrounds, and artistic elements.",
+      designElements: "Use gradient backgrounds, creative color combinations, rounded design elements, modern layouts, colorful accents, and innovative typography. Include visual elements like circles or creative shapes."
+    },
+    minimal: {
+      systemPrompt: "Ultra-clean, simple design with monochrome colors (black #000000, gray #6B7280), lots of white space, Helvetica fonts, minimal elements, and focused content.",
+      designElements: "Use minimal styling, lots of whitespace, simple typography, clean lines, monochrome palette, and focus on content over decoration. Keep elements sparse and well-spaced."
+    },
+    corporate: {
+      systemPrompt: "Professional, business-focused design with navy blue colors (#1E3A8A, #3730A3), formal layout, conservative typography, and enterprise-appropriate styling.",
+      designElements: "Use corporate blue colors, structured layouts, professional headers, formal typography, business-appropriate spacing, and conservative design elements. Emphasize professionalism and trust."
+    },
+    vibrant: {
+      systemPrompt: "Energetic, dynamic design with red/orange gradients (#DC2626, #EA580C), high contrast, bold colors, eye-catching elements, and energetic layouts.",
+      designElements: "Use vibrant color schemes, high contrast elements, bold gradients, energetic typography, dynamic layouts, and attention-grabbing visual elements. Create visual impact and energy."
+    }
+  }
+  
+  return instructions[style] || instructions.modern
+}
+
 export async function POST(req: NextRequest): Promise<NextResponse<GenerateDocumentResponse>> {
   try {
-    const { type, formData, style, variation }: GenerateDocumentRequest = await req.json()
+    const { type, formData, style }: GenerateDocumentRequest = await req.json()
 
     // Validate required environment variable
     if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
       return NextResponse.json({ error: "Google API key not configured" }, { status: 500 })
     }
 
+    const styleInstructions = getStyleInstructions(style, type)
     let prompt = ""
     let systemPrompt = ""
 
-    // Configure prompts based on document type
+    // Configure prompts based on document type with detailed style-specific instructions
     switch (type) {
       case "resume":
-        systemPrompt = `You are an expert resume writer and career consultant. 
-        Create a professional resume in ${style} style using the provided information. 
-        This is variation ${variation} - make it unique while maintaining professional quality.
-        Focus on ATS-friendly formatting and compelling content.
-        Return ONLY clean, well-formatted HTML content with inline CSS styling. Do not include any markdown formatting, explanations, or code blocks.`
+        systemPrompt = `You are an expert resume writer and career consultant specializing in ${style} design. 
+        Create a professional resume using the provided information with these specific style requirements:
+        
+        STYLE: ${style.toUpperCase()}
+        ${styleInstructions.systemPrompt}
+        
+        DESIGN REQUIREMENTS:
+        ${styleInstructions.designElements}
+        
+        IMPORTANT: Return ONLY clean, well-formatted HTML content with comprehensive inline CSS styling. 
+        Make the design visually distinct and immediately recognizable as ${style} style.
+        Do not include any markdown formatting, explanations, or code blocks.
+        Focus on ATS-friendly formatting while maintaining the unique ${style} aesthetic.`
 
         prompt = `Create a professional resume with the following information:
         Name: ${formData.fullName || "John Doe"}
@@ -40,14 +81,24 @@ export async function POST(req: NextRequest): Promise<NextResponse<GenerateDocum
         
         Skills: ${(formData.skills || []).join(", ") || "Communication, Leadership, Problem Solving"}
         
-        Create a complete HTML document with proper structure, inline CSS styling, and professional formatting. Make it ${style} style and ensure it's variation ${variation} with unique layout and design elements.`
+        Create a complete HTML document with proper structure and comprehensive inline CSS styling that perfectly embodies the ${style} aesthetic. 
+        The design must be immediately recognizable as ${style} style with unique colors, typography, layout, and visual elements specific to this style.`
         break
 
       case "business-card":
-        systemPrompt = `You are a professional graphic designer specializing in business cards. 
-        Create a business card in ${style} style using the provided information.
-        This is variation ${variation} - be creative but maintain professionalism.
-        Return ONLY clean HTML/CSS code with inline styling. Do not include any markdown formatting, explanations, or code blocks.`
+        systemPrompt = `You are a professional graphic designer specializing in ${style} business card design. 
+        Create a business card using the provided information with these specific style requirements:
+        
+        STYLE: ${style.toUpperCase()}
+        ${styleInstructions.systemPrompt}
+        
+        DESIGN REQUIREMENTS:
+        ${styleInstructions.designElements}
+        
+        IMPORTANT: Return ONLY clean HTML/CSS code with comprehensive inline styling. 
+        Make the design visually distinct and immediately recognizable as ${style} style.
+        The card should be print-ready with proper dimensions and maintain professionalism.
+        Do not include any markdown formatting, explanations, or code blocks.`
 
         prompt = `Create a business card with the following information:
         Name: ${formData.fullName || "John Doe"}
@@ -58,14 +109,25 @@ export async function POST(req: NextRequest): Promise<NextResponse<GenerateDocum
         Website: ${formData.website || ""}
         LinkedIn: ${formData.linkedin || ""}
         
-        Create a complete HTML document with inline CSS that displays as a business card. Make it ${style} style and ensure it's variation ${variation} with unique design elements. The card should be visually appealing and print-ready with proper dimensions (3.5" x 2" or 89mm x 51mm).`
+        Create a complete HTML document with comprehensive inline CSS that displays as a business card in the ${style} style. 
+        The design must be visually distinct with colors, layout, and visual elements that perfectly represent the ${style} aesthetic.
+        Dimensions should be appropriate for business cards (3.5" x 2" or 89mm x 51mm).`
         break
 
       case "email-signature":
-        systemPrompt = `You are an expert in professional email signatures.
-        Create an email signature in ${style} style using the provided information.
-        This is variation ${variation} - vary the layout but maintain professionalism.
-        Return ONLY clean HTML code with inline CSS styling. Do not include any markdown formatting, explanations, or code blocks.`
+        systemPrompt = `You are an expert in professional email signatures specializing in ${style} design.
+        Create an email signature using the provided information with these specific style requirements:
+        
+        STYLE: ${style.toUpperCase()}
+        ${styleInstructions.systemPrompt}
+        
+        DESIGN REQUIREMENTS:
+        ${styleInstructions.designElements}
+        
+        IMPORTANT: Return ONLY clean HTML code with comprehensive inline CSS styling that's email-client compatible. 
+        Make the design visually distinct and immediately recognizable as ${style} style.
+        Keep it professional, compact, and email-friendly.
+        Do not include any markdown formatting, explanations, or code blocks.`
 
         prompt = `Create an email signature with the following information:
         Name: ${formData.fullName || "John Doe"}
@@ -77,21 +139,23 @@ export async function POST(req: NextRequest): Promise<NextResponse<GenerateDocum
         Website: ${formData.website || ""}
         LinkedIn: ${formData.linkedin || ""}
         
-        Create a complete HTML email signature with inline CSS styling that's compatible with email clients. Make it ${style} style and ensure it's variation ${variation} with unique layout elements. Keep it professional and compact.`
+        Create a complete HTML email signature with comprehensive inline CSS styling that perfectly embodies the ${style} aesthetic. 
+        The design must be immediately recognizable as ${style} style with unique colors, typography, and layout elements.
+        Ensure compatibility with email clients while maintaining the distinct ${style} visual identity.`
         break
 
       default:
         return NextResponse.json({ error: "Invalid document type" }, { status: 400 })
     }
 
-    console.log(`Generating ${type} - ${style} - variation ${variation}`)
+    console.log(`Generating ${type} - ${style} style`)
 
     const result = await generateText({
       model: google("gemini-1.5-pro"),
       system: systemPrompt,
       prompt: prompt,
-      maxTokens: 3000,
-      temperature: 0.7,
+      maxTokens: 4000, // Increased for more detailed styling
+      temperature: 0.8, // Slightly higher for more creative output
     })
 
     // Clean up the response to ensure it's valid HTML
@@ -107,7 +171,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<GenerateDocum
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${type} - ${style} - Variation ${variation}</title>
+    <title>${type} - ${style} Style</title>
 </head>
 <body>
     ${content}
@@ -115,13 +179,13 @@ export async function POST(req: NextRequest): Promise<NextResponse<GenerateDocum
 </html>`
     }
 
-    console.log(`Generated content length: ${content.length}`)
+    console.log(`Generated ${style} ${type} content length: ${content.length}`)
 
     return NextResponse.json({
       content: content,
       type: type,
       style: style,
-      variation: variation,
+      variation: 1, // Always return 1 since we're only generating one variation
     })
   } catch (error) {
     console.error("Generation error:", error)

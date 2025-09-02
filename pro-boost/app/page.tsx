@@ -13,7 +13,7 @@ const documentOptions: DocumentOption[] = [
   {
     id: "resume",
     title: "Resume",
-    description: "Generate 3 professional versions in PDF format",
+    description: "Generate professional versions in PDF format",
     price: 5,
     icon: FileText,
     features: ["ATS-friendly formatting", "Professional layouts", "Customizable sections"],
@@ -22,7 +22,7 @@ const documentOptions: DocumentOption[] = [
   {
     id: "business-card",
     title: "Business Card",
-    description: "Generate 3 versions in HTML format",
+    description: "Generate stylish versions in HTML format",
     price: 2,
     icon: CreditCard,
     features: ["Modern designs", "Contact optimization", "Print-ready formats"],
@@ -31,7 +31,7 @@ const documentOptions: DocumentOption[] = [
   {
     id: "email-signature",
     title: "Email Signature",
-    description: "Generate 3 versions in HTML format",
+    description: "Generate professional versions in HTML format",
     price: 2,
     icon: Mail,
     features: ["Email client compatible", "Professional branding", "Social media links"],
@@ -120,7 +120,7 @@ export default function HomePage() {
                   <CardContent className="space-y-4">
                     <div className="text-center">
                       <div className="text-3xl font-bold text-green-600 mb-2">${option.price}</div>
-                      <div className="text-sm text-gray-500">3 AI-generated variations</div>
+                      <div className="text-sm text-gray-500">AI-generated per style</div>
                     </div>
                     <div className="space-y-2">
                       {option.features.map((feature, index) => (
@@ -167,7 +167,7 @@ export default function HomePage() {
                         <div className="flex items-center gap-3">
                           <Icon className="h-5 w-5 text-gray-600" />
                           <span className="font-medium">{option?.title}</span>
-                          <span className="text-sm text-gray-500">(3 variations)</span>
+                          <span className="text-sm text-gray-500">(Per selected style)</span>
                         </div>
                         <span className="font-semibold">${option?.price}</span>
                       </div>

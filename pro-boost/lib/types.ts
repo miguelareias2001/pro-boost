@@ -81,13 +81,13 @@ export interface GenerateDocumentRequest {
   type: DocumentType
   formData: FormData
   style: StyleType
-  variation: number
+  // variation is no longer needed as we only generate one per style
 }
 
 export interface GenerateDocumentResponse {
   content: string
   type: DocumentType
   style: StyleType
-  variation: number
+  variation: 1 // Always 1 since we only generate one version per style
   error?: string
 }

@@ -449,7 +449,7 @@ export default function StylesPage() {
                       Styles selected: {selectedStyles.length}/{maxStyles}
                     </h3>
                     <p className="text-sm text-blue-700 dark:text-blue-300">
-                      Each style will generate 3 unique variations of your documents
+                      Each style will generate a unique version of your documents
                     </p>
                   </div>
                   <div className="flex gap-2">
@@ -542,7 +542,7 @@ export default function StylesPage() {
 
             <div className="flex justify-between items-center">
               <div className="text-sm text-gray-600 dark:text-gray-400">
-                Each selected style will generate 3 unique variations of your documents using AI
+                Each selected style will generate a unique version of your documents using AI
               </div>
               <Button
                 onClick={handleContinue}

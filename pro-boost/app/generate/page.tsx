@@ -62,81 +62,78 @@ export default function GeneratePage() {
   }, [selectedStyles, formData, startGeneration])
 
   const startGeneration = useCallback(async () => {
-    const totalFiles = selectedTypes.length * selectedStyles.length * 3
+    const totalFiles = selectedTypes.length * selectedStyles.length // Only 1 variation per style now
     let completedFiles = 0
     setError(null)
 
     for (const type of selectedTypes) {
       for (const style of selectedStyles) {
-        for (let variation = 1; variation <= 3; variation++) {
-          setCurrentStep(
-            `Generating ${documentOptions[type as keyof typeof documentOptions].title} - ${styles[style as keyof typeof styles]} - Variation ${variation}`,
+        setCurrentStep(
+          `Generating ${documentOptions[type as keyof typeof documentOptions].title} - ${styles[style as keyof typeof styles]} Style`,
+        )
+
+        try {
+          console.log(`Starting generation for ${type}-${style}`)
+
+          // Call the actual API to generate content (only 1 variation now)
+          const response = await fetch("/api/generate-document", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              type,
+              formData,
+              style,
+            }),
+          })
+
+          console.log(`API response status: ${response.status}`)
+
+          if (!response.ok) {
+            throw new Error(`API Error: ${response.status} ${response.statusText}`)
+          }
+
+          const result = await response.json()
+          console.log(`API result:`, { hasContent: !!result.content, contentLength: result.content?.length })
+
+          if (result.error) {
+            console.error("API returned error:", result.error)
+          }
+
+          // Ensure we have content
+          if (!result.content || result.content.trim().length === 0) {
+            throw new Error("Empty content received from API")
+          }
+
+          const file: GeneratedFile = {
+            id: `${type}-${style}`,
+            type,
+            style,
+            variation: 1, // Always 1 now since we only generate one version
+            filename: `${type}-${style}.${documentOptions[type as keyof typeof documentOptions].format}`,
+            content: result.content,
+            format: documentOptions[type as keyof typeof documentOptions].format,
+            size: `${Math.round(result.content.length / 1024)} KB`,
+          }
+
+          console.log(`Generated file:`, { id: file.id, size: file.size, hasContent: !!file.content })
+
+          setGeneratedFiles((prev) => [...prev, file])
+          completedFiles++
+          setProgress((completedFiles / totalFiles) * 100)
+
+          // Small delay to show progress
+          await new Promise((resolve) => setTimeout(resolve, 500))
+        } catch (error) {
+          console.error("Generation error:", error)
+          setError(
+            `Failed to generate ${type} - ${style}: ${error instanceof Error ? error.message : "Unknown error"}`,
           )
 
-          try {
-            console.log(`Starting generation for ${type}-${style}-${variation}`)
-
-            // Call the actual API to generate content
-            const response = await fetch("/api/generate-document", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                type,
-                formData,
-                style,
-                variation,
-              }),
-            })
-
-            console.log(`API response status: ${response.status}`)
-
-            if (!response.ok) {
-              throw new Error(`API Error: ${response.status} ${response.statusText}`)
-            }
-
-            const result = await response.json()
-            console.log(`API result:`, { hasContent: !!result.content, contentLength: result.content?.length })
-
-            if (result.error) {
-              console.error("API returned error:", result.error)
-            }
-
-            // Ensure we have content
-            if (!result.content || result.content.trim().length === 0) {
-              throw new Error("Empty content received from API")
-            }
-
-            const file: GeneratedFile = {
-              id: `${type}-${style}-${variation}`,
-              type,
-              style,
-              variation,
-              filename: `${type}-${style}-v${variation}.${documentOptions[type as keyof typeof documentOptions].format}`,
-              content: result.content,
-              format: documentOptions[type as keyof typeof documentOptions].format,
-              size: `${Math.round(result.content.length / 1024)} KB`,
-            }
-
-            console.log(`Generated file:`, { id: file.id, size: file.size, hasContent: !!file.content })
-
-            setGeneratedFiles((prev) => [...prev, file])
-            completedFiles++
-            setProgress((completedFiles / totalFiles) * 100)
-
-            // Small delay to show progress
-            await new Promise((resolve) => setTimeout(resolve, 500))
-          } catch (error) {
-            console.error("Generation error:", error)
-            setError(
-              `Failed to generate ${type} - ${style} - Variation ${variation}: ${error instanceof Error ? error.message : "Unknown error"}`,
-            )
-
-            // Continue with other files even if one fails
-            completedFiles++
-            setProgress((completedFiles / totalFiles) * 100)
-          }
+          // Continue with other files even if one fails
+          completedFiles++
+          setProgress((completedFiles / totalFiles) * 100)
         }
       }
     }
@@ -480,7 +477,7 @@ export default function GeneratePage() {
                 </div>
                 <div className="bg-green-50 dark:bg-green-900/20 p-4 rounded-lg">
                   <div className="text-2xl font-bold text-green-600">
-                    {selectedTypes.length * selectedStyles.length * 3}
+                    {selectedTypes.length * selectedStyles.length}
                   </div>
                   <div className="text-sm text-gray-600 dark:text-gray-400">Total Expected</div>
                 </div>
@@ -540,45 +537,45 @@ export default function GeneratePage() {
                           {option.title} - {styles[style as keyof typeof styles]}
                         </div>
                         <div className="text-sm font-normal text-gray-500">
-                          3 AI-generated variations • {option.format.toUpperCase()} format
+                          AI-generated • {option.format.toUpperCase()} format
                         </div>
                       </div>
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <div className="grid md:grid-cols-3 gap-6">
+                    <div className="max-w-md mx-auto">
                       {files.map((file) => (
                         <div
                           key={file.id}
-                          className="group border rounded-lg p-4 hover:shadow-lg transition-all duration-200 hover:border-blue-300"
+                          className="group border rounded-lg p-6 hover:shadow-lg transition-all duration-200 hover:border-blue-300"
                         >
-                          <div className="aspect-[4/3] bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-700 dark:to-gray-800 rounded-lg mb-4 flex items-center justify-center overflow-hidden">
+                          <div className="aspect-[4/3] bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-700 dark:to-gray-800 rounded-lg mb-6 flex items-center justify-center overflow-hidden">
                             <div className="text-center">
-                              <Icon className="h-12 w-12 text-gray-400 mx-auto mb-2" />
-                              <div className="text-sm text-gray-500">Variation {file.variation}</div>
-                              <div className="text-xs text-gray-400 mt-1">{file.format.toUpperCase()}</div>
+                              <Icon className="h-16 w-16 text-gray-400 mx-auto mb-3" />
+                              <div className="text-lg text-gray-500 font-medium">{styles[style as keyof typeof styles]}</div>
+                              <div className="text-sm text-gray-400 mt-1">{file.format.toUpperCase()} Format</div>
                             </div>
                           </div>
-                          <div className="space-y-3">
+                          <div className="space-y-4">
                             <div className="flex items-center justify-between">
-                              <span className="text-sm font-medium">Variation {file.variation}</span>
+                              <span className="text-lg font-medium">{styles[style as keyof typeof styles]} Style</span>
                               <div className="flex items-center gap-2">
                                 <Badge variant="outline" className="text-xs">
                                   {file.format.toUpperCase()}
                                 </Badge>
-                                <span className="text-xs text-gray-500">{file.size}</span>
+                                <span className="text-sm text-gray-500">{file.size}</span>
                               </div>
                             </div>
-                            <div className="flex gap-2">
+                            <div className="flex gap-3">
                               <Button onClick={() => previewFile(file)} size="sm" variant="outline" className="flex-1">
                                 Preview
                               </Button>
                               <Button
                                 onClick={() => downloadFile(file)}
-                                size="sm"
+                                size="lg"
                                 className="flex-1 group-hover:bg-blue-600 transition-colors"
                               >
-                                <Download className="h-3 w-3 mr-2" />
+                                <Download className="h-4 w-4 mr-2" />
                                 Download
                               </Button>
                             </div>

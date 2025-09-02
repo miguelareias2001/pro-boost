@@ -181,7 +181,7 @@ export default function CheckoutPage() {
                             </div>
                             <div>
                               <span className="font-medium">{option.title}</span>
-                              <div className="text-sm text-gray-500">3 AI-generated variations</div>
+                              <div className="text-sm text-gray-500">AI-generated per style</div>
                             </div>
                           </div>
                           <span className="font-semibold">${option.price}</span>
