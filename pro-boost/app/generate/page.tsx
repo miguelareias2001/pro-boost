@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -17,17 +17,7 @@ import {
   RefreshCw,
   AlertCircle,
 } from "lucide-react"
-
-type GeneratedFile = {
-  id: string
-  type: string
-  style: string
-  variation: number
-  filename: string
-  content: string
-  format: "pdf" | "html"
-  size: string
-}
+import type { DocumentType, FormData, StyleType, GeneratedFile, ExperienceEntry, EducationEntry } from "@/lib/types"
 
 const documentOptions = {
   resume: { title: "Resume", icon: FileText, format: "pdf" as const },
@@ -46,15 +36,16 @@ const styles = {
 
 export default function GeneratePage() {
   const searchParams = useSearchParams()
-  const selectedTypes = searchParams.getAll("types")
+  const selectedTypes = searchParams.getAll("types") as DocumentType[]
 
-  const [selectedStyles, setSelectedStyles] = useState<string[]>([])
-  const [formData, setFormData] = useState<any>(null)
+  const [selectedStyles, setSelectedStyles] = useState<StyleType[]>([])
+  const [formData, setFormData] = useState<FormData | null>(null)
   const [progress, setProgress] = useState(0)
   const [currentStep, setCurrentStep] = useState("")
   const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([])
   const [isComplete, setIsComplete] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const generationStartedRef = useRef(false)
 
   useEffect(() => {
     // Load saved data
@@ -65,174 +56,416 @@ export default function GeneratePage() {
     if (savedFormData) setFormData(JSON.parse(savedFormData))
   }, [])
 
-  useEffect(() => {
-    if (selectedStyles.length > 0 && formData) {
-      startGeneration()
-    }
-  }, [selectedStyles, formData])
-
-  const startGeneration = async () => {
-    const totalFiles = selectedTypes.length * selectedStyles.length * 3
+  // Define before useEffect to avoid TDZ
+  const startGeneration = useCallback(async () => {
+    const totalFiles = selectedTypes.length * selectedStyles.length
     let completedFiles = 0
     setError(null)
 
     for (const type of selectedTypes) {
       for (const style of selectedStyles) {
-        for (let variation = 1; variation <= 3; variation++) {
-          setCurrentStep(
-            `Generating ${documentOptions[type as keyof typeof documentOptions].title} - ${styles[style as keyof typeof styles]} - Variation ${variation}`,
+        setCurrentStep(
+          `Generating ${documentOptions[type as keyof typeof documentOptions].title} - ${styles[style as keyof typeof styles]}`,
+        )
+
+        try {
+          console.log(`Starting generation for ${type}-${style}`)
+
+          // Call the actual API to generate content
+          const response = await fetch("/api/generate-document", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ type, formData, style }),
+          })
+
+          console.log(`API response status: ${response.status}`)
+
+          if (!response.ok) {
+            throw new Error(`API Error: ${response.status} ${response.statusText}`)
+          }
+
+          const result = await response.json()
+          console.log(`API result:`, { hasContent: !!result.content, contentLength: result.content?.length })
+
+          if (result.error) {
+            console.error("API returned error:", result.error)
+          }
+
+          if (!result.content || result.content.trim().length === 0) {
+            throw new Error("Empty content received from API")
+          }
+
+          const file: GeneratedFile = {
+            id: `${type}-${style}`,
+            type,
+            style,
+            variation: 1,
+            filename: `${type}-${style}.${documentOptions[type as keyof typeof documentOptions].format}`,
+            content: result.content,
+            format: documentOptions[type as keyof typeof documentOptions].format,
+            size: `${Math.round(result.content.length / 1024)} KB`,
+          }
+
+          // Avoid duplicate entries if effect runs twice (React Strict Mode)
+          setGeneratedFiles((prev) => (prev.some((f) => f.id === file.id) ? prev : [...prev, file]))
+          completedFiles++
+          setProgress((completedFiles / totalFiles) * 100)
+
+          await new Promise((resolve) => setTimeout(resolve, 500))
+        } catch (error) {
+          console.error("Generation error:", error)
+          setError(
+            `Failed to generate ${type} - ${style}: ${error instanceof Error ? error.message : "Unknown error"}`,
           )
 
-          try {
-            console.log(`Starting generation for ${type}-${style}-${variation}`)
-
-            // Call the actual API to generate content
-            const response = await fetch("/api/generate-document", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                type,
-                formData,
-                style,
-                variation,
-              }),
-            })
-
-            console.log(`API response status: ${response.status}`)
-
-            if (!response.ok) {
-              throw new Error(`API Error: ${response.status} ${response.statusText}`)
-            }
-
-            const result = await response.json()
-            console.log(`API result:`, { hasContent: !!result.content, contentLength: result.content?.length })
-
-            if (result.error) {
-              console.error("API returned error:", result.error)
-            }
-
-            // Ensure we have content
-            if (!result.content || result.content.trim().length === 0) {
-              throw new Error("Empty content received from API")
-            }
-
-            const file: GeneratedFile = {
-              id: `${type}-${style}-${variation}`,
-              type,
-              style,
-              variation,
-              filename: `${type}-${style}-v${variation}.${documentOptions[type as keyof typeof documentOptions].format}`,
-              content: result.content,
-              format: documentOptions[type as keyof typeof documentOptions].format,
-              size: `${Math.round(result.content.length / 1024)} KB`,
-            }
-
-            console.log(`Generated file:`, { id: file.id, size: file.size, hasContent: !!file.content })
-
-            setGeneratedFiles((prev) => [...prev, file])
-            completedFiles++
-            setProgress((completedFiles / totalFiles) * 100)
-
-            // Small delay to show progress
-            await new Promise((resolve) => setTimeout(resolve, 500))
-          } catch (error) {
-            console.error("Generation error:", error)
-            setError(
-              `Failed to generate ${type} - ${style} - Variation ${variation}: ${error instanceof Error ? error.message : "Unknown error"}`,
-            )
-
-            // Continue with other files even if one fails
-            completedFiles++
-            setProgress((completedFiles / totalFiles) * 100)
-          }
+          completedFiles++
+          setProgress((completedFiles / totalFiles) * 100)
         }
       }
     }
 
     setCurrentStep("Generation complete!")
     setIsComplete(true)
-  }
+  }, [selectedTypes, selectedStyles, formData])
 
-  const generatePDF = async (htmlContent: string, filename: string) => {
+  // Now safe to reference startGeneration; guard to run only once per mount
+  useEffect(() => {
+    if (selectedStyles.length > 0 && formData && !generationStartedRef.current) {
+      generationStartedRef.current = true
+      startGeneration()
+    }
+  }, [selectedStyles, formData, startGeneration])
+
+  const generatePDF = async (htmlContent: string, filename: string, style: StyleType) => {
     try {
       // Import jsPDF dynamically to avoid SSR issues
       const { jsPDF } = await import("jspdf")
 
-      // Create a temporary div to render HTML
-      const tempDiv = document.createElement("div")
-      tempDiv.innerHTML = htmlContent
-      tempDiv.style.position = "absolute"
-      tempDiv.style.left = "-9999px"
-      tempDiv.style.width = "800px"
-      tempDiv.style.fontFamily = "Arial, sans-serif"
-      tempDiv.style.fontSize = "14px"
-      tempDiv.style.lineHeight = "1.6"
-      tempDiv.style.color = "#000"
-      tempDiv.style.background = "#fff"
-      tempDiv.style.padding = "40px"
-      document.body.appendChild(tempDiv)
+      // Parse form data from localStorage to create structured PDF
+      const savedFormData = localStorage.getItem("formData")
+      const formData = savedFormData ? JSON.parse(savedFormData) : null
 
-      // Create PDF
+      // Create PDF with better formatting for resumes
       const pdf = new jsPDF("p", "mm", "a4")
       const pageWidth = pdf.internal.pageSize.getWidth()
       const pageHeight = pdf.internal.pageSize.getHeight()
-
-      // Extract text content and format it
-      const textContent = tempDiv.innerText || tempDiv.textContent || ""
-      const lines = textContent.split("\n").filter((line) => line.trim())
-
-      let yPosition = 20
-      const lineHeight = 7
       const margin = 20
       const maxWidth = pageWidth - margin * 2
+      let yPosition = margin
 
-      // Add content to PDF
-      pdf.setFontSize(16)
-      pdf.setFont(undefined, "bold")
-
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim()
-        if (!line) continue
-
-        // Check if we need a new page
-        if (yPosition > pageHeight - 30) {
-          pdf.addPage()
-          yPosition = 20
-        }
-
-        // Determine if this is a header (first few lines or lines that look like headers)
-        const isHeader = i < 3 || (line.length < 50 && !line.includes("."))
-
-        if (isHeader) {
-          pdf.setFontSize(14)
-          pdf.setFont(undefined, "bold")
-        } else {
-          pdf.setFontSize(11)
-          pdf.setFont(undefined, "normal")
-        }
-
-        // Split long lines
-        const splitLines = pdf.splitTextToSize(line, maxWidth)
-
-        for (const splitLine of splitLines) {
-          if (yPosition > pageHeight - 30) {
-            pdf.addPage()
-            yPosition = 20
-          }
-          pdf.text(splitLine, margin, yPosition)
-          yPosition += lineHeight
-        }
-
-        // Add extra space after headers
-        if (isHeader) {
-          yPosition += 3
-        }
+      // ----- Style-aware theming for resume PDFs -----
+      const themes: Record<StyleType, {
+        primary: [number, number, number]
+        secondary: [number, number, number]
+        text: [number, number, number]
+        headingCase: "uppercase" | "title"
+        font: "helvetica" | "times"
+        headerFill: boolean
+      }> = {
+        modern: {
+          primary: [59, 130, 246], // #3B82F6
+          secondary: [219, 234, 254], // #DBEAFE
+          text: [17, 24, 39], // #111827
+          headingCase: "uppercase",
+          font: "helvetica",
+          headerFill: true,
+        },
+        classic: {
+          primary: [31, 41, 55], // #1F2937
+          secondary: [229, 231, 235], // #E5E7EB
+          text: [17, 24, 39],
+          headingCase: "title",
+          font: "times",
+          headerFill: false,
+        },
+        creative: {
+          primary: [124, 58, 237], // #7C3AED
+          secondary: [168, 85, 247], // #A855F7
+          text: [17, 24, 39],
+          headingCase: "uppercase",
+          font: "helvetica",
+          headerFill: true,
+        },
+        minimal: {
+          primary: [0, 0, 0], // #000000
+          secondary: [107, 114, 128], // #6B7280
+          text: [17, 24, 39],
+          headingCase: "uppercase",
+          font: "helvetica",
+          headerFill: false,
+        },
+        corporate: {
+          primary: [30, 58, 138], // #1E3A8A
+          secondary: [55, 48, 163], // #3730A3
+          text: [17, 24, 39],
+          headingCase: "uppercase",
+          font: "helvetica",
+          headerFill: true,
+        },
+        vibrant: {
+          primary: [234, 88, 12], // #EA580C
+          secondary: [220, 38, 38], // #DC2626
+          text: [17, 24, 39],
+          headingCase: "uppercase",
+          font: "helvetica",
+          headerFill: true,
+        },
       }
 
-      // Clean up
-      document.body.removeChild(tempDiv)
+      const theme = themes[style] || themes.modern
+
+      // Helpers
+      const setTextRgb = (rgb: [number, number, number]) => pdf.setTextColor(rgb[0], rgb[1], rgb[2])
+      const setDrawRgb = (rgb: [number, number, number]) => pdf.setDrawColor(rgb[0], rgb[1], rgb[2])
+      const setFillRgb = (rgb: [number, number, number]) => pdf.setFillColor(rgb[0], rgb[1], rgb[2])
+
+      // Apply base font and text color
+      pdf.setFont(theme.font, "normal")
+      setTextRgb(theme.text)
+
+      // Helper function to add text with automatic line wrapping
+      const addText = (text: string, fontSize: number, isBold: boolean = false, indent: number = 0) => {
+        pdf.setFontSize(fontSize)
+        pdf.setFont(theme.font, isBold ? "bold" : "normal")
+        const lines = pdf.splitTextToSize(text, maxWidth - indent)
+
+        for (const line of lines) {
+          // Check if we need a new page
+          if (yPosition > pageHeight - 30) {
+            pdf.addPage()
+            pdf.setFont(theme.font, "normal")
+            setTextRgb(theme.text)
+            yPosition = margin
+          }
+
+          pdf.text(line, margin + indent, yPosition)
+          yPosition += fontSize * 0.35 + 2 // Better line spacing based on font size
+        }
+
+        return yPosition
+      }
+
+      // Helper function to add section spacing
+      const addSectionSpacing = (amount: number = 8) => {
+        yPosition += amount
+      }
+
+      // Helper to draw a separator line
+      const drawSeparator = (thickness: number = 0.5) => {
+        setDrawRgb(theme.headerFill ? theme.secondary : theme.primary)
+        pdf.setLineWidth(thickness)
+        pdf.line(margin, yPosition, pageWidth - margin, yPosition)
+        yPosition += 4
+      }
+
+      if (formData && filename.includes("resume")) {
+        // Styled header
+        if (theme.headerFill) {
+          setFillRgb(theme.primary)
+          pdf.rect(0, 0, pageWidth, 28, "F")
+          setTextRgb([255, 255, 255])
+          pdf.setFont(theme.font, "bold")
+          pdf.setFontSize(20)
+          pdf.text((formData.fullName || "").toUpperCase(), margin, 18)
+          pdf.setFont(theme.font, "normal")
+          pdf.setFontSize(11)
+          const roleLine = [formData.jobTitle, formData.company].filter(Boolean).join(" • ")
+          if (roleLine) {
+            pdf.text(roleLine, margin, 24)
+          }
+          setTextRgb(theme.text)
+          yPosition = 36
+        } else {
+          // Minimal/classic header
+          pdf.setFont(theme.font, "bold")
+          pdf.setFontSize(20)
+          const nameText = theme.headingCase === "uppercase" ? (formData.fullName || "").toUpperCase() : (formData.fullName || "")
+          pdf.text(nameText, margin, yPosition)
+          yPosition += 6
+          pdf.setFont(theme.font, "normal")
+          pdf.setFontSize(11)
+          const roleLine = [formData.jobTitle, formData.company].filter(Boolean).join(" • ")
+          if (roleLine) {
+            pdf.text(roleLine, margin, yPosition)
+            yPosition += 6
+          }
+          drawSeparator(0.4)
+        }
+
+        // Contact info
+        const contactInfo: string[] = []
+        if (formData.email) contactInfo.push(formData.email)
+        if (formData.phone) contactInfo.push(formData.phone)
+        if (formData.address) contactInfo.push(formData.address)
+        if (contactInfo.length > 0) {
+          pdf.setFont(theme.font, "normal")
+          pdf.setFontSize(10)
+          addText(contactInfo.join(" • "), 10, false)
+        }
+        const links: string[] = []
+        if (formData.website) links.push(formData.website)
+        if (formData.linkedin) links.push(formData.linkedin)
+        if (links.length > 0) {
+          addText(links.join(" • "), 10, false)
+        }
+
+        addSectionSpacing(theme.headerFill ? 6 : 8)
+
+        // Section: Professional Summary
+        if (formData.professionalSummary && formData.professionalSummary.trim()) {
+          setTextRgb(theme.primary)
+          pdf.setFont(theme.font, "bold")
+          const heading = theme.headingCase === "uppercase" ? "PROFESSIONAL SUMMARY" : "Professional Summary"
+          addText(heading, 14, true)
+          setTextRgb(theme.text)
+          yPosition += 2
+          addText(formData.professionalSummary.trim(), 11, false)
+          addSectionSpacing(6)
+        }
+
+        // Section: Work Experience
+        if (formData.experience && formData.experience.length > 0) {
+          const validExperience = formData.experience.filter((exp: ExperienceEntry) =>
+            exp.company?.trim() || exp.position?.trim() || exp.description?.trim()
+          )
+
+          if (validExperience.length > 0) {
+            setTextRgb(theme.primary)
+            pdf.setFont(theme.font, "bold")
+            const heading = theme.headingCase === "uppercase" ? "WORK EXPERIENCE" : "Work Experience"
+            addText(heading, 14, true)
+            setTextRgb(theme.text)
+            yPosition += 2
+
+            validExperience.forEach((exp: ExperienceEntry, index: number) => {
+              if (exp.company?.trim()) {
+                addText(exp.company.trim(), 12, true)
+              }
+
+              if (exp.position?.trim() || exp.duration?.trim()) {
+                const positionLine: string[] = []
+                if (exp.position?.trim()) positionLine.push(exp.position.trim())
+                if (exp.duration?.trim()) positionLine.push(exp.duration.trim())
+                addText(positionLine.join(" • "), 11, false)
+              }
+
+              if (exp.description?.trim()) {
+                yPosition += 1
+                // Styled bullet indicator depending on theme
+                const bulletPrefix = theme === themes.classic ? "– " : "• "
+                const desc = exp.description.trim().split(/\n|\r/).map((d: string) => d.trim()).filter(Boolean)
+                if (desc.length > 0) {
+                  desc.forEach((d) => addText(`${bulletPrefix}${d}`, 10, false, 5))
+                } else {
+                  addText(exp.description.trim(), 10, false, 5)
+                }
+              }
+
+              // Separator between experiences
+              if (index < validExperience.length - 1) {
+                addSectionSpacing(4)
+                drawSeparator(0.2)
+                addSectionSpacing(2)
+              }
+            })
+
+            addSectionSpacing(4)
+          }
+        }
+
+        // Section: Education
+        if (formData.education && formData.education.length > 0) {
+          const validEducation = formData.education.filter((edu: EducationEntry) =>
+            edu.institution?.trim() || edu.degree?.trim() || edu.year?.trim()
+          )
+
+          if (validEducation.length > 0) {
+            setTextRgb(theme.primary)
+            pdf.setFont(theme.font, "bold")
+            const heading = theme.headingCase === "uppercase" ? "EDUCATION" : "Education"
+            addText(heading, 14, true)
+            setTextRgb(theme.text)
+            yPosition += 2
+
+            validEducation.forEach((edu: EducationEntry, index: number) => {
+              if (edu.institution?.trim()) {
+                addText(edu.institution.trim(), 12, true)
+              }
+
+              if (edu.degree?.trim() || edu.year?.trim()) {
+                const eduLine: string[] = []
+                if (edu.degree?.trim()) eduLine.push(edu.degree.trim())
+                if (edu.year?.trim()) eduLine.push(edu.year.trim())
+                addText(eduLine.join(" • "), 11, false)
+              }
+
+              if (index < validEducation.length - 1) {
+                addSectionSpacing(4)
+              }
+            })
+
+            addSectionSpacing(4)
+          }
+        }
+
+        // Section: Skills
+        if (formData.skills && formData.skills.length > 0) {
+          setTextRgb(theme.primary)
+          pdf.setFont(theme.font, "bold")
+          const heading = theme.headingCase === "uppercase" ? "SKILLS" : "Skills"
+          addText(heading, 14, true)
+          setTextRgb(theme.text)
+          yPosition += 2
+
+          // Group skills in lines to make better use of space
+          const skillsText = formData.skills.join(" • ")
+          addText(skillsText, 11, false)
+        }
+
+      } else {
+        // Fallback to basic HTML parsing for non-resume documents
+        const tempDiv = document.createElement("div")
+        tempDiv.innerHTML = htmlContent
+        tempDiv.style.position = "absolute"
+        tempDiv.style.left = "-9999px"
+        document.body.appendChild(tempDiv)
+
+        const textContent = tempDiv.innerText || tempDiv.textContent || ""
+        const lines = textContent.split("\n").filter((line) => line.trim())
+
+        for (const line of lines) {
+          if (!line.trim()) continue
+
+          // Simple formatting based on content patterns
+          const isHeader = line.length < 50 && !line.includes(".")
+          const fontSize = isHeader ? 14 : 11
+          const isBold = isHeader
+
+          if (yPosition > pageHeight - 30) {
+            pdf.addPage()
+            yPosition = margin
+          }
+
+          pdf.setFontSize(fontSize)
+          pdf.setFont(theme.font, isHeader ? "bold" : "normal")
+
+          const splitLines = pdf.splitTextToSize(line, maxWidth)
+          for (const splitLine of splitLines) {
+            if (yPosition > pageHeight - 30) {
+              pdf.addPage()
+              yPosition = margin
+            }
+            pdf.text(splitLine, margin, yPosition)
+            yPosition += fontSize * 0.35 + 2
+          }
+
+          if (isHeader) {
+            yPosition += 4
+          }
+        }
+
+        document.body.removeChild(tempDiv)
+      }
 
       return pdf
     } catch (error) {
@@ -258,8 +491,8 @@ export default function GeneratePage() {
         mimeType = "text/html"
         blob = new Blob([file.content], { type: mimeType })
       } else {
-        // For PDF files - generate actual PDF
-        const pdf = await generatePDF(file.content, file.filename)
+        // For PDF files - generate actual PDF with style-aware theming
+        const pdf = await generatePDF(file.content, file.filename, file.style)
         const pdfBlob = pdf.output("blob")
         blob = pdfBlob
         mimeType = "application/pdf"
@@ -364,7 +597,7 @@ export default function GeneratePage() {
                 </div>
                 <div className="bg-green-50 dark:bg-green-900/20 p-4 rounded-lg">
                   <div className="text-2xl font-bold text-green-600">
-                    {selectedTypes.length * selectedStyles.length * 3}
+                    {selectedTypes.length * selectedStyles.length}
                   </div>
                   <div className="text-sm text-gray-600 dark:text-gray-400">Total Expected</div>
                 </div>
@@ -424,7 +657,7 @@ export default function GeneratePage() {
                           {option.title} - {styles[style as keyof typeof styles]}
                         </div>
                         <div className="text-sm font-normal text-gray-500">
-                          3 AI-generated variations • {option.format.toUpperCase()} format
+                          AI-generated • {option.format.toUpperCase()} format
                         </div>
                       </div>
                     </CardTitle>
@@ -439,13 +672,13 @@ export default function GeneratePage() {
                           <div className="aspect-[4/3] bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-700 dark:to-gray-800 rounded-lg mb-4 flex items-center justify-center overflow-hidden">
                             <div className="text-center">
                               <Icon className="h-12 w-12 text-gray-400 mx-auto mb-2" />
-                              <div className="text-sm text-gray-500">Variation {file.variation}</div>
+                              <div className="text-sm text-gray-500">Version 1</div>
                               <div className="text-xs text-gray-400 mt-1">{file.format.toUpperCase()}</div>
                             </div>
                           </div>
                           <div className="space-y-3">
                             <div className="flex items-center justify-between">
-                              <span className="text-sm font-medium">Variation {file.variation}</span>
+                              <span className="text-sm font-medium">Version 1</span>
                               <div className="flex items-center gap-2">
                                 <Badge variant="outline" className="text-xs">
                                   {file.format.toUpperCase()}
@@ -481,7 +714,7 @@ export default function GeneratePage() {
           <Card className="mt-8 bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800">
             <CardContent className="pt-6">
               <div className="text-center">
-                <h3 className="font-semibold text-blue-900 dark:text-blue-100 mb-2">What's Next?</h3>
+                <h3 className="font-semibold text-blue-900 dark:text-blue-100 mb-2">What&apos;s Next?</h3>
                 <p className="text-sm text-blue-700 dark:text-blue-300 mb-4">
                   Your documents are ready! PDF files are generated as actual PDFs that can be opened in any PDF reader.
                 </p>

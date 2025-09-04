@@ -9,6 +9,14 @@ import { Separator } from "@/components/ui/separator"
 import { ArrowLeft, CreditCard, FileText, Mail, Package, Shield, Clock } from "lucide-react"
 import { loadStripe } from "@stripe/stripe-js"
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js"
+import type { DocumentType, FormData, StyleType } from "@/lib/types"
+
+interface PaymentFormProps {
+  amount: number
+  types: DocumentType[]
+  styles: StyleType[]
+  formData: FormData | null
+}
 
 const documentOptions = {
   resume: { title: "Resume", price: 5, icon: FileText },
@@ -27,7 +35,7 @@ const styles = {
 
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
 
-function PaymentForm({ amount, types, styles, formData }: any) {
+function PaymentForm({ amount, types, styles, formData }: PaymentFormProps) {
   const stripe = useStripe()
   const elements = useElements()
   const [loading, setLoading] = useState(false)
@@ -52,10 +60,16 @@ function PaymentForm({ amount, types, styles, formData }: any) {
       return
     }
 
+    const cardElement = elements?.getElement(CardElement)
+    if (!cardElement) {
+      setError("Card element not found")
+      return
+    }
+
     // Confirma o pagamento com Stripe.js
     const result = await stripe?.confirmCardPayment(data.clientSecret, {
       payment_method: {
-        card: elements?.getElement(CardElement)!,
+        card: cardElement,
         billing_details: {
           name: formData?.fullName,
           email: formData?.email,
@@ -69,7 +83,15 @@ function PaymentForm({ amount, types, styles, formData }: any) {
     } else if (result?.paymentIntent?.status === "succeeded") {
       setSuccess(true)
       setLoading(false)
-      // Redireciona ou mostra mensagem de sucesso
+      
+      // Redirect to generate page after successful payment
+      const params = new URLSearchParams()
+      types.forEach((type) => params.append("types", type))
+      
+      // Small delay to show success message
+      setTimeout(() => {
+        window.location.href = `/generate?${params.toString()}`
+      }, 2000)
     }
   }
 
@@ -78,10 +100,13 @@ function PaymentForm({ amount, types, styles, formData }: any) {
       <CardElement options={{ hidePostalCode: true }} className="p-3 border rounded-lg bg-gray-100 dark:bg-gray-800" />
       {error && <div className="text-red-600 text-sm">{error}</div>}
       {success ? (
-        <div className="text-green-600 font-bold">Pagamento realizado com sucesso!</div>
+        <div className="space-y-4">
+          <div className="text-green-600 font-bold text-center">Payment successful!</div>
+          <div className="text-sm text-center text-gray-600">Redirecting to document generation...</div>
+        </div>
       ) : (
         <Button type="submit" className="w-full" size="lg" disabled={loading || !stripe || !elements}>
-          {loading ? "A processar..." : `Pagar $${amount / 100}`}
+          {loading ? "Processing..." : `Pay $${amount / 100}`}
         </Button>
       )}
     </form>
@@ -91,11 +116,10 @@ function PaymentForm({ amount, types, styles, formData }: any) {
 export default function CheckoutPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const selectedTypes = searchParams.getAll("types")
+  const selectedTypes = searchParams.getAll("types") as DocumentType[]
 
-  const [selectedStyles, setSelectedStyles] = useState<string[]>([])
-  const [formData, setFormData] = useState<any>(null)
-  const [loading, setLoading] = useState(false)
+  const [selectedStyles, setSelectedStyles] = useState<StyleType[]>([])
+  const [formData, setFormData] = useState<FormData | null>(null)
 
   useEffect(() => {
     // Load saved data
@@ -115,7 +139,7 @@ export default function CheckoutPage() {
   }
 
   const calculateTotalFiles = () => {
-    return selectedTypes.length * selectedStyles.length * 3
+    return selectedTypes.length * selectedStyles.length
   }
 
   return (
@@ -157,7 +181,7 @@ export default function CheckoutPage() {
                             </div>
                             <div>
                               <span className="font-medium">{option.title}</span>
-                              <div className="text-sm text-gray-500">3 AI-generated variations</div>
+                              <div className="text-sm text-gray-500">AI-generated per style</div>
                             </div>
                           </div>
                           <span className="font-semibold">${option.price}</span>
@@ -194,8 +218,8 @@ export default function CheckoutPage() {
                       <div className="text-sm text-gray-600 dark:text-gray-400">Styles Applied</div>
                     </div>
                     <div className="bg-purple-50 dark:bg-purple-900/20 p-4 rounded-lg">
-                      <div className="text-2xl font-bold text-purple-600">3</div>
-                      <div className="text-sm text-gray-600 dark:text-gray-400">Variations Each</div>
+                      <div className="text-2xl font-bold text-purple-600">1</div>
+                      <div className="text-sm text-gray-600 dark:text-gray-400">Per Style</div>
                     </div>
                   </div>
                 </div>

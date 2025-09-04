@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ArrowLeft, ArrowRight, Check, Palette, FileText, CreditCard, Mail, Eye } from "lucide-react"
+import type { DocumentType, StyleType } from "@/lib/types"
 
 const styles = [
   {
@@ -383,14 +384,14 @@ const styles = [
 export default function StylesPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const selectedTypes = searchParams.getAll("types")
+  const selectedTypes = searchParams.getAll("types") as DocumentType[]
 
-  const [selectedStyles, setSelectedStyles] = useState<string[]>([])
-  const [previewStyle, setPreviewStyle] = useState<string>(styles[0].id)
-  const [previewType, setPreviewType] = useState<string>(selectedTypes[0] || "resume")
+  const [selectedStyles, setSelectedStyles] = useState<StyleType[]>([])
+  const [previewStyle, setPreviewStyle] = useState<StyleType>(styles[0].id as StyleType)
+  const [previewType, setPreviewType] = useState<DocumentType>((selectedTypes[0] || "resume") as DocumentType)
   const maxStyles = 3
 
-  const handleStyleToggle = (styleId: string) => {
+  const handleStyleToggle = (styleId: StyleType) => {
     setSelectedStyles((prev) => {
       if (prev.includes(styleId)) {
         return prev.filter((id) => id !== styleId)
@@ -412,7 +413,7 @@ export default function StylesPage() {
     router.push(`/checkout?${params.toString()}`)
   }
 
-  const getPreviewContent = (styleId: string, type: string) => {
+  const getPreviewContent = (styleId: StyleType, type: DocumentType) => {
     const style = styles.find((s) => s.id === styleId)
     if (!style) return ""
 
@@ -448,7 +449,7 @@ export default function StylesPage() {
                       Styles selected: {selectedStyles.length}/{maxStyles}
                     </h3>
                     <p className="text-sm text-blue-700 dark:text-blue-300">
-                      Each style will generate 3 unique variations of your documents
+                      Each style will generate a unique version of your documents
                     </p>
                   </div>
                   <div className="flex gap-2">
@@ -541,7 +542,7 @@ export default function StylesPage() {
 
             <div className="flex justify-between items-center">
               <div className="text-sm text-gray-600 dark:text-gray-400">
-                Each selected style will generate 3 unique variations of your documents using AI
+                Each selected style will generate a unique version of your documents using AI
               </div>
               <Button
                 onClick={handleContinue}
