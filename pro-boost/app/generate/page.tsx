@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -17,7 +17,7 @@ import {
   RefreshCw,
   AlertCircle,
 } from "lucide-react"
-import type { DocumentType, FormData, StyleType, GeneratedFile } from "@/lib/types"
+import type { DocumentType, FormData, StyleType, GeneratedFile, ExperienceEntry, EducationEntry } from "@/lib/types"
 
 const documentOptions = {
   resume: { title: "Resume", icon: FileText, format: "pdf" as const },
@@ -45,6 +45,7 @@ export default function GeneratePage() {
   const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([])
   const [isComplete, setIsComplete] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const generationStartedRef = useRef(false)
 
   useEffect(() => {
     // Load saved data
@@ -55,37 +56,26 @@ export default function GeneratePage() {
     if (savedFormData) setFormData(JSON.parse(savedFormData))
   }, [])
 
-  useEffect(() => {
-    if (selectedStyles.length > 0 && formData) {
-      startGeneration()
-    }
-  }, [selectedStyles, formData, startGeneration])
-
+  // Define before useEffect to avoid TDZ
   const startGeneration = useCallback(async () => {
-    const totalFiles = selectedTypes.length * selectedStyles.length // Only 1 variation per style now
+    const totalFiles = selectedTypes.length * selectedStyles.length
     let completedFiles = 0
     setError(null)
 
     for (const type of selectedTypes) {
       for (const style of selectedStyles) {
         setCurrentStep(
-          `Generating ${documentOptions[type as keyof typeof documentOptions].title} - ${styles[style as keyof typeof styles]} Style`,
+          `Generating ${documentOptions[type as keyof typeof documentOptions].title} - ${styles[style as keyof typeof styles]}`,
         )
 
         try {
           console.log(`Starting generation for ${type}-${style}`)
 
-          // Call the actual API to generate content (only 1 variation now)
+          // Call the actual API to generate content
           const response = await fetch("/api/generate-document", {
             method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              type,
-              formData,
-              style,
-            }),
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ type, formData, style }),
           })
 
           console.log(`API response status: ${response.status}`)
@@ -101,7 +91,6 @@ export default function GeneratePage() {
             console.error("API returned error:", result.error)
           }
 
-          // Ensure we have content
           if (!result.content || result.content.trim().length === 0) {
             throw new Error("Empty content received from API")
           }
@@ -110,20 +99,18 @@ export default function GeneratePage() {
             id: `${type}-${style}`,
             type,
             style,
-            variation: 1, // Always 1 now since we only generate one version
+            variation: 1,
             filename: `${type}-${style}.${documentOptions[type as keyof typeof documentOptions].format}`,
             content: result.content,
             format: documentOptions[type as keyof typeof documentOptions].format,
             size: `${Math.round(result.content.length / 1024)} KB`,
           }
 
-          console.log(`Generated file:`, { id: file.id, size: file.size, hasContent: !!file.content })
-
-          setGeneratedFiles((prev) => [...prev, file])
+          // Avoid duplicate entries if effect runs twice (React Strict Mode)
+          setGeneratedFiles((prev) => (prev.some((f) => f.id === file.id) ? prev : [...prev, file]))
           completedFiles++
           setProgress((completedFiles / totalFiles) * 100)
 
-          // Small delay to show progress
           await new Promise((resolve) => setTimeout(resolve, 500))
         } catch (error) {
           console.error("Generation error:", error)
@@ -131,7 +118,6 @@ export default function GeneratePage() {
             `Failed to generate ${type} - ${style}: ${error instanceof Error ? error.message : "Unknown error"}`,
           )
 
-          // Continue with other files even if one fails
           completedFiles++
           setProgress((completedFiles / totalFiles) * 100)
         }
@@ -142,7 +128,15 @@ export default function GeneratePage() {
     setIsComplete(true)
   }, [selectedTypes, selectedStyles, formData])
 
-  const generatePDF = async (htmlContent: string, filename: string) => {
+  // Now safe to reference startGeneration; guard to run only once per mount
+  useEffect(() => {
+    if (selectedStyles.length > 0 && formData && !generationStartedRef.current) {
+      generationStartedRef.current = true
+      startGeneration()
+    }
+  }, [selectedStyles, formData, startGeneration])
+
+  const generatePDF = async (htmlContent: string, filename: string, style: StyleType) => {
     try {
       // Import jsPDF dynamically to avoid SSR issues
       const { jsPDF } = await import("jspdf")
@@ -159,144 +153,270 @@ export default function GeneratePage() {
       const maxWidth = pageWidth - margin * 2
       let yPosition = margin
 
+      // ----- Style-aware theming for resume PDFs -----
+      const themes: Record<StyleType, {
+        primary: [number, number, number]
+        secondary: [number, number, number]
+        text: [number, number, number]
+        headingCase: "uppercase" | "title"
+        font: "helvetica" | "times"
+        headerFill: boolean
+      }> = {
+        modern: {
+          primary: [59, 130, 246], // #3B82F6
+          secondary: [219, 234, 254], // #DBEAFE
+          text: [17, 24, 39], // #111827
+          headingCase: "uppercase",
+          font: "helvetica",
+          headerFill: true,
+        },
+        classic: {
+          primary: [31, 41, 55], // #1F2937
+          secondary: [229, 231, 235], // #E5E7EB
+          text: [17, 24, 39],
+          headingCase: "title",
+          font: "times",
+          headerFill: false,
+        },
+        creative: {
+          primary: [124, 58, 237], // #7C3AED
+          secondary: [168, 85, 247], // #A855F7
+          text: [17, 24, 39],
+          headingCase: "uppercase",
+          font: "helvetica",
+          headerFill: true,
+        },
+        minimal: {
+          primary: [0, 0, 0], // #000000
+          secondary: [107, 114, 128], // #6B7280
+          text: [17, 24, 39],
+          headingCase: "uppercase",
+          font: "helvetica",
+          headerFill: false,
+        },
+        corporate: {
+          primary: [30, 58, 138], // #1E3A8A
+          secondary: [55, 48, 163], // #3730A3
+          text: [17, 24, 39],
+          headingCase: "uppercase",
+          font: "helvetica",
+          headerFill: true,
+        },
+        vibrant: {
+          primary: [234, 88, 12], // #EA580C
+          secondary: [220, 38, 38], // #DC2626
+          text: [17, 24, 39],
+          headingCase: "uppercase",
+          font: "helvetica",
+          headerFill: true,
+        },
+      }
+
+      const theme = themes[style] || themes.modern
+
+      // Helpers
+      const setTextRgb = (rgb: [number, number, number]) => pdf.setTextColor(rgb[0], rgb[1], rgb[2])
+      const setDrawRgb = (rgb: [number, number, number]) => pdf.setDrawColor(rgb[0], rgb[1], rgb[2])
+      const setFillRgb = (rgb: [number, number, number]) => pdf.setFillColor(rgb[0], rgb[1], rgb[2])
+
+      // Apply base font and text color
+      pdf.setFont(theme.font, "normal")
+      setTextRgb(theme.text)
+
       // Helper function to add text with automatic line wrapping
       const addText = (text: string, fontSize: number, isBold: boolean = false, indent: number = 0) => {
         pdf.setFontSize(fontSize)
-        pdf.setFont(undefined, isBold ? "bold" : "normal")
-        
+        pdf.setFont(theme.font, isBold ? "bold" : "normal")
         const lines = pdf.splitTextToSize(text, maxWidth - indent)
-        
+
         for (const line of lines) {
           // Check if we need a new page
           if (yPosition > pageHeight - 30) {
             pdf.addPage()
+            pdf.setFont(theme.font, "normal")
+            setTextRgb(theme.text)
             yPosition = margin
           }
-          
+
           pdf.text(line, margin + indent, yPosition)
           yPosition += fontSize * 0.35 + 2 // Better line spacing based on font size
         }
-        
+
         return yPosition
       }
 
       // Helper function to add section spacing
-      const addSectionSpacing = () => {
-        yPosition += 8
+      const addSectionSpacing = (amount: number = 8) => {
+        yPosition += amount
+      }
+
+      // Helper to draw a separator line
+      const drawSeparator = (thickness: number = 0.5) => {
+        setDrawRgb(theme.headerFill ? theme.secondary : theme.primary)
+        pdf.setLineWidth(thickness)
+        pdf.line(margin, yPosition, pageWidth - margin, yPosition)
+        yPosition += 4
       }
 
       if (formData && filename.includes("resume")) {
-        // Generate structured resume PDF
-        
-        // Header - Name and Contact Info
-        if (formData.fullName) {
-          addText(formData.fullName.toUpperCase(), 20, true)
-          yPosition += 4
+        // Styled header
+        if (theme.headerFill) {
+          setFillRgb(theme.primary)
+          pdf.rect(0, 0, pageWidth, 28, "F")
+          setTextRgb([255, 255, 255])
+          pdf.setFont(theme.font, "bold")
+          pdf.setFontSize(20)
+          pdf.text((formData.fullName || "").toUpperCase(), margin, 18)
+          pdf.setFont(theme.font, "normal")
+          pdf.setFontSize(11)
+          const roleLine = [formData.jobTitle, formData.company].filter(Boolean).join(" • ")
+          if (roleLine) {
+            pdf.text(roleLine, margin, 24)
+          }
+          setTextRgb(theme.text)
+          yPosition = 36
+        } else {
+          // Minimal/classic header
+          pdf.setFont(theme.font, "bold")
+          pdf.setFontSize(20)
+          const nameText = theme.headingCase === "uppercase" ? (formData.fullName || "").toUpperCase() : (formData.fullName || "")
+          pdf.text(nameText, margin, yPosition)
+          yPosition += 6
+          pdf.setFont(theme.font, "normal")
+          pdf.setFontSize(11)
+          const roleLine = [formData.jobTitle, formData.company].filter(Boolean).join(" • ")
+          if (roleLine) {
+            pdf.text(roleLine, margin, yPosition)
+            yPosition += 6
+          }
+          drawSeparator(0.4)
         }
-        
-        // Contact information on one line if possible
-        const contactInfo = []
+
+        // Contact info
+        const contactInfo: string[] = []
         if (formData.email) contactInfo.push(formData.email)
         if (formData.phone) contactInfo.push(formData.phone)
         if (formData.address) contactInfo.push(formData.address)
-        
         if (contactInfo.length > 0) {
-          addText(contactInfo.join(" • "), 11, false)
+          pdf.setFont(theme.font, "normal")
+          pdf.setFontSize(10)
+          addText(contactInfo.join(" • "), 10, false)
         }
-        
-        // Links
-        const links = []
+        const links: string[] = []
         if (formData.website) links.push(formData.website)
         if (formData.linkedin) links.push(formData.linkedin)
-        
         if (links.length > 0) {
-          addText(links.join(" • "), 11, false)
+          addText(links.join(" • "), 10, false)
         }
-        
-        addSectionSpacing()
 
-        // Professional Summary
+        addSectionSpacing(theme.headerFill ? 6 : 8)
+
+        // Section: Professional Summary
         if (formData.professionalSummary && formData.professionalSummary.trim()) {
-          addText("PROFESSIONAL SUMMARY", 14, true)
+          setTextRgb(theme.primary)
+          pdf.setFont(theme.font, "bold")
+          const heading = theme.headingCase === "uppercase" ? "PROFESSIONAL SUMMARY" : "Professional Summary"
+          addText(heading, 14, true)
+          setTextRgb(theme.text)
           yPosition += 2
           addText(formData.professionalSummary.trim(), 11, false)
-          addSectionSpacing()
+          addSectionSpacing(6)
         }
 
-        // Work Experience
+        // Section: Work Experience
         if (formData.experience && formData.experience.length > 0) {
-          const validExperience = formData.experience.filter(exp => 
+          const validExperience = formData.experience.filter((exp: ExperienceEntry) =>
             exp.company?.trim() || exp.position?.trim() || exp.description?.trim()
           )
-          
+
           if (validExperience.length > 0) {
-            addText("WORK EXPERIENCE", 14, true)
-            yPosition += 4
-            
-            validExperience.forEach((exp, index) => {
+            setTextRgb(theme.primary)
+            pdf.setFont(theme.font, "bold")
+            const heading = theme.headingCase === "uppercase" ? "WORK EXPERIENCE" : "Work Experience"
+            addText(heading, 14, true)
+            setTextRgb(theme.text)
+            yPosition += 2
+
+            validExperience.forEach((exp: ExperienceEntry, index: number) => {
               if (exp.company?.trim()) {
                 addText(exp.company.trim(), 12, true)
               }
-              
+
               if (exp.position?.trim() || exp.duration?.trim()) {
-                const positionLine = []
+                const positionLine: string[] = []
                 if (exp.position?.trim()) positionLine.push(exp.position.trim())
                 if (exp.duration?.trim()) positionLine.push(exp.duration.trim())
                 addText(positionLine.join(" • "), 11, false)
               }
-              
+
               if (exp.description?.trim()) {
                 yPosition += 1
-                addText(exp.description.trim(), 10, false, 5)
+                // Styled bullet indicator depending on theme
+                const bulletPrefix = theme === themes.classic ? "– " : "• "
+                const desc = exp.description.trim().split(/\n|\r/).map((d: string) => d.trim()).filter(Boolean)
+                if (desc.length > 0) {
+                  desc.forEach((d) => addText(`${bulletPrefix}${d}`, 10, false, 5))
+                } else {
+                  addText(exp.description.trim(), 10, false, 5)
+                }
               }
-              
-              // Add space between experiences except for the last one
+
+              // Separator between experiences
               if (index < validExperience.length - 1) {
-                yPosition += 6
+                addSectionSpacing(4)
+                drawSeparator(0.2)
+                addSectionSpacing(2)
               }
             })
-            
-            addSectionSpacing()
+
+            addSectionSpacing(4)
           }
         }
 
-        // Education
+        // Section: Education
         if (formData.education && formData.education.length > 0) {
-          const validEducation = formData.education.filter(edu => 
+          const validEducation = formData.education.filter((edu: EducationEntry) =>
             edu.institution?.trim() || edu.degree?.trim() || edu.year?.trim()
           )
-          
+
           if (validEducation.length > 0) {
-            addText("EDUCATION", 14, true)
-            yPosition += 4
-            
-            validEducation.forEach((edu, index) => {
+            setTextRgb(theme.primary)
+            pdf.setFont(theme.font, "bold")
+            const heading = theme.headingCase === "uppercase" ? "EDUCATION" : "Education"
+            addText(heading, 14, true)
+            setTextRgb(theme.text)
+            yPosition += 2
+
+            validEducation.forEach((edu: EducationEntry, index: number) => {
               if (edu.institution?.trim()) {
                 addText(edu.institution.trim(), 12, true)
               }
-              
+
               if (edu.degree?.trim() || edu.year?.trim()) {
-                const eduLine = []
+                const eduLine: string[] = []
                 if (edu.degree?.trim()) eduLine.push(edu.degree.trim())
                 if (edu.year?.trim()) eduLine.push(edu.year.trim())
                 addText(eduLine.join(" • "), 11, false)
               }
-              
-              // Add space between education entries except for the last one
+
               if (index < validEducation.length - 1) {
-                yPosition += 4
+                addSectionSpacing(4)
               }
             })
-            
-            addSectionSpacing()
+
+            addSectionSpacing(4)
           }
         }
 
-        // Skills
+        // Section: Skills
         if (formData.skills && formData.skills.length > 0) {
-          addText("SKILLS", 14, true)
+          setTextRgb(theme.primary)
+          pdf.setFont(theme.font, "bold")
+          const heading = theme.headingCase === "uppercase" ? "SKILLS" : "Skills"
+          addText(heading, 14, true)
+          setTextRgb(theme.text)
           yPosition += 2
-          
+
           // Group skills in lines to make better use of space
           const skillsText = formData.skills.join(" • ")
           addText(skillsText, 11, false)
@@ -327,7 +447,7 @@ export default function GeneratePage() {
           }
 
           pdf.setFontSize(fontSize)
-          pdf.setFont(undefined, isBold ? "bold" : "normal")
+          pdf.setFont(theme.font, isHeader ? "bold" : "normal")
 
           const splitLines = pdf.splitTextToSize(line, maxWidth)
           for (const splitLine of splitLines) {
@@ -371,8 +491,8 @@ export default function GeneratePage() {
         mimeType = "text/html"
         blob = new Blob([file.content], { type: mimeType })
       } else {
-        // For PDF files - generate actual PDF
-        const pdf = await generatePDF(file.content, file.filename)
+        // For PDF files - generate actual PDF with style-aware theming
+        const pdf = await generatePDF(file.content, file.filename, file.style)
         const pdfBlob = pdf.output("blob")
         blob = pdfBlob
         mimeType = "application/pdf"
@@ -543,39 +663,39 @@ export default function GeneratePage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <div className="max-w-md mx-auto">
+                    <div className="grid md:grid-cols-3 gap-6">
                       {files.map((file) => (
                         <div
                           key={file.id}
-                          className="group border rounded-lg p-6 hover:shadow-lg transition-all duration-200 hover:border-blue-300"
+                          className="group border rounded-lg p-4 hover:shadow-lg transition-all duration-200 hover:border-blue-300"
                         >
-                          <div className="aspect-[4/3] bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-700 dark:to-gray-800 rounded-lg mb-6 flex items-center justify-center overflow-hidden">
+                          <div className="aspect-[4/3] bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-700 dark:to-gray-800 rounded-lg mb-4 flex items-center justify-center overflow-hidden">
                             <div className="text-center">
-                              <Icon className="h-16 w-16 text-gray-400 mx-auto mb-3" />
-                              <div className="text-lg text-gray-500 font-medium">{styles[style as keyof typeof styles]}</div>
-                              <div className="text-sm text-gray-400 mt-1">{file.format.toUpperCase()} Format</div>
+                              <Icon className="h-12 w-12 text-gray-400 mx-auto mb-2" />
+                              <div className="text-sm text-gray-500">Version 1</div>
+                              <div className="text-xs text-gray-400 mt-1">{file.format.toUpperCase()}</div>
                             </div>
                           </div>
-                          <div className="space-y-4">
+                          <div className="space-y-3">
                             <div className="flex items-center justify-between">
-                              <span className="text-lg font-medium">{styles[style as keyof typeof styles]} Style</span>
+                              <span className="text-sm font-medium">Version 1</span>
                               <div className="flex items-center gap-2">
                                 <Badge variant="outline" className="text-xs">
                                   {file.format.toUpperCase()}
                                 </Badge>
-                                <span className="text-sm text-gray-500">{file.size}</span>
+                                <span className="text-xs text-gray-500">{file.size}</span>
                               </div>
                             </div>
-                            <div className="flex gap-3">
+                            <div className="flex gap-2">
                               <Button onClick={() => previewFile(file)} size="sm" variant="outline" className="flex-1">
                                 Preview
                               </Button>
                               <Button
                                 onClick={() => downloadFile(file)}
-                                size="lg"
+                                size="sm"
                                 className="flex-1 group-hover:bg-blue-600 transition-colors"
                               >
-                                <Download className="h-4 w-4 mr-2" />
+                                <Download className="h-3 w-3 mr-2" />
                                 Download
                               </Button>
                             </div>

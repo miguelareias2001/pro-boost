@@ -139,7 +139,7 @@ export default function CheckoutPage() {
   }
 
   const calculateTotalFiles = () => {
-    return selectedTypes.length * selectedStyles.length * 3
+    return selectedTypes.length * selectedStyles.length
   }
 
   return (
@@ -218,8 +218,8 @@ export default function CheckoutPage() {
                       <div className="text-sm text-gray-600 dark:text-gray-400">Styles Applied</div>
                     </div>
                     <div className="bg-purple-50 dark:bg-purple-900/20 p-4 rounded-lg">
-                      <div className="text-2xl font-bold text-purple-600">3</div>
-                      <div className="text-sm text-gray-600 dark:text-gray-400">Variations Each</div>
+                      <div className="text-2xl font-bold text-purple-600">1</div>
+                      <div className="text-sm text-gray-600 dark:text-gray-400">Per Style</div>
                     </div>
                   </div>
                 </div>
