@@ -47,7 +47,7 @@ function PaymentForm({ amount, types, styles, formData }: PaymentFormProps) {
     setLoading(true)
     setError(null)
 
-    // Cria o Payment Intent no backend
+    // Create Payment Intent on backend
     const res = await fetch("/api/create-payment-intent", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -55,7 +55,7 @@ function PaymentForm({ amount, types, styles, formData }: PaymentFormProps) {
     })
     const data = await res.json()
     if (!data.clientSecret) {
-      setError("Erro ao criar pagamento.")
+      setError("Error creating payment.")
       setLoading(false)
       return
     }
@@ -66,7 +66,7 @@ function PaymentForm({ amount, types, styles, formData }: PaymentFormProps) {
       return
     }
 
-    // Confirma o pagamento com Stripe.js
+    // Confirm payment with Stripe.js
     const result = await stripe?.confirmCardPayment(data.clientSecret, {
       payment_method: {
         card: cardElement,
@@ -78,7 +78,7 @@ function PaymentForm({ amount, types, styles, formData }: PaymentFormProps) {
     })
 
     if (result?.error) {
-      setError(result.error.message || "Erro no pagamento.")
+      setError(result.error.message || "Payment error.")
       setLoading(false)
     } else if (result?.paymentIntent?.status === "succeeded") {
       setSuccess(true)
