@@ -91,3 +91,42 @@ export interface GenerateDocumentResponse {
   variation: 1 // Always 1 since we only generate one version per style
   error?: string
 }
+
+// Resume Evaluation Feature Types
+export interface EvaluationCriterion {
+  id: string
+  label: string
+  description: string
+  // Weight in percentage terms. The backend will normalize to 100 if needed.
+  weight: number
+}
+
+export interface EvaluateResumeRequest {
+  resumeText: string
+  jobDescription?: string
+  targetRole?: string
+  seniority?: "junior" | "mid" | "senior" | "lead"
+  criteria?: EvaluationCriterion[]
+}
+
+export interface EvaluateResumeResponseCriterion {
+  id: string
+  label: string
+  // Score from 0 to 10
+  score: number
+  // Specific, constructive feedback for this criterion
+  feedback: string
+}
+
+export interface EvaluateResumeResponse {
+  overallScore: number // 0 - 100
+  criteria: EvaluateResumeResponseCriterion[]
+  strengths: string[]
+  improvements: string[]
+  quickWins: string[]
+  atsTips: string[]
+  summary: string
+  // Raw model output if needed for debugging
+  raw?: unknown
+  error?: string
+}

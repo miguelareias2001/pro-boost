@@ -5,7 +5,7 @@ import type { PaymentIntentRequest } from "@/lib/types"
 // Initialize Stripe with proper error handling for missing API key
 const stripe = process.env.STRIPE_SECRET_KEY 
   ? new Stripe(process.env.STRIPE_SECRET_KEY, {
-      apiVersion: "2024-06-20", // Use stable API version
+      apiVersion: "2025-08-27.basil", // Use stable API version
     })
   : null
 

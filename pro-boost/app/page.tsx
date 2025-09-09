@@ -83,6 +83,9 @@ export default function HomePage() {
 						Create professional resumes, business cards, and email signatures with the power of artificial intelligence.
 						Choose your documents, customize your style, and get one optimized version per style.
 					</p>
+					<div className="mt-6 flex items-center justify-center gap-3">
+						<Button variant="outline" onClick={() => router.push("/evaluate")}>Try Resume Evaluator</Button>
+					</div>
 				</div>
 
 				<div className="max-w-6xl mx-auto">
