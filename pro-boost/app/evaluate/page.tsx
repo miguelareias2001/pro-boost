@@ -1,7 +1,6 @@
 "use client"
 
-import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Textarea } from "@/components/ui/textarea"
 import { Input } from "@/components/ui/input"
@@ -9,7 +8,13 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Loader2, Clipboard, Sparkles, FileText, Target, Upload, X } from "lucide-react"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { Loader2, Clipboard, Sparkles, FileText, Target, Upload, X, CreditCard, Shield } from "lucide-react"
+import { loadStripe, Stripe } from "@stripe/stripe-js"
+import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js"
+
+const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
+const EVALUATION_PRICE_CENTS = 400 // $4.00
 
 interface EvalResponse {
   overallScore: number
@@ -22,6 +27,76 @@ interface EvalResponse {
   error?: string
 }
 
+// --- Payment Form Component ---
+function PaymentForm({ onSuccessfulPayment }: { onSuccessfulPayment: () => void }) {
+  const stripe = useStripe()
+  const elements = useElements()
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [clientSecret, setClientSecret] = useState<string | null>(null)
+
+  useEffect(() => {
+    // Create PaymentIntent as soon as the form loads
+    fetch("/api/create-payment-intent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amount: EVALUATION_PRICE_CENTS, types: ["resume-evaluation"], styles: ["n-a"], formData: { fullName: "Resume Evaluation" } }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.clientSecret) {
+          setClientSecret(data.clientSecret)
+        } else {
+          setError("Could not initialize payment.")
+        }
+      })
+  }, [])
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!stripe || !elements || !clientSecret) {
+      return
+    }
+    setLoading(true)
+    setError(null)
+
+    const cardElement = elements.getElement(CardElement)
+    if (!cardElement) {
+      setError("Card element not found.")
+      setLoading(false)
+      return
+    }
+
+    const { error: paymentError, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
+      payment_method: { card: cardElement },
+    })
+
+    if (paymentError) {
+      setError(paymentError.message || "An unknown payment error occurred.")
+      setLoading(false)
+    } else if (paymentIntent?.status === "succeeded") {
+      setLoading(false)
+      onSuccessfulPayment()
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <CardElement options={{ hidePostalCode: true }} className="p-3 border rounded-lg bg-gray-100 dark:bg-gray-800" />
+      {error && <div className="text-red-600 text-sm text-center">{error}</div>}
+      <Button type="submit" className="w-full" size="lg" disabled={loading || !stripe || !elements || !clientSecret}>
+        {loading ? "Processing..." : `Pay ${EVALUATION_PRICE_CENTS / 100}`}
+      </Button>
+      <div className="flex items-center gap-2 text-xs text-gray-500 justify-center">
+        <Shield className="h-3 w-3" />
+        <span>Secure payment powered by Stripe</span>
+      </div>
+    </form>
+  )
+}
+
+
+// --- Main Evaluate Page Component ---
 export default function EvaluatePage() {
   const [resumeText, setResumeText] = useState("")
   const [resumeFile, setResumeFile] = useState<File | null>(null)
@@ -31,46 +106,38 @@ export default function EvaluatePage() {
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<EvalResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const router = useRouter()
+  const [showPaymentDialog, setShowPaymentDialog] = useState(false)
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (file && file.type === "application/pdf") {
       setResumeFile(file)
-      setResumeText("") // Clear text when file is selected
+      setResumeText("")
       setError(null)
     } else {
       setError("Please upload a valid PDF file.")
     }
   }
 
-  const handleSubmit = async () => {
+  const performEvaluation = async () => {
     setLoading(true)
     setError(null)
+    setShowPaymentDialog(false)
 
     const formData = new FormData()
-    if (resumeFile) {
-      formData.append("resumeFile", resumeFile)
-    } else {
-      formData.append("resumeText", resumeText)
-    }
+    if (resumeFile) formData.append("resumeFile", resumeFile)
+    else formData.append("resumeText", resumeText)
     formData.append("jobDescription", jobDescription)
     formData.append("targetRole", targetRole)
-    if (seniority) {
-      formData.append("seniority", seniority)
-    }
+    if (seniority) formData.append("seniority", seniority)
 
     try {
       const res = await fetch("/api/evaluate-resume", {
         method: "POST",
         body: formData,
       })
-
       const data = (await res.json()) as EvalResponse
-      if (!res.ok) {
-        throw new Error(data?.error || "Failed to evaluate resume")
-      }
-
+      if (!res.ok) throw new Error(data?.error || "Failed to evaluate resume")
       setResult(data)
     } catch (e: any) {
       setError(e.message)
@@ -80,12 +147,18 @@ export default function EvaluatePage() {
     }
   }
 
+  const handleInitiateEvaluation = () => {
+    setError(null)
+    if (isSubmitDisabled) return
+    setShowPaymentDialog(true)
+  }
+
   const pasteFromClipboard = async () => {
     try {
       const text = await navigator.clipboard.readText()
       if (text) {
         setResumeText(text)
-        setResumeFile(null) // Clear file when text is pasted
+        setResumeFile(null)
       }
     } catch (e) {
       // ignore
@@ -100,7 +173,7 @@ export default function EvaluatePage() {
         <div className="mb-8 flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold flex items-center gap-2"><Sparkles className="h-7 w-7 text-purple-600" /> CV/Resume Evaluator</h1>
-            <p className="text-gray-600 dark:text-gray-400">Paste your resume text or upload a PDF. Get a score and actionable feedback.</p>
+            <p className="text-gray-600 dark:text-gray-400">Get a detailed, AI-powered score and actionable feedback for just $4.</p>
           </div>
         </div>
 
@@ -165,8 +238,8 @@ export default function EvaluatePage() {
         </Card>
 
         <div className="flex justify-end mb-8">
-          <Button onClick={handleSubmit} disabled={isSubmitDisabled}>
-            {loading ? (<><Loader2 className="h-4 w-4 animate-spin mr-2" /> Evaluating...</>) : (<>Evaluate with AI</>)}
+          <Button onClick={handleInitiateEvaluation} disabled={isSubmitDisabled}>
+            {loading ? (<><Loader2 className="h-4 w-4 animate-spin mr-2" /> Evaluating...</>) : (<>Evaluate with AI for $4</>)}
           </Button>
         </div>
 
@@ -175,6 +248,23 @@ export default function EvaluatePage() {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
+
+        {/* Payment Dialog */}
+        <Dialog open={showPaymentDialog} onOpenChange={setShowPaymentDialog}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2"><CreditCard className="h-5 w-5" /> Complete Payment</DialogTitle>
+              <DialogDescription>
+                Your detailed resume evaluation costs ${EVALUATION_PRICE_CENTS / 100}. Please enter your payment details below.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="py-4">
+              <Elements stripe={stripePromise}>
+                <PaymentForm onSuccessfulPayment={performEvaluation} />
+              </Elements>
+            </div>
+          </DialogContent>
+        </Dialog>
 
         {result && (
           <Card>

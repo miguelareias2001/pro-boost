@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     // Create Payment Intent
     const paymentIntent = await stripe.paymentIntents.create({
       amount,
-      currency: "usd",
+      currency: "eur",
       metadata: {
         types: JSON.stringify(types),
         styles: JSON.stringify(styles),
