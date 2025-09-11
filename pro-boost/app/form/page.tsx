@@ -1,3 +1,5 @@
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Lightbulb } from "lucide-react";
 "use client"
 
 import { useState } from "react"
@@ -170,6 +172,39 @@ export default function FormPage() {
           </div>
         </div>
 
+        {needsResumeFields && (
+          <Card className="mb-8">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Lightbulb className="h-5 w-5 text-yellow-500" />
+                Resume Tips for a Higher Score
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Alert>
+                <AlertTitle>Focus on Achievements</AlertTitle>
+                <AlertDescription>
+                  Instead of listing your duties, focus on what you accomplished. Use action verbs and quantify your results.
+                  <br />
+                  <strong>Example:</strong> Instead of "Responsible for managing social media accounts," write "Grew social media engagement by 50% in 3 months."
+                </AlertDescription>
+              </Alert>
+              <Alert>
+                <AlertTitle>Tailor to the Role</AlertTitle>
+                <AlertDescription>
+                  Customize your skills and experience to match the job you're applying for. Use keywords from the job description.
+                </AlertDescription>
+              </Alert>
+              <Alert>
+                <AlertTitle>Keep it Concise</AlertTitle>
+                <AlertDescription>
+                  Aim for a one-page resume if you have less than 10 years of experience. Use bullet points and short sentences.
+                </AlertDescription>
+              </Alert>
+            </CardContent>
+          </Card>
+        )}
+
         <div className="space-y-8">
           {/* Personal Information */}
           <Card>
@@ -299,6 +334,12 @@ export default function FormPage() {
                   <CardTitle>Professional Summary</CardTitle>
                 </CardHeader>
                 <CardContent>
+                  <Alert variant="destructive" className="mb-4">
+                    <AlertTitle>Important</AlertTitle>
+                    <AlertDescription>
+                      A strong professional summary is crucial for a high score. Highlight your key achievements and career goals.
+                    </AlertDescription>
+                  </Alert>
                   <Textarea
                     placeholder="Write a brief professional summary highlighting your key achievements and career goals..."
                     value={formData.professionalSummary}
@@ -319,6 +360,12 @@ export default function FormPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-6">
+                  <Alert variant="destructive" className="mb-4">
+                    <AlertTitle>Important</AlertTitle>
+                    <AlertDescription>
+                      Focus on achievements and quantify your results. Use action verbs to start each bullet point.
+                    </AlertDescription>
+                  </Alert>
                   {formData.experience.map((exp, index) => (
                     <div key={index} className="border rounded-lg p-4 space-y-4 relative">
                       {formData.experience.length > 1 && (
@@ -468,6 +515,12 @@ export default function FormPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  <Alert variant="destructive" className="mb-4">
+                    <AlertTitle>Important</AlertTitle>
+                    <AlertDescription>
+                      Add at least 3 skills that are relevant to the job you are applying for.
+                    </AlertDescription>
+                  </Alert>
                   <div className="flex gap-2">
                     <Input
                       placeholder="Enter a skill…"
