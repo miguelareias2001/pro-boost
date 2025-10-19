@@ -1,11 +1,10 @@
-import I18nProvider from "./i18n-provider";
 import type React from "react"
 import type { Metadata } from "next"
 import "./globals.css"
 import { ThemeProvider } from "next-themes"
 import ErrorBoundary from "@/components/error-boundary"
 import WorkflowProgress from "@/components/workflow-progress"
-import CookieConsent from "react-cookie-consent";
+import CookieConsentBanner from "@/components/cookie-consent"
 
 export const metadata: Metadata = {
   title: "Pro Boost - AI Document Generator",
@@ -22,25 +21,21 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-          <I18nProvider>
-            <ErrorBoundary>
-              <WorkflowProgress />
-              {children}
-              <CookieConsent
-                location="bottom"
-                buttonText="I understand"
-                cookieName="proBoostCookieConsent"
-                style={{ background: "#2B373B" }}
-                buttonStyle={{ color: "#4e503b", fontSize: "13px" }}
-                expires={150}
-              >
-                This website uses cookies to enhance the user experience.{" "}
-                <span style={{ fontSize: "10px" }}>
-                  <a href="/privacy-policy">Privacy Policy</a>
-                </span>
-              </CookieConsent>
-            </ErrorBoundary>
-          </I18nProvider>
+          <ErrorBoundary>
+            <WorkflowProgress />
+            {children}
+            <footer className="border-t mt-12 py-8 text-center text-xs text-muted-foreground space-y-3">
+              <div className="flex flex-wrap gap-4 justify-center">
+                <a className="hover:underline" href="/privacy-policy">Privacy</a>
+                <a className="hover:underline" href="/cookies">Cookies</a>
+                <a className="hover:underline" href="/terms">Terms</a>
+                <a className="hover:underline" href="/imprint">Imprint</a>
+                <a className="hover:underline" href="/data-processing-addendum">DPA</a>
+              </div>
+              <p>© {new Date().getFullYear()} Pro Boost (placeholder entity). All rights reserved.</p>
+            </footer>
+            <CookieConsentBanner />
+          </ErrorBoundary>
         </ThemeProvider>
       </body>
     </html>
