@@ -324,10 +324,9 @@ RENDERING RULES:
     console.log(`Generating ${type} - ${style} style`)
 
     const result = await generateText({
-      model: google("gemini-1.5-pro"),
+      model: google("gemini-2.5-pro"),
       system: systemPrompt,
       prompt: prompt,
-      maxTokens: 4000,
       temperature: 0.7,
     })
 

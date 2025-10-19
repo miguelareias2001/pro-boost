@@ -83,6 +83,9 @@ export default function HomePage() {
 						Create professional resumes, business cards, and email signatures with the power of artificial intelligence.
 						Choose your documents, customize your style, and get one optimized version per style.
 					</p>
+					<div className="mt-6 flex items-center justify-center gap-3">
+						<Button variant="outline" onClick={() => router.push("/evaluate")}>Try Resume Evaluator</Button>
+					</div>
 				</div>
 
 				<div className="max-w-6xl mx-auto">
@@ -94,11 +97,10 @@ export default function HomePage() {
 							return (
 								<Card
 									key={option.id}
-									className={`cursor-pointer transition-all duration-300 hover:shadow-xl hover:-translate-y-1 ${
-										isSelected
+									className={`cursor-pointer transition-all duration-300 hover:shadow-xl hover:-translate-y-1 ${isSelected
 											? "ring-2 ring-blue-500 bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 shadow-lg"
 											: "hover:shadow-lg"
-									}`}
+										}`}
 									onClick={() => handleTypeToggle(option.id)}
 								>
 									<CardHeader className="text-center pb-4">
@@ -112,14 +114,14 @@ export default function HomePage() {
 											</div>
 										</div>
 										<CardTitle className="flex items-center justify-center gap-3 text-xl">
-											<Checkbox checked={isSelected} onChange={() => {}} />
+											<Checkbox checked={isSelected} onCheckedChange={() => handleTypeToggle(option.id)} />
 											{option.title}
 										</CardTitle>
 										<CardDescription className="text-base">{option.description}</CardDescription>
 									</CardHeader>
 									<CardContent className="space-y-4">
 										<div className="text-center">
-											<div className="text-3xl font-bold text-green-600 mb-2">${option.price}</div>
+											<div className="text-3xl font-bold text-green-600 mb-2">€{option.price}</div>
 											<div className="text-sm text-gray-500">AI-generated per style</div>
 										</div>
 										<div className="space-y-2">
@@ -144,9 +146,9 @@ export default function HomePage() {
 										<Package className="h-6 w-6 text-green-600" />
 									</div>
 								</div>
-								<CardTitle className="text-green-700 dark:text-green-300 text-xl">Complete Bundle - Save $2!</CardTitle>
+								<CardTitle className="text-green-700 dark:text-green-300 text-xl">Complete Bundle - Save €2!</CardTitle>
 								<CardDescription className="text-green-600 dark:text-green-400">
-									Get all three document types for just $7 (instead of $9)
+									Get all three document types for just €7 (instead of €9)
 								</CardDescription>
 							</CardHeader>
 						</Card>
@@ -169,14 +171,14 @@ export default function HomePage() {
 													<span className="font-medium">{option?.title}</span>
 													<span className="text-sm text-gray-500">(Per selected style)</span>
 												</div>
-												<span className="font-semibold">${option?.price}</span>
+												<span className="font-semibold">€{option?.price}</span>
 											</div>
 										)
 									})}
 									{selectedTypes.length === 3 && (
 										<div className="flex items-center justify-between py-2 text-green-600 font-semibold border-t pt-3">
 											<span>Bundle Discount</span>
-											<span>-$2</span>
+											<span>-€2</span>
 										</div>
 									)}
 								</div>
@@ -184,7 +186,7 @@ export default function HomePage() {
 								<div className="border-t pt-4">
 									<div className="flex justify-between items-center mb-6">
 										<span className="text-xl font-bold">Total:</span>
-										<span className="text-2xl font-bold text-blue-600">${calculateTotal()}</span>
+										<span className="text-2xl font-bold text-blue-600">€{calculateTotal()}</span>
 									</div>
 
 									<Button onClick={handleContinue} className="w-full" size="lg">

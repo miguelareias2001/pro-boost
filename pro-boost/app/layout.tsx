@@ -4,6 +4,7 @@ import "./globals.css"
 import { ThemeProvider } from "next-themes"
 import ErrorBoundary from "@/components/error-boundary"
 import WorkflowProgress from "@/components/workflow-progress"
+import CookieConsentBanner from "@/components/cookie-consent"
 
 export const metadata: Metadata = {
   title: "Pro Boost - AI Document Generator",
@@ -23,6 +24,17 @@ export default function RootLayout({
           <ErrorBoundary>
             <WorkflowProgress />
             {children}
+            <footer className="border-t mt-12 py-8 text-center text-xs text-muted-foreground space-y-3">
+              <div className="flex flex-wrap gap-4 justify-center">
+                <a className="hover:underline" href="/privacy-policy">Privacy</a>
+                <a className="hover:underline" href="/cookies">Cookies</a>
+                <a className="hover:underline" href="/terms">Terms</a>
+                <a className="hover:underline" href="/imprint">Imprint</a>
+                <a className="hover:underline" href="/data-processing-addendum">DPA</a>
+              </div>
+              <p>© {new Date().getFullYear()} Pro Boost (placeholder entity). All rights reserved.</p>
+            </footer>
+            <CookieConsentBanner />
           </ErrorBoundary>
         </ThemeProvider>
       </body>
