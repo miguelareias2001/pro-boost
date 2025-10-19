@@ -61,10 +61,10 @@
 ## Build & Deployment
 
 ### Commands
-- **Dev**: `pnpm dev` (Next.js dev server)
-- **Build**: `pnpm build` (available as VS Code task)
-- **Lint**: `pnpm lint`
-- **Start**: `pnpm start` (production server)
+- **Dev**: `npm run dev` (Next.js dev server)
+- **Build**: `npm run build` (available as VS Code task)
+- **Lint**: `npm run lint`
+- **Start**: `npm start` (production server)
 
 ### Build Configuration
 - **Ignores**: ESLint & TypeScript errors during build (see `next.config.mjs`)
