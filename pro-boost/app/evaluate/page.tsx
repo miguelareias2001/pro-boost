@@ -12,9 +12,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Loader2, Clipboard, Sparkles, FileText, Target, Upload, X, CreditCard, Shield } from "lucide-react"
 import { loadStripe, Stripe } from "@stripe/stripe-js"
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js"
+import { PRICING, euroToCents, formatPrice } from "@/lib/pricing"
 
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
-const EVALUATION_PRICE_CENTS = 400 // $4.00
+const EVALUATION_PRICE_EUR = PRICING.services["resume-evaluation"]
+const EVALUATION_PRICE_CENTS = euroToCents(EVALUATION_PRICE_EUR)
 
 interface EvalResponse {
   overallScore: number
@@ -85,7 +87,7 @@ function PaymentForm({ onSuccessfulPayment }: { onSuccessfulPayment: () => void 
       <CardElement options={{ hidePostalCode: true }} className="p-3 border rounded-lg bg-gray-100 dark:bg-gray-800" />
       {error && <div className="text-red-600 text-sm text-center">{error}</div>}
       <Button type="submit" className="w-full" size="lg" disabled={loading || !stripe || !elements || !clientSecret}>
-        {loading ? "Processing..." : `Pay ${EVALUATION_PRICE_CENTS / 100}`}
+        {loading ? "Processing..." : `Pay ${formatPrice(EVALUATION_PRICE_EUR)}`}
       </Button>
       <div className="flex items-center gap-2 text-xs text-gray-500 justify-center">
         <Shield className="h-3 w-3" />
@@ -173,7 +175,7 @@ export default function EvaluatePage() {
         <div className="mb-8 flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold flex items-center gap-2"><Sparkles className="h-7 w-7 text-purple-600" /> CV/Resume Evaluator</h1>
-            <p className="text-gray-600 dark:text-gray-400">Get a detailed, AI-powered score and actionable feedback for just $4.</p>
+            <p className="text-gray-600 dark:text-gray-400">Get a detailed, AI-powered score and actionable feedback for just {formatPrice(EVALUATION_PRICE_EUR)}.</p>
           </div>
         </div>
 
@@ -255,7 +257,7 @@ export default function EvaluatePage() {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2"><CreditCard className="h-5 w-5" /> Complete Payment</DialogTitle>
               <DialogDescription>
-                Your detailed resume evaluation costs ${EVALUATION_PRICE_CENTS / 100}. Please enter your payment details below.
+                Your detailed resume evaluation costs {formatPrice(EVALUATION_PRICE_EUR)}. Please enter your payment details below.
               </DialogDescription>
             </DialogHeader>
             <div className="py-4">

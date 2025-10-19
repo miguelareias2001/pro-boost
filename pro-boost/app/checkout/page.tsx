@@ -10,6 +10,7 @@ import { ArrowLeft, CreditCard, FileText, Mail, Package, Shield, Clock } from "l
 import { loadStripe } from "@stripe/stripe-js"
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js"
 import type { DocumentType, FormData, StyleType } from "@/lib/types"
+import { PRICING, calculatePrice, formatPrice, euroToCents, getPriceBreakdown } from "@/lib/pricing"
 
 interface PaymentFormProps {
   amount: number
@@ -19,9 +20,9 @@ interface PaymentFormProps {
 }
 
 const documentOptions = {
-  resume: { title: "Resume", price: 5, icon: FileText },
-  "business-card": { title: "Business Card", price: 2, icon: CreditCard },
-  "email-signature": { title: "Email Signature", price: 2, icon: Mail },
+  resume: { title: "Resume", price: PRICING.individual.resume, icon: FileText },
+  "business-card": { title: "Business Card", price: PRICING.individual["business-card"], icon: CreditCard },
+  "email-signature": { title: "Email Signature", price: PRICING.individual["email-signature"], icon: Mail },
 }
 
 const styles = {
@@ -131,11 +132,7 @@ export default function CheckoutPage() {
   }, [])
 
   const calculateTotal = () => {
-    if (selectedTypes.length === 3) return 7 // Complete bundle
-    return selectedTypes.reduce((total, type) => {
-      const option = documentOptions[type as keyof typeof documentOptions]
-      return total + (option?.price || 0)
-    }, 0)
+    return calculatePrice(selectedTypes)
   }
 
   const calculateTotalFiles = () => {
@@ -184,7 +181,7 @@ export default function CheckoutPage() {
                               <div className="text-sm text-gray-500">AI-generated per style</div>
                             </div>
                           </div>
-                          <span className="font-semibold">${option.price}</span>
+                          <span className="font-semibold">{formatPrice(option.price)}</span>
                         </div>
                       )
                     })}
@@ -233,7 +230,9 @@ export default function CheckoutPage() {
                       <div>
                         <div className="font-semibold text-green-700 dark:text-green-300">Complete Bundle Discount</div>
                         <div className="text-sm text-green-600 dark:text-green-400">
-                          Save $2 with the complete package!
+                          {getPriceBreakdown(selectedTypes).discount > 0 && 
+                            `Save ${formatPrice(getPriceBreakdown(selectedTypes).discount)} (${getPriceBreakdown(selectedTypes).savings}% off)!`
+                          }
                         </div>
                       </div>
                     </div>
@@ -256,14 +255,14 @@ export default function CheckoutPage() {
                     return (
                       <div key={type} className="flex justify-between text-sm">
                         <span>{option.title}</span>
-                        <span>${option.price}</span>
+                        <span>{formatPrice(option.price)}</span>
                       </div>
                     )
                   })}
                   {selectedTypes.length === 3 && (
                     <div className="flex justify-between text-sm text-green-600 font-medium">
                       <span>Bundle Discount</span>
-                      <span>-$2</span>
+                      <span>-{formatPrice(getPriceBreakdown(selectedTypes).discount)}</span>
                     </div>
                   )}
                 </div>
@@ -272,7 +271,7 @@ export default function CheckoutPage() {
 
                 <div className="flex justify-between items-center text-lg font-bold">
                   <span>Total:</span>
-                  <span className="text-2xl text-blue-600">${calculateTotal()}</span>
+                  <span className="text-2xl text-blue-600">{formatPrice(calculateTotal())}</span>
                 </div>
               </CardContent>
             </Card>
@@ -286,7 +285,7 @@ export default function CheckoutPage() {
               </CardHeader>
               <CardContent className="space-y-6">
                 <Elements stripe={stripePromise}>
-                  <PaymentForm amount={calculateTotal() * 100} types={selectedTypes} styles={selectedStyles} formData={formData} />
+                  <PaymentForm amount={euroToCents(calculateTotal())} types={selectedTypes} styles={selectedStyles} formData={formData} />
                 </Elements>
 
                 <div className="flex items-center gap-2 text-xs text-gray-500 justify-center">
