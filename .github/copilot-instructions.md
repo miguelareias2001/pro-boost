@@ -201,12 +201,11 @@ npm run dev         # Test the development server
 ## Documentation References
 
 Comprehensive documentation exists in the `/docs` folder at repository root:
-- **Installation Guide**: `docs/INSTALLATION.md` - Detailed setup instructions
-- **Development Guide**: `docs/DEVELOPMENT.md` - Contributing guidelines
-- **User Guide**: `docs/USER_GUIDE.md` - Application usage
-- **API Documentation**: `docs/API.md` - API reference for 2 endpoints
-- **Architecture**: `docs/ARCHITECTURE.md` - Technical overview
-- **Deployment**: `docs/DEPLOYMENT.md` - Production deployment
+- **Setup Guide**: `docs/SETUP.md` - Complete setup and configuration
+- **Deployment Guide**: `docs/DEPLOYMENT-RAILWAY.md` - Railway deployment
+- **API Documentation**: `docs/API.md` - API reference for endpoints
+- **Feature Documentation**: `pro-boost/docs/01-08` - Detailed feature guides
+- **Architecture**: `pro-boost/docs/00-INDEX.md` - Technical overview
 
 ## Performance and Timing
 

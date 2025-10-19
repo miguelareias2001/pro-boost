@@ -1,6 +1,6 @@
 # API Documentation
 
-Pro Boost has 2 API endpoints for document generation and payment processing.
+Pro Boost has 3 API endpoints for document generation, resume evaluation, and payment processing.
 
 ## Base URL
 ```
@@ -28,33 +28,16 @@ POST /api/generate-document
     "address": "New York, NY",
     "website": "https://johndoe.com",
     "linkedin": "https://linkedin.com/in/johndoe",
-    
-    // Resume-specific (if type === "resume")
-    "professionalSummary": "Experienced professional...",
-    "experience": [
-      {
-        "company": "Tech Corp",
-        "position": "Software Developer",
-        "duration": "2020-Present",
-        "description": "Developed applications..."
-      }
-    ],
-    "education": [
-      {
-        "institution": "University Name",
-        "degree": "Computer Science",
-        "year": "2020"
-      }
-    ],
-    "skills": ["JavaScript", "React", "Node.js"],
-    
-    // Business Card/Email Signature (if applicable)
     "jobTitle": "Software Developer",
     "company": "Tech Corp",
-    "department": "Engineering"
+    "department": "Engineering",
+    // Resume only:
+    "professionalSummary": "Experienced professional...",
+    "experience": [{"company": "Company", "position": "Role", "duration": "2020-Present", "description": "..."}],
+    "education": [{"institution": "University", "degree": "CS", "year": "2020"}],
+    "skills": ["JavaScript", "React", "Node.js"]
   },
-  "style": "modern" | "classic" | "creative" | "minimal" | "corporate" | "vibrant",
-  "variation": 1 | 2 | 3
+  "style": "modern" | "classic" | "creative" | "minimal" | "corporate" | "vibrant"
 }
 ```
 
@@ -63,13 +46,13 @@ POST /api/generate-document
 {
   "content": "<html>...</html>",
   "type": "resume",
-  "style": "modern", 
+  "style": "modern",
   "variation": 1
 }
 ```
 
 ### 2. Create Payment Intent
-Creates Stripe payment intent for document orders.
+Creates Stripe payment intent (EUR currency).
 
 ```
 POST /api/create-payment-intent
@@ -78,10 +61,10 @@ POST /api/create-payment-intent
 **Request:**
 ```json
 {
-  "amount": 500,  // Amount in cents
-  "types": ["resume", "business-card"],
-  "styles": ["modern", "classic"],
-  "formData": { /* user form data */ }
+  "amount": 500,
+  "types": ["resume"],
+  "styles": ["modern"],
+  "formData": {}
 }
 ```
 
@@ -92,34 +75,68 @@ POST /api/create-payment-intent
 }
 ```
 
-## Integration Example
+### 3. Evaluate Resume
+Evaluates resume against multiple criteria using AI (file upload or text input).
 
-```javascript
-// Generate a document
-const response = await fetch('/api/generate-document', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    type: 'resume',
-    formData: userData,
-    style: 'modern',
-    variation: 1
-  })
-})
+```
+POST /api/evaluate-resume
+Content-Type: multipart/form-data
+```
 
-const document = await response.json()
-// document.content contains the generated HTML
+**Request (Form Data):**
+```
+resumeFile: File (PDF/DOC)        OR
+resumeText: string                (one required)
+jobDescription: string            (optional)
+targetRole: string                (optional)
+seniority: string                 (optional: "junior" | "mid" | "senior" | "lead")
+```
+
+**Example using file:**
+```bash
+curl -X POST http://localhost:3000/api/evaluate-resume \
+  -F "resumeFile=@resume.pdf" \
+  -F "jobDescription=Experienced software engineer" \
+  -F "targetRole=Senior Developer" \
+  -F "seniority=mid"
+```
+
+**Example using text:**
+```bash
+curl -X POST http://localhost:3000/api/evaluate-resume \
+  -F "resumeText=John Doe\nSoftware Developer\n..." \
+  -F "targetRole=Senior Developer"
+```
+
+**Response:**
+```json
+{
+  "overallScore": 78,
+  "criteria": [
+    {
+      "id": "format_readability",
+      "label": "Formatting & Readability",
+      "score": 8,
+      "feedback": "Good layout with clear sections..."
+    }
+  ],
+  "strengths": ["Clear structure", "Quantified results"],
+  "improvements": ["Add metrics to achievements"],
+  "quickWins": ["Improve ATS compatibility"],
+  "atsTips": ["Use standard section headings"],
+  "summary": "Overall assessment..."
+}
 ```
 
 ## Error Responses
 
-Both endpoints return error responses in this format:
+All endpoints return errors as:
 ```json
 {
-  "error": "Error message description"
+  "error": "Error message"
 }
 ```
 
-Common error status codes:
+**Status codes:**
 - `400` - Invalid request data
-- `500` - Server error (API key issues, external service problems)
+- `500` - Server error (missing API keys, external service failure)
