@@ -1,65 +1,191 @@
 # Pro Boost - AI Document Generator
 
-An AI-powered application that generates professional resumes, business cards, and email signatures using Google's Gemini AI.
+An AI-powered SaaS application that generates professional resumes, business cards, and email signatures using Google's Gemini AI with Stripe payment processing.
 
 ![Next.js](https://img.shields.io/badge/Next.js-15.2.4-black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue)
 ![AI](https://img.shields.io/badge/AI-Google%20Gemini-orange)
+![Railway](https://img.shields.io/badge/Deploy-Railway-0B0D0E)
 
-## What It Does
+## What Pro Boost Does
 
-Pro Boost generates three types of professional documents:
-- **Resumes** (PDF) - $5 for 3 AI-generated variations
-- **Business Cards** (HTML) - $2 for 3 variations
-- **Email Signatures** (HTML) - $2 for 3 variations
+Generates three types of professional documents with AI-powered content:
+
+| Document | Format | Price | Variations |
+|----------|--------|-------|-----------|
+| **Resume** | PDF | €5 | 3 per style |
+| **Business Card** | HTML | €2 | 3 per style |
+| **Email Signature** | HTML | €2 | 3 per style |
 
 **Features:**
-- 6 professional styles with 3 variations each
-- Google Gemini AI content generation
-- Stripe payment processing
-- Real-time document generation
+- 6 professional style templates
+- 3 AI-generated variations per style
+- Real-time document generation using Google Gemini
+- Secure Stripe payment processing
 - Dark/light theme support
+- Bonus: Resume evaluation tool (€0.40)
+
+---
 
 ## Quick Start
 
-1. **Setup**
-   ```bash
-   cd pro-boost
-   npm install
-   cp .env.example .env.local
-   ```
+### Setup (5 minutes)
 
-2. **Configure API Keys**
-   ```env
-   GOOGLE_GENERATIVE_AI_API_KEY=your_google_ai_key
-   STRIPE_SECRET_KEY=your_stripe_secret_key
-   NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=your_stripe_publishable_key
-   ```
+```bash
+# Clone and navigate
+git clone https://github.com/miguelareias2001/personal-branding-package.git
+cd personal-branding-package/pro-boost
 
-3. **Run**
-   ```bash
-   npm run dev
-   ```
+# Install dependencies
+npm install
 
-4. **Use**
-   - Visit http://localhost:3000
-   - Select document types and styles
-   - Fill out your information
-   - Complete payment and generate documents
+# Configure environment variables
+cp .env.example .env.local
+# Edit .env.local with your API keys (see docs/SETUP.md)
+
+# Start development server
+npm run dev
+```
+
+Visit http://localhost:3000 to access the app.
+
+### Get API Keys
+
+- **Google Gemini:** https://makersuite.google.com/app/apikey
+- **Stripe:** https://dashboard.stripe.com/apikeys (use test keys for development)
+
+See [SETUP.md](docs/SETUP.md) for detailed configuration instructions.
+
+---
 
 ## Documentation
 
-- [Installation Guide](docs/INSTALLATION.md) - Setup instructions
-- [User Guide](docs/USER_GUIDE.md) - How to use the application
-- [API Documentation](docs/API.md) - API reference for the 2 endpoints
-- [Development Guide](docs/DEVELOPMENT.md) - Contributing and development setup
-- [Architecture](docs/ARCHITECTURE.md) - Technical overview
-- [Deployment](docs/DEPLOYMENT.md) - Deployment instructions
+### For Getting Started
+- **[SETUP.md](docs/SETUP.md)** - Complete local setup and configuration guide
+
+### For Using the Application  
+- **[Workflow Documentation](pro-boost/docs/)** - Step-by-step user workflow with 8 detailed guides
+- **[API.md](docs/API.md)** - API endpoint reference for integrations
+
+### For Deploying
+- **[DEPLOYMENT-RAILWAY.md](docs/DEPLOYMENT-RAILWAY.md)** - Complete Railway deployment guide (recommended)
+
+### For Development
+- **[pro-boost/docs/00-INDEX.md](pro-boost/docs/00-INDEX.md)** - Technical architecture and file structure
+- **[pro-boost/docs/](pro-boost/docs/)** - Feature-specific domain documentation
+
+---
 
 ## Tech Stack
 
-- **Next.js 15** - React framework with App Router
-- **Google Gemini AI** - Document content generation
-- **Stripe** - Payment processing
-- **jsPDF** - PDF generation for resumes
-- **Tailwind CSS + shadcn/ui** - Styling and components
+| Layer | Technology |
+|-------|------------|
+| **Frontend** | Next.js 15, React 18, TypeScript, Tailwind CSS, shadcn/ui |
+| **Backend** | Node.js, Next.js API Routes |
+| **AI** | Google Gemini 2.0 Flash |
+| **Payments** | Stripe (EUR) |
+| **Utilities** | jsPDF (PDF generation), React Hook Form, Zod (validation) |
+| **Theming** | next-themes (dark/light mode) |
+| **Deployment** | Railway, Vercel, or any Node.js platform |
+
+---
+
+## Project Structure
+
+```
+pro-boost/                    # Main application directory
+├── app/
+│   ├── api/
+│   │   ├── generate-document/        # AI document generation
+│   │   └── create-payment-intent/    # Stripe payments
+│   ├── checkout/, form/, styles/     # User flow pages
+│   ├── generate/                     # Document generation & download
+│   ├── layout.tsx                    # Root layout
+│   └── page.tsx                      # Homepage
+├── components/                       # React components
+├── lib/                              # Utilities
+└── docs/                             # Feature documentation
+```
+
+See [pro-boost/docs/00-INDEX.md](pro-boost/docs/00-INDEX.md) for detailed architecture.
+
+---
+
+## Development Workflow
+
+```bash
+# Start development server
+npm run dev          # http://localhost:3000
+
+# Build for production
+npm run build        # ~30 seconds
+
+# Run linting
+npm run lint         # TypeScript & ESLint
+
+# Start production server
+npm start
+```
+
+## Deployment
+
+Deploy to production on Railway (recommended):
+
+```bash
+# 1. Push to GitHub
+git push origin main
+
+# 2. Railway auto-deploys from GitHub
+# See DEPLOYMENT-RAILWAY.md for step-by-step instructions
+```
+
+Alternative platforms: Vercel, Netlify, DigitalOcean, AWS, GCP, Azure
+
+---
+
+## Key Features
+
+### User Workflow
+1. Select document types (Resume, Business Card, Email Signature)
+2. Fill personal/professional information
+3. Choose design styles (1-3 options)
+4. Complete Stripe payment
+5. AI generates documents in real-time
+6. Download generated files
+
+### Bonus: Resume Evaluation
+- Upload PDF/DOC/DOCX resume
+- AI analyzes against 8 criteria
+- Get actionable improvement suggestions
+- Price: €0.40 per evaluation
+
+### Styling System
+- 6 professional templates: Modern, Classic, Creative, Minimal, Corporate, Vibrant
+- Each template generates 3 unique variations
+- Fully customizable via CSS variables
+
+---
+
+## Database & Storage
+
+Currently stateless (no database required). Documents are:
+- Generated on-demand via AI
+- Temporarily stored in memory
+- Delivered directly to user's browser
+
+If you need to store documents:
+- Add PostgreSQL via Railway or similar
+- Update API endpoints to persist files
+- See [pro-boost/docs/04-AI-DOCUMENT-GENERATION.md](pro-boost/docs/04-AI-DOCUMENT-GENERATION.md)
+
+---
+
+## Troubleshooting
+
+**Setup issues?** → See [SETUP.md](docs/SETUP.md#troubleshooting)
+
+**Deployment issues?** → See [DEPLOYMENT-RAILWAY.md](docs/DEPLOYMENT-RAILWAY.md#troubleshooting)
+
+**Development questions?** → See [pro-boost/docs/](pro-boost/docs/)
+
+**API questions?** → See [API.md](docs/API.md)

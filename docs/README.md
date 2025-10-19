@@ -5,15 +5,13 @@ Documentation for Pro Boost AI document generator.
 ## Available Documentation
 
 - **[README.md](../README.md)** - Main overview and quick start
-- **[INSTALLATION.md](INSTALLATION.md)** - Setup and configuration guide
-- **[USER_GUIDE.md](USER_GUIDE.md)** - How to use the application
-- **[API.md](API.md)** - API reference for the 2 endpoints
-- **[DEVELOPMENT.md](DEVELOPMENT.md)** - Development setup and contributing
-- **[ARCHITECTURE.md](ARCHITECTURE.md)** - Technical architecture overview
-- **[DEPLOYMENT.md](DEPLOYMENT.md)** - Deployment instructions
+- **[SETUP.md](SETUP.md)** - Setup and configuration guide
+- **[DEPLOYMENT-RAILWAY.md](DEPLOYMENT-RAILWAY.md)** - Railway deployment guide
+- **[API.md](API.md)** - API reference for endpoints
 
 ## Quick Navigation
 
-- **New Users**: Start with [INSTALLATION.md](INSTALLATION.md) then [USER_GUIDE.md](USER_GUIDE.md)
-- **Developers**: See [DEVELOPMENT.md](DEVELOPMENT.md) and [API.md](API.md)
-- **DevOps**: Check [DEPLOYMENT.md](DEPLOYMENT.md)
+- **Setting up locally?** → [SETUP.md](SETUP.md)
+- **Deploying to Railway?** → [DEPLOYMENT-RAILWAY.md](DEPLOYMENT-RAILWAY.md)
+- **API integration?** → [API.md](API.md)
+- **Understanding features?** → [Feature Documentation](../pro-boost/docs/)
