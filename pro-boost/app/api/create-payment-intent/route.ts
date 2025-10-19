@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server"
 import Stripe from "stripe"
 import type { PaymentIntentRequest } from "@/lib/types"
+import { calculatePrice, euroToCents, PRICING } from "@/lib/pricing"
 
 // Initialize Stripe with proper error handling for missing API key
 const stripe = process.env.STRIPE_SECRET_KEY 
@@ -29,13 +30,33 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    // Validate amount matches calculated pricing
+    let expectedAmount: number
+    
+    // Check if this is a service type (like resume-evaluation)
+    if (types.length === 1 && typeof types[0] === "string" && types[0] in PRICING.services) {
+      const serviceType = types[0] as keyof typeof PRICING.services
+      expectedAmount = euroToCents(PRICING.services[serviceType])
+    } else {
+      // Regular document types
+      expectedAmount = euroToCents(calculatePrice(types as any))
+    }
+    
+    if (amount !== expectedAmount) {
+      console.warn(`Amount mismatch: received ${amount}, expected ${expectedAmount}`)
+      return NextResponse.json(
+        { error: "Invalid payment amount. Please refresh and try again." },
+        { status: 400 }
+      )
+    }
+
     // Create Payment Intent
     const paymentIntent = await stripe.paymentIntents.create({
       amount,
       currency: "eur",
       metadata: {
         types: JSON.stringify(types),
-        styles: JSON.stringify(styles),
+        styles: JSON.stringify(styles || []),
         customerName: formData.fullName || "Unknown",
         customerEmail: formData.email || "Unknown",
       },

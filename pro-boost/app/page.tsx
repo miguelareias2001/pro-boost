@@ -5,16 +5,17 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { FileText, CreditCard, Mail, Package, Sparkles } from "lucide-react"
+import { FileText, CreditCard, Mail, Package, Sparkles, Zap } from "lucide-react"
 import { ThemeToggle } from "@/components/theme-toggle"
 import type { DocumentType, DocumentOption } from "@/lib/types"
+import { PRICING, calculatePrice, formatPrice, getPriceBreakdown } from "@/lib/pricing"
 
 const documentOptions: DocumentOption[] = [
 	{
 		id: "resume",
 		title: "Resume",
 		description: "Generate professional versions in PDF format",
-		price: 5,
+		price: PRICING.individual.resume,
 		icon: FileText,
 		features: ["ATS-friendly formatting", "Professional layouts", "Customizable sections"],
 		format: "pdf",
@@ -23,7 +24,7 @@ const documentOptions: DocumentOption[] = [
 		id: "business-card",
 		title: "Business Card",
 		description: "Generate stylish versions in HTML format",
-		price: 2,
+		price: PRICING.individual["business-card"],
 		icon: CreditCard,
 		features: ["Modern designs", "Contact optimization", "Print-ready formats"],
 		format: "html",
@@ -32,7 +33,7 @@ const documentOptions: DocumentOption[] = [
 		id: "email-signature",
 		title: "Email Signature",
 		description: "Generate professional versions in HTML format",
-		price: 2,
+		price: PRICING.individual["email-signature"],
 		icon: Mail,
 		features: ["Email client compatible", "Professional branding", "Social media links"],
 		format: "html",
@@ -48,11 +49,7 @@ export default function HomePage() {
 	}
 
 	const calculateTotal = () => {
-		if (selectedTypes.length === 3) return 7 // Complete bundle
-		return selectedTypes.reduce((total, type) => {
-			const option = documentOptions.find((opt) => opt.id === type)
-			return total + (option?.price || 0)
-		}, 0)
+		return calculatePrice(selectedTypes)
 	}
 
 	const handleContinue = () => {
@@ -138,23 +135,21 @@ export default function HomePage() {
 						})}
 					</div>
 
-					{selectedTypes.length === 3 && (
-						<Card className="mb-8 bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20 border-green-200 dark:border-green-800">
-							<CardHeader className="text-center">
-								<div className="flex justify-center mb-3">
-									<div className="bg-green-100 dark:bg-green-900/30 p-3 rounded-full">
-										<Package className="h-6 w-6 text-green-600" />
-									</div>
+				{selectedTypes.length === 3 && (
+					<Card className="mb-8 bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20 border-green-200 dark:border-green-800">
+						<CardHeader className="text-center">
+							<div className="flex justify-center mb-3">
+								<div className="bg-green-100 dark:bg-green-900/30 p-3 rounded-full">
+									<Zap className="h-6 w-6 text-green-600" />
 								</div>
-								<CardTitle className="text-green-700 dark:text-green-300 text-xl">Complete Bundle - Save €2!</CardTitle>
-								<CardDescription className="text-green-600 dark:text-green-400">
-									Get all three document types for just €7 (instead of €9)
-								</CardDescription>
-							</CardHeader>
-						</Card>
-					)}
-
-					{selectedTypes.length > 0 && (
+							</div>
+							<CardTitle className="text-green-700 dark:text-green-300 text-xl">✨ Complete Professional Package</CardTitle>
+							<CardDescription className="text-green-600 dark:text-green-400">
+								Save €3.98 (30% off) - Get all three documents together!
+							</CardDescription>
+						</CardHeader>
+					</Card>
+				)}					{selectedTypes.length > 0 && (
 						<Card className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm shadow-xl">
 							<CardHeader>
 								<CardTitle className="text-xl">Order Summary</CardTitle>
@@ -175,12 +170,18 @@ export default function HomePage() {
 											</div>
 										)
 									})}
-									{selectedTypes.length === 3 && (
-										<div className="flex items-center justify-between py-2 text-green-600 font-semibold border-t pt-3">
-											<span>Bundle Discount</span>
-											<span>-€2</span>
-										</div>
-									)}
+									{(() => {
+										const breakdown = getPriceBreakdown(selectedTypes)
+										if (breakdown.discount > 0) {
+											return (
+												<div className="flex items-center justify-between py-2 text-green-600 font-semibold border-t pt-3">
+													<span>Bundle Savings</span>
+													<span>-{formatPrice(breakdown.discount)} ({breakdown.savings}% off)</span>
+												</div>
+											)
+										}
+										return null
+									})()}
 								</div>
 
 								<div className="border-t pt-4">
