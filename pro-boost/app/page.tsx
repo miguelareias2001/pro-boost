@@ -118,7 +118,7 @@ export default function HomePage() {
 									</CardHeader>
 									<CardContent className="space-y-4">
 										<div className="text-center">
-											<div className="text-3xl font-bold text-green-600 mb-2">€{option.price}</div>
+											<div className="text-3xl font-bold text-green-600 mb-2">{formatPrice(option.price)}</div>
 											<div className="text-sm text-gray-500">AI-generated per style</div>
 										</div>
 										<div className="space-y-2">
@@ -145,7 +145,10 @@ export default function HomePage() {
 							</div>
 							<CardTitle className="text-green-700 dark:text-green-300 text-xl">✨ Complete Professional Package</CardTitle>
 							<CardDescription className="text-green-600 dark:text-green-400">
-								Save €3.98 (30% off) - Get all three documents together!
+								{(() => {
+									const bundleBreakdown = getPriceBreakdown(['resume', 'business-card', 'email-signature'])
+									return `Save ${formatPrice(bundleBreakdown.discount)} (${bundleBreakdown.savings}% off) - Get all three documents together!`
+								})()}
 							</CardDescription>
 						</CardHeader>
 					</Card>
@@ -166,7 +169,7 @@ export default function HomePage() {
 													<span className="font-medium">{option?.title}</span>
 													<span className="text-sm text-gray-500">(Per selected style)</span>
 												</div>
-												<span className="font-semibold">€{option?.price}</span>
+												<span className="font-semibold">{formatPrice(option?.price || 0)}</span>
 											</div>
 										)
 									})}
@@ -187,7 +190,7 @@ export default function HomePage() {
 								<div className="border-t pt-4">
 									<div className="flex justify-between items-center mb-6">
 										<span className="text-xl font-bold">Total:</span>
-										<span className="text-2xl font-bold text-blue-600">€{calculateTotal()}</span>
+										<span className="text-2xl font-bold text-blue-600">{formatPrice(calculateTotal())}</span>
 									</div>
 
 									<Button onClick={handleContinue} className="w-full" size="lg">
