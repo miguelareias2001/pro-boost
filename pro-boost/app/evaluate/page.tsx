@@ -241,7 +241,7 @@ export default function EvaluatePage() {
 
         <div className="flex justify-end mb-8">
           <Button onClick={handleInitiateEvaluation} disabled={isSubmitDisabled}>
-            {loading ? (<><Loader2 className="h-4 w-4 animate-spin mr-2" /> Evaluating...</>) : (<>Evaluate with AI for $4</>)}
+            {loading ? (<><Loader2 className="h-4 w-4 animate-spin mr-2" /> Evaluating...</>) : (<>Evaluate with AI for {formatPrice(EVALUATION_PRICE_EUR)}</>)}
           </Button>
         </div>
 
