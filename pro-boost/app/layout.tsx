@@ -5,6 +5,7 @@ import { ThemeProvider } from "next-themes"
 import ErrorBoundary from "@/components/error-boundary"
 import WorkflowProgress from "@/components/workflow-progress"
 import CookieConsentBanner from "@/components/cookie-consent"
+import { COMPANY } from "@/lib/legal-constants"
 
 export const metadata: Metadata = {
   title: "Pro Boost - AI Document Generator",
@@ -32,7 +33,7 @@ export default function RootLayout({
                 <a className="hover:underline" href="/imprint">Imprint</a>
                 <a className="hover:underline" href="/data-processing-addendum">DPA</a>
               </div>
-              <p>© {new Date().getFullYear()} Pro Boost (placeholder entity). All rights reserved.</p>
+              <p>© {new Date().getFullYear()} {COMPANY.brandName}. All rights reserved.</p>
             </footer>
             <CookieConsentBanner />
           </ErrorBoundary>
