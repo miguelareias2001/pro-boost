@@ -11,13 +11,13 @@
 
 export const COMPANY = {
   // Your full legal name (as empresário em nome individual)
-  fullName: "Seu Nome Completo", // TODO: Replace with your full name
+  fullName: "Miguel Moreira Areias", // TODO: Replace with your full name
 
   // Your brand/freelancer name (how you present yourself to customers)
   brandName: "Pro Boost", // TODO: Replace with your brand name if different
 
   // NIF (Número de Identificação Fiscal) - Your Portuguese tax number
-  nif: "000000000", // TODO: Replace with your actual NIF (9 digits)
+  nif: "267363869", // TODO: Replace with your actual NIF (9 digits)
 
   // Business registration details (if applicable)
   registration: "", // TODO: Add your empresário em nome individual registration details if applicable
@@ -29,16 +29,14 @@ export const COMPANY = {
 
 export const CONTACT = {
   // Primary contact email for legal inquiries
-  email: "your-email@example.com", // TODO: Replace with your actual email
+  email: "info@pro-boost.pt", // TODO: Replace with your actual email
 
-  // Phone number (optional - remove if not applicable)
-  phone: "+351 000 000 000", // TODO: Replace with your phone number or remove
 
   // Full address
   address: {
-    street: "Rua Exemplo, 123", // TODO: Replace with your street address
-    postalCode: "1234-567", // TODO: Replace with your postal code
-    city: "Lisboa", // TODO: Replace with your city
+    street: "Rua Santa Luzia, 825", // TODO: Replace with your street address
+    postalCode: "4250-420", // TODO: Replace with your postal code
+    city: "Porto", // TODO: Replace with your city
     country: "Portugal", // TODO: Replace with your country if not Portugal
   },
 
@@ -54,10 +52,10 @@ export const BUSINESS = {
   activityEN: "Technology and software development services.",
 
   // Hosting provider
-  hostingProvider: "Vercel Inc.", // TODO: Update if using a different host
+  hostingProvider: "Railway", // TODO: Update if using a different host
 
   // Hosting provider privacy policy URL
-  hostingPrivacyPolicy: "https://vercel.com/legal/privacy-policy",
+  hostingPrivacyPolicy: "https://railway.app/privacy",
 }
 
 // ============================================================================
