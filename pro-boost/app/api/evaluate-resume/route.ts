@@ -3,9 +3,8 @@ import { GoogleGenAI, Part } from "@google/genai";
 import { type NextRequest, NextResponse } from "next/server"
 import type {
   EvaluateResumeRequest,
-  EvaluateResumeResponse,
+  EnhancedEvaluateResumeResponse,
   EvaluationCriterion,
-  EvaluateResumeResponseCriterion,
 } from "@/lib/types"
 
 // Helper function to convert a File object to a Part object.
@@ -167,13 +166,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     const criteria = normalizeWeights(body.criteria && body.criteria.length > 0 ? body.criteria : defaultCriteria())
 
-    const systemPrompt = `You are an experienced resume reviewer, recruiter, and career coach. Evaluate resumes constructively and objectively.
-- Be concise, specific, and supportive. Provide actionable suggestions, not generic advice.
-- Consider the candidate's seniority and target role when relevant.
-- Avoid bias or personal data speculation. Do not invent facts.
-- If a PDF is provided, analyze its content and layout. If text is provided, analyze the text.
-Return ONLY strict JSON per the schema without any code fences, no markdown, no commentary, no trailing commas.`
-
     const criteriaSpec = criteria
       .map(
         (c) => `{
@@ -198,15 +190,43 @@ ${criteriaSpec}
 ]
 
 SCORING:
-- For each criterion, assign a score from 0 to 10 (0=poor, 10=excellent).
-- Provide feedback with: what works, what to improve, and one concrete example rewrite or suggestion when applicable.
-- Keep tone constructive and professional.
+- For each criterion, provide 2-3 sub-dimensions with individual scores (0-10) and specific feedback.
+- Calculate the overall criterion score as the average of sub-dimension scores.
+- Assign priority: "high" if score < 6 and weight >= 10, "medium" if score < 7, "low" otherwise.
+- Include one concrete example rewrite or suggestion in feedback when applicable.
+
+ADDITIONAL ANALYSIS:
+- readinessLevel: "not-ready" (score < 50 or critical ATS issues), "needs-work" (50-69), "good" (70-84), "excellent" (85+)
+- atsScore: Separate ATS compatibility score (0-100) based on formatting, keywords, structure
+- keywordMatch: Extract key skills/keywords from job description or target role; list which are present and missing in resume
+- roleAlignment: If job description provided, score how well resume aligns (0-100); otherwise omit
+- improvementRoadmap: Create 6-8 prioritized actions with phase ("immediate"/"short-term"/"long-term"), impact level, and time estimate
+- competitiveAdvantage: 3-5 specific things that make this candidate stand out
+- redFlags: 2-4 critical issues that could cause rejection (e.g., employment gaps, typos, concerning patterns)
 
 OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
 {
   "criteria": [
-    { "id": string, "label": string, "score": number, "feedback": string }
+    {
+      "id": string,
+      "label": string,
+      "subDimensions": [
+        { "id": string, "label": string, "score": number (0-10), "feedback": string }
+      ],
+      "score": number (0-10),
+      "feedback": string,
+      "priority": "high" | "medium" | "low"
+    }
   ],
+  "readinessLevel": "not-ready" | "needs-work" | "good" | "excellent",
+  "atsScore": number (0-100),
+  "keywordMatch": { "matched": string[], "missing": string[] },
+  ${body.jobDescription ? `"roleAlignment": number (0-100),` : ""}
+  "improvementRoadmap": [
+    { "phase": "immediate" | "short-term" | "long-term", "action": string, "impact": "high" | "medium" | "low", "estimatedTime": string }
+  ],
+  "competitiveAdvantage": string[],
+  "redFlags": string[],
   "strengths": string[],
   "improvements": string[],
   "quickWins": string[],
@@ -240,14 +260,7 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
       )
     }
 
-    let parsed: {
-      criteria: EvaluateResumeResponseCriterion[]
-      strengths: string[]
-      improvements: string[]
-      quickWins: string[]
-      atsTips: string[]
-      summary: string
-    }
+    let parsed: EnhancedEvaluateResumeResponse
 
     parsed = JSON.parse(jsonString)
 
@@ -259,14 +272,31 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
       return acc + (clamped / 10) * w
     }, 0)
 
-    const response: EvaluateResumeResponse = {
+    const response: EnhancedEvaluateResumeResponse = {
       overallScore: Math.round(totalWeighted),
       criteria: (parsed.criteria || []).map((c) => ({
         id: c.id,
         label: c.label,
+        subDimensions: (c.subDimensions || []).map((s) => ({
+          id: s.id,
+          label: s.label,
+          score: Math.max(0, Math.min(10, Number(s.score))),
+          feedback: s.feedback,
+        })),
         score: Math.max(0, Math.min(10, Number(c.score))),
         feedback: c.feedback,
+        priority: c.priority || "medium",
       })),
+      readinessLevel: parsed.readinessLevel || "needs-work",
+      atsScore: Math.max(0, Math.min(100, Number(parsed.atsScore || totalWeighted))),
+      keywordMatch: {
+        matched: (parsed.keywordMatch?.matched || []).slice(0, 10),
+        missing: (parsed.keywordMatch?.missing || []).slice(0, 10),
+      },
+      roleAlignment: parsed.roleAlignment ? Math.round(Math.max(0, Math.min(100, Number(parsed.roleAlignment)))) : undefined,
+      improvementRoadmap: (parsed.improvementRoadmap || []).slice(0, 8),
+      competitiveAdvantage: (parsed.competitiveAdvantage || []).slice(0, 5),
+      redFlags: (parsed.redFlags || []).slice(0, 5),
       strengths: parsed.strengths?.slice(0, 8) || [],
       improvements: parsed.improvements?.slice(0, 8) || [],
       quickWins: parsed.quickWins?.slice(0, 8) || [],

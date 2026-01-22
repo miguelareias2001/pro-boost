@@ -9,25 +9,20 @@ import { Progress } from "@/components/ui/progress"
 import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Loader2, Clipboard, Sparkles, FileText, Target, Upload, X, CreditCard, Shield } from "lucide-react"
 import { loadStripe, Stripe } from "@stripe/stripe-js"
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js"
 import { PRICING, euroToCents, formatPrice } from "@/lib/pricing"
+import { ScoreOverview } from "@/components/evaluate/ScoreOverview"
+import { RadarChart } from "@/components/evaluate/RadarChart"
+import type { EnhancedEvaluateResumeResponse } from "@/lib/types"
 
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
 const EVALUATION_PRICE_EUR = PRICING.services["resume-evaluation"]
 const EVALUATION_PRICE_CENTS = euroToCents(EVALUATION_PRICE_EUR)
 
-interface EvalResponse {
-  overallScore: number
-  criteria: { id: string; label: string; score: number; feedback: string }[]
-  strengths: string[]
-  improvements: string[]
-  quickWins: string[]
-  atsTips: string[]
-  summary: string
-  error?: string
-}
+type EvalResponse = EnhancedEvaluateResumeResponse
 
 // --- Payment Form Component ---
 function PaymentForm({ onSuccessfulPayment }: { onSuccessfulPayment: () => void }) {
@@ -269,69 +264,275 @@ export default function EvaluatePage() {
         </Dialog>
 
         {result && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Results</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div>
-                <div className="flex items-center justify-between">
-                  <div className="text-lg font-semibold">Overall Score</div>
-                  <Badge variant="secondary" className="text-base">{result.overallScore}/100</Badge>
-                </div>
-                <div className="mt-2">
-                  <Progress value={result.overallScore} />
-                </div>
-              </div>
+          <div className="space-y-6">
+            {/* Score Overview */}
+            <ScoreOverview response={result} />
 
-              <div className="grid md:grid-cols-2 gap-6">
-                {result.criteria.map((c) => (
-                  <div key={c.id} className="border rounded-lg p-4">
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="font-medium">{c.label}</div>
-                      <Badge>{c.score}/10</Badge>
+            {/* Radar Chart */}
+            <RadarChart response={result} />
+
+            {/* Tabs for detailed analysis */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Detailed Analysis</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Tabs defaultValue="detailed">
+                  <TabsList className="grid grid-cols-2 md:grid-cols-4 w-full">
+                    <TabsTrigger value="detailed">Criteria</TabsTrigger>
+                    <TabsTrigger value="roadmap">Roadmap</TabsTrigger>
+                    <TabsTrigger value="keywords">Keywords</TabsTrigger>
+                    <TabsTrigger value="insights">Insights</TabsTrigger>
+                  </TabsList>
+
+                  {/* Detailed Criteria Tab */}
+                  <TabsContent value="detailed" className="space-y-4 mt-4">
+                    {result.criteria.map((criterion) => (
+                      <Card key={criterion.id}>
+                        <CardHeader>
+                          <div className="flex items-center justify-between">
+                            <CardTitle className="text-base">{criterion.label}</CardTitle>
+                            <div className="flex items-center gap-2">
+                              <Badge variant={criterion.priority === "high" ? "destructive" : criterion.priority === "medium" ? "default" : "secondary"}>
+                                {criterion.priority}
+                              </Badge>
+                              <Badge>{criterion.score}/10</Badge>
+                            </div>
+                          </div>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                          {/* Sub-dimensions */}
+                          {criterion.subDimensions && criterion.subDimensions.length > 0 && (
+                            <div className="grid md:grid-cols-2 gap-3">
+                              {criterion.subDimensions.map((sub) => (
+                                <div key={sub.id} className="border rounded-lg p-3">
+                                  <div className="flex items-center justify-between mb-2">
+                                    <span className="text-sm font-medium">{sub.label}</span>
+                                    <Badge variant="outline" className="text-xs">{sub.score}/10</Badge>
+                                  </div>
+                                  <Progress value={sub.score * 10} className="h-1.5 mb-2" />
+                                  <p className="text-xs text-muted-foreground">{sub.feedback}</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {/* Overall feedback */}
+                          <div className="bg-muted rounded-lg p-3">
+                            <p className="text-sm">{criterion.feedback}</p>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </TabsContent>
+
+                  {/* Roadmap Tab */}
+                  <TabsContent value="roadmap" className="space-y-6 mt-4">
+                    {/* Immediate */}
+                    <div>
+                      <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                        <Badge variant="destructive">Immediate</Badge>
+                        Actions to take this week
+                      </h3>
+                      <div className="space-y-2">
+                        {result.improvementRoadmap.filter(r => r.phase === "immediate").map((action, i) => (
+                          <Card key={i}>
+                            <CardContent className="p-4">
+                              <div className="flex items-start justify-between gap-4">
+                                <div className="flex-1">
+                                  <p className="font-medium">{action.action}</p>
+                                  <p className="text-sm text-muted-foreground mt-1">Estimated time: {action.estimatedTime}</p>
+                                </div>
+                                <Badge variant={action.impact === "high" ? "destructive" : action.impact === "medium" ? "default" : "secondary"}>
+                                  {action.impact} impact
+                                </Badge>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </div>
                     </div>
-                    <p className="text-sm text-gray-600 dark:text-gray-400 whitespace-pre-wrap">{c.feedback}</p>
-                  </div>
-                ))}
-              </div>
 
-              <div className="grid md:grid-cols-2 gap-6">
-                <div>
-                  <div className="font-semibold mb-2">Strengths</div>
-                  <ul className="list-disc pl-5 space-y-1 text-sm">
-                    {result.strengths.map((s, i) => (<li key={i}>{s}</li>))}
-                  </ul>
-                </div>
-                <div>
-                  <div className="font-semibold mb-2">Improvements</div>
-                  <ul className="list-disc pl-5 space-y-1 text-sm">
-                    {result.improvements.map((s, i) => (<li key={i}>{s}</li>))}
-                  </ul>
-                </div>
-              </div>
+                    {/* Short-term */}
+                    <div>
+                      <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                        <Badge className="bg-yellow-500">Short-term</Badge>
+                        Goals for this month
+                      </h3>
+                      <div className="space-y-2">
+                        {result.improvementRoadmap.filter(r => r.phase === "short-term").map((action, i) => (
+                          <Card key={i}>
+                            <CardContent className="p-4">
+                              <div className="flex items-start justify-between gap-4">
+                                <div className="flex-1">
+                                  <p className="font-medium">{action.action}</p>
+                                  <p className="text-sm text-muted-foreground mt-1">Estimated time: {action.estimatedTime}</p>
+                                </div>
+                                <Badge variant={action.impact === "high" ? "destructive" : action.impact === "medium" ? "default" : "secondary"}>
+                                  {action.impact} impact
+                                </Badge>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </div>
+                    </div>
 
-              <div className="grid md:grid-cols-2 gap-6">
-                <div>
-                  <div className="font-semibold mb-2">Quick Wins</div>
-                  <ul className="list-disc pl-5 space-y-1 text-sm">
-                    {result.quickWins.map((s, i) => (<li key={i}>{s}</li>))}
-                  </ul>
-                </div>
-                <div>
-                  <div className="font-semibold mb-2">ATS Tips</div>
-                  <ul className="list-disc pl-5 space-y-1 text-sm">
-                    {result.atsTips.map((s, i) => (<li key={i}>{s}</li>))}
-                  </ul>
-                </div>
-              </div>
+                    {/* Long-term */}
+                    <div>
+                      <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                        <Badge variant="outline">Long-term</Badge>
+                        Ongoing improvements
+                      </h3>
+                      <div className="space-y-2">
+                        {result.improvementRoadmap.filter(r => r.phase === "long-term").map((action, i) => (
+                          <Card key={i}>
+                            <CardContent className="p-4">
+                              <div className="flex items-start justify-between gap-4">
+                                <div className="flex-1">
+                                  <p className="font-medium">{action.action}</p>
+                                  <p className="text-sm text-muted-foreground mt-1">Estimated time: {action.estimatedTime}</p>
+                                </div>
+                                <Badge variant={action.impact === "high" ? "destructive" : action.impact === "medium" ? "default" : "secondary"}>
+                                  {action.impact} impact
+                                </Badge>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </div>
+                    </div>
+                  </TabsContent>
 
-              <div>
-                <div className="font-semibold mb-2">Summary</div>
-                <p className="text-sm text-gray-700 dark:text-gray-300">{result.summary}</p>
-              </div>
-            </CardContent>
-          </Card>
+                  {/* Keywords Tab */}
+                  <TabsContent value="keywords" className="space-y-6 mt-4">
+                    <div className="grid md:grid-cols-2 gap-6">
+                      {/* Matched Keywords */}
+                      <Card>
+                        <CardHeader>
+                          <CardTitle className="text-base text-green-600 dark:text-green-400">
+                            ✓ Matched Keywords ({result.keywordMatch.matched.length})
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="flex flex-wrap gap-2">
+                            {result.keywordMatch.matched.map((keyword, i) => (
+                              <Badge key={i} variant="outline" className="bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20">
+                                {keyword}
+                              </Badge>
+                            ))}
+                          </div>
+                          {result.keywordMatch.matched.length === 0 && (
+                            <p className="text-sm text-muted-foreground">No keywords matched</p>
+                          )}
+                        </CardContent>
+                      </Card>
+
+                      {/* Missing Keywords */}
+                      <Card>
+                        <CardHeader>
+                          <CardTitle className="text-base text-orange-600 dark:text-orange-400">
+                            ✗ Missing Keywords ({result.keywordMatch.missing.length})
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="flex flex-wrap gap-2">
+                            {result.keywordMatch.missing.map((keyword, i) => (
+                              <Badge key={i} variant="outline" className="bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/20">
+                                {keyword}
+                              </Badge>
+                            ))}
+                          </div>
+                          {result.keywordMatch.missing.length === 0 && (
+                            <p className="text-sm text-muted-foreground">All keywords present!</p>
+                          )}
+                        </CardContent>
+                      </Card>
+                    </div>
+                  </TabsContent>
+
+                  {/* Insights Tab */}
+                  <TabsContent value="insights" className="space-y-6 mt-4">
+                    {/* Competitive Advantages */}
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-base">Your Competitive Advantages</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <ul className="space-y-2">
+                          {result.competitiveAdvantage.map((advantage, i) => (
+                            <li key={i} className="flex items-start gap-2">
+                              <span className="text-green-500 mt-0.5">✓</span>
+                              <span className="text-sm">{advantage}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        {result.competitiveAdvantage.length === 0 && (
+                          <p className="text-sm text-muted-foreground">No specific advantages identified</p>
+                        )}
+                      </CardContent>
+                    </Card>
+
+                    {/* Red Flags */}
+                    {result.redFlags && result.redFlags.length > 0 && (
+                      <Card className="border-red-500/50">
+                        <CardHeader>
+                          <CardTitle className="text-base text-red-600 dark:text-red-400">Critical Issues to Address</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <ul className="space-y-2">
+                            {result.redFlags.map((flag, i) => (
+                              <li key={i} className="flex items-start gap-2">
+                                <span className="text-red-500 mt-0.5">⚠</span>
+                                <span className="text-sm">{flag}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    {/* Summary */}
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-base">Summary</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <p className="text-sm text-muted-foreground">{result.summary}</p>
+                      </CardContent>
+                    </Card>
+
+                    {/* Traditional lists */}
+                    <div className="grid md:grid-cols-2 gap-6">
+                      <div>
+                        <h4 className="font-semibold mb-2">Strengths</h4>
+                        <ul className="list-disc pl-5 space-y-1 text-sm">
+                          {result.strengths.map((s, i) => (<li key={i}>{s}</li>))}
+                        </ul>
+                      </div>
+                      <div>
+                        <h4 className="font-semibold mb-2">Improvements</h4>
+                        <ul className="list-disc pl-5 space-y-1 text-sm">
+                          {result.improvements.map((s, i) => (<li key={i}>{s}</li>))}
+                        </ul>
+                      </div>
+                      <div>
+                        <h4 className="font-semibold mb-2">Quick Wins</h4>
+                        <ul className="list-disc pl-5 space-y-1 text-sm">
+                          {result.quickWins.map((s, i) => (<li key={i}>{s}</li>))}
+                        </ul>
+                      </div>
+                      <div>
+                        <h4 className="font-semibold mb-2">ATS Tips</h4>
+                        <ul className="list-disc pl-5 space-y-1 text-sm">
+                          {result.atsTips.map((s, i) => (<li key={i}>{s}</li>))}
+                        </ul>
+                      </div>
+                    </div>
+                  </TabsContent>
+                </Tabs>
+              </CardContent>
+            </Card>
+          </div>
         )}
       </div>
     </div>

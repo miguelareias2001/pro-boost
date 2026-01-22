@@ -118,6 +118,58 @@ export interface EvaluateResumeResponseCriterion {
   feedback: string
 }
 
+// Enhanced evaluation types with sub-dimensions
+export interface SubDimension {
+  id: string
+  label: string
+  score: number // 0 - 10
+  feedback: string
+}
+
+export interface EnhancedEvaluateResumeResponseCriterion {
+  id: string
+  label: string
+  subDimensions: SubDimension[]
+  score: number // 0 - 10 (weighted average of sub-dimensions)
+  feedback: string
+  priority: "high" | "medium" | "low"
+}
+
+export type ReadinessLevel = "not-ready" | "needs-work" | "good" | "excellent"
+
+export interface KeywordMatch {
+  matched: string[]
+  missing: string[]
+}
+
+export interface RoadmapAction {
+  phase: "immediate" | "short-term" | "long-term"
+  action: string
+  impact: "high" | "medium" | "low"
+  estimatedTime: string
+}
+
+export interface EnhancedEvaluateResumeResponse {
+  overallScore: number // 0 - 100
+  criteria: EnhancedEvaluateResumeResponseCriterion[]
+  readinessLevel: ReadinessLevel
+  atsScore: number // 0 - 100
+  keywordMatch: KeywordMatch
+  roleAlignment?: number // 0 - 100 (only if job description provided)
+  improvementRoadmap: RoadmapAction[]
+  competitiveAdvantage: string[]
+  redFlags: string[]
+  strengths: string[]
+  improvements: string[]
+  quickWins: string[]
+  atsTips: string[]
+  summary: string
+  // Raw model output if needed for debugging
+  raw?: unknown
+  error?: string
+}
+
+// Legacy response type for backward compatibility
 export interface EvaluateResumeResponse {
   overallScore: number // 0 - 100
   criteria: EvaluateResumeResponseCriterion[]
