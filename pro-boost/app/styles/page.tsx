@@ -193,6 +193,13 @@ export default function StylesPage() {
 
     const params = new URLSearchParams()
     selectedTypes.forEach((t) => params.append("types", t))
+
+    // Preserve fromEvaluation parameter if present
+    const fromEval = searchParams.get("fromEvaluation")
+    if (fromEval === "true") {
+      params.set("fromEvaluation", "true")
+    }
+
     router.push(`/checkout?${params.toString()}`)
   }
 

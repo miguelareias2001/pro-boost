@@ -10,17 +10,19 @@ import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Loader2, Clipboard, Sparkles, FileText, Target, Upload, X, CreditCard, Shield } from "lucide-react"
+import { Loader2, Clipboard, Sparkles, FileText, Target, Upload, X, CreditCard, Shield, WandSparkles, ArrowRight } from "lucide-react"
 import { loadStripe, Stripe } from "@stripe/stripe-js"
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js"
-import { PRICING, euroToCents, formatPrice } from "@/lib/pricing"
+import { PRICING, euroToCents, formatPrice, getResumePriceAfterEval } from "@/lib/pricing"
 import { ScoreOverview } from "@/components/evaluate/ScoreOverview"
 import { RadarChart } from "@/components/evaluate/RadarChart"
+import { createEvaluationSummary, saveEvaluationSummary, type EvaluationSummary } from "@/lib/evaluate/summary"
 import type { EnhancedEvaluateResumeResponse } from "@/lib/types"
 
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
 const EVALUATION_PRICE_EUR = PRICING.services["resume-evaluation"]
 const EVALUATION_PRICE_CENTS = euroToCents(EVALUATION_PRICE_EUR)
+const RESUME_AFTER_EVAL_PRICE = getResumePriceAfterEval()
 
 type EvalResponse = EnhancedEvaluateResumeResponse
 
@@ -162,6 +164,14 @@ export default function EvaluatePage() {
     }
   }
 
+  const handleFixWithAI = () => {
+    if (!result) return
+    const summary = createEvaluationSummary(result)
+    saveEvaluationSummary(summary)
+    // Navigate to generate page with evaluation context
+    window.location.href = "/styles?types=resume&fromEvaluation=true"
+  }
+
   const isSubmitDisabled = loading || (!resumeFile && resumeText.trim().length < 50)
 
   return (
@@ -265,11 +275,63 @@ export default function EvaluatePage() {
 
         {result && (
           <div className="space-y-6">
+            {/* Hero CTA Banner */}
+            <Card className="bg-gradient-to-r from-purple-500/10 to-blue-500/10 border-purple-500/20">
+              <CardContent className="p-6">
+                <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-2">
+                      <WandSparkles className="h-5 w-5 text-purple-600" />
+                      <h3 className="text-lg font-semibold">Let AI Fix the Issues Found</h3>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      Your resume scored <span className="font-bold text-foreground">{result.overallScore}/100</span>.
+                      Generate an optimized resume that addresses all the weaknesses identified above.
+                    </p>
+                    <Badge variant="outline" className="mt-2 bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/20">
+                      15% off since you just evaluated
+                    </Badge>
+                  </div>
+                  <Button onClick={handleFixWithAI} size="lg" className="shrink-0">
+                    <WandSparkles className="h-4 w-4 mr-2" />
+                    Generate for {formatPrice(RESUME_AFTER_EVAL_PRICE)}
+                    <ArrowRight className="h-4 w-4 ml-2" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
             {/* Score Overview */}
             <ScoreOverview response={result} />
 
             {/* Radar Chart */}
             <RadarChart response={result} />
+
+            {/* Context-Aware CTA after Score Overview */}
+            <Card className="border-blue-500/20">
+              <CardContent className="p-6">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div className="flex-1">
+                    <h4 className="font-semibold mb-1">
+                      {result.readinessLevel === "not-ready" && "Critical Issues Detected"}
+                      {result.readinessLevel === "needs-work" && "Improve Your Score"}
+                      {result.readinessLevel === "good" && "Reach the Next Level"}
+                      {result.readinessLevel === "excellent" && "Polish to Perfection"}
+                    </h4>
+                    <p className="text-sm text-muted-foreground">
+                      {result.readinessLevel === "not-ready" && "Your resume has critical issues that may cause rejection. AI can rewrite it to address these problems."}
+                      {result.readinessLevel === "needs-work" && "Your resume shows potential. Let AI improve the weak areas while keeping what works."}
+                      {result.readinessLevel === "good" && "Your resume is solid! Take it to the next level with AI-powered enhancements."}
+                      {result.readinessLevel === "excellent" && "Your resume is excellent. Fine-tune it to perfection with AI optimization."}
+                    </p>
+                  </div>
+                  <Button onClick={handleFixWithAI} variant="outline" className="shrink-0">
+                    <WandSparkles className="h-4 w-4 mr-2" />
+                    Fix with AI
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
 
             {/* Tabs for detailed analysis */}
             <Card>
@@ -530,6 +592,45 @@ export default function EvaluatePage() {
                     </div>
                   </TabsContent>
                 </Tabs>
+              </CardContent>
+            </Card>
+
+            {/* Final Conversion CTA */}
+            <Card className="bg-gradient-to-r from-green-500/10 to-emerald-500/10 border-green-500/20">
+              <CardContent className="p-8 text-center">
+                <WandSparkles className="h-12 w-12 text-green-600 mx-auto mb-4" />
+                <h3 className="text-2xl font-bold mb-2">Get an AI-Optimized Resume</h3>
+                <p className="text-muted-foreground mb-6 max-w-2xl mx-auto">
+                  Based on your evaluation, AI will generate a new resume that addresses all identified issues,
+                  incorporates missing keywords, fixes red flags, and highlights your competitive advantages.
+                </p>
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-6">
+                  <div className="flex items-center gap-2 text-sm">
+                    <Badge variant="outline" className="bg-red-500/10 text-red-700 dark:text-red-400">
+                      Fixes {result.criteria.filter(c => c.score < 7).length} weak areas
+                    </Badge>
+                    <Badge variant="outline" className="bg-orange-500/10 text-orange-700 dark:text-orange-400">
+                      Adds {result.keywordMatch?.missing.length || 0} missing keywords
+                    </Badge>
+                    {result.redFlags && result.redFlags.length > 0 && (
+                      <Badge variant="outline" className="bg-red-500/10 text-red-700 dark:text-red-400">
+                        Resolves {result.redFlags.length} critical issues
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+                  <Button onClick={handleFixWithAI} size="lg" className="text-lg px-8">
+                    <WandSparkles className="h-5 w-5 mr-2" />
+                    Generate Optimized Resume
+                    <ArrowRight className="h-5 w-5 ml-2" />
+                  </Button>
+                  <div className="text-sm text-muted-foreground">
+                    <span className="line-through mr-2">{formatPrice(PRICING.individual.resume)}</span>
+                    <span className="font-bold text-green-600 dark:text-green-400">{formatPrice(RESUME_AFTER_EVAL_PRICE)}</span>
+                    <span className="ml-1">with 15% evaluation discount</span>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           </div>

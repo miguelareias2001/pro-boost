@@ -26,6 +26,12 @@ export const PRICING = {
 		"resume-evaluation": 3.99, // AI-powered resume evaluation with human-studied criteria
 	},
 
+	// Follow-up discounts (applied after evaluation)
+	followUp: {
+		discount: 0.15, // 15% discount for post-evaluation generation
+		resumeAfterEval: 4.24, // €4.24 after 15% discount (4.99 * 0.85)
+	},
+
 	currency: "EUR",
 	symbol: "€",
 } as const
@@ -114,4 +120,24 @@ export function getPriceBreakdown(types: DocumentType[]): PriceBreakdown {
  */
 export function formatPrice(amount: number): string {
 	return `${PRICING.symbol}${amount.toFixed(2)}`
+}
+
+/**
+ * Get resume generation price after evaluation discount
+ */
+export function getResumePriceAfterEval(): number {
+	return PRICING.followUp.resumeAfterEval
+}
+
+/**
+ * Calculate price for a document type with optional evaluation discount
+ */
+export function getDocumentPrice(
+	type: DocumentType,
+	hasEvaluationContext: boolean = false
+): number {
+	if (type === "resume" && hasEvaluationContext) {
+		return getResumePriceAfterEval()
+	}
+	return PRICING.individual[type]
 }

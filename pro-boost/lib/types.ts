@@ -75,6 +75,7 @@ export interface PaymentIntentRequest {
   types: DocumentType[]
   styles: StyleType[]
   formData: FormData
+  fromEvaluation?: boolean
 }
 
 export interface GenerateDocumentRequest {

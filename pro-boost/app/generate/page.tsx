@@ -16,8 +16,11 @@ import {
   Sparkles,
   RefreshCw,
   AlertCircle,
+  WandSparkles,
 } from "lucide-react"
 import type { DocumentType, FormData, StyleType, GeneratedFile, ExperienceEntry, EducationEntry } from "@/lib/types"
+import { loadEvaluationSummary, type EvaluationSummary } from "@/lib/evaluate/summary"
+import { formatPrice, getResumePriceAfterEval, PRICING } from "@/lib/pricing"
 
 const documentOptions = {
   resume: { title: "Resume", icon: FileText, format: "pdf" as const },
@@ -46,6 +49,7 @@ export default function GeneratePage() {
   const [isComplete, setIsComplete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const generationStartedRef = useRef(false)
+  const [evaluationContext, setEvaluationContext] = useState<EvaluationSummary | null>(null)
 
   useEffect(() => {
     // Load saved data
@@ -54,6 +58,13 @@ export default function GeneratePage() {
 
     if (savedStyles) setSelectedStyles(JSON.parse(savedStyles))
     if (savedFormData) setFormData(JSON.parse(savedFormData))
+
+    // Load evaluation context if coming from evaluation flow
+    const evalSummary = loadEvaluationSummary()
+    if (evalSummary) {
+      setEvaluationContext(evalSummary)
+      console.log("Loaded evaluation context:", evalSummary)
+    }
   }, [])
 
   // Define before useEffect to avoid TDZ
@@ -75,7 +86,7 @@ export default function GeneratePage() {
           const response = await fetch("/api/generate-document", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ type, formData, style }),
+            body: JSON.stringify({ type, formData, style, evaluationContext }),
           })
 
           console.log(`API response status: ${response.status}`)
@@ -126,7 +137,7 @@ export default function GeneratePage() {
 
     setCurrentStep("Generation complete!")
     setIsComplete(true)
-  }, [selectedTypes, selectedStyles, formData])
+  }, [selectedTypes, selectedStyles, formData, evaluationContext])
 
   // Now safe to reference startGeneration; guard to run only once per mount
   useEffect(() => {
@@ -557,6 +568,42 @@ export default function GeneratePage() {
             Our AI is creating personalized versions of your documents
           </p>
         </div>
+
+        {evaluationContext && (
+          <Card className="mb-8 bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20 border-green-200 dark:border-green-800">
+            <CardContent className="pt-6">
+              <div className="flex items-start gap-4">
+                <div className="bg-green-500/20 p-2 rounded-full shrink-0">
+                  <WandSparkles className="h-5 w-5 text-green-600 dark:text-green-400" />
+                </div>
+                <div className="flex-1">
+                  <h3 className="font-semibold text-green-900 dark:text-green-100 mb-1">
+                    Evaluation Insights Applied
+                  </h3>
+                  <p className="text-sm text-green-700 dark:text-green-300 mb-3">
+                    Your resume is being optimized based on your recent evaluation (score: {evaluationContext.overallScore}/100).
+                    The AI will focus on improving weak areas, adding missing keywords, and addressing critical issues.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {evaluationContext.topWeaknesses.slice(0, 3).map((weakness, i) => (
+                      <Badge key={i} variant="outline" className="text-xs bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20">
+                        Fix: {weakness}
+                      </Badge>
+                    ))}
+                    {evaluationContext.missingKeywords.slice(0, 2).map((keyword, i) => (
+                      <Badge key={`kw-${i}`} variant="outline" className="text-xs bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/20">
+                        Add: {keyword}
+                      </Badge>
+                    ))}
+                  </div>
+                  <div className="mt-3 text-xs text-green-600 dark:text-green-400">
+                    ✓ 15% evaluation discount applied: {formatPrice(getResumePriceAfterEval())} (regularly {formatPrice(PRICING.individual.resume)})
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {error && (
           <Card className="mb-8 bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800">
