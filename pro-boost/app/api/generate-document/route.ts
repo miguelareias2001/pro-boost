@@ -356,7 +356,7 @@ RENDERING RULES:
     console.log(`Generating ${type} - ${style} style`)
 
     const result = await generateText({
-      model: google("gemini-2.5-pro"),
+      model: google("gemini-3-flash-preview"),
       system: systemPrompt,
       prompt: prompt,
       temperature: 0.7,
@@ -401,30 +401,17 @@ RENDERING RULES:
   } catch (error) {
     console.error("Generation error:", error)
 
-    // Return a fallback HTML content if generation fails
-    const fallbackContent = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Document Generation Error</title>
-  <style>
-    body { font-family: Arial, sans-serif; padding: 40px; text-align: center; }
-    .error { color: #dc3545; background: #f8d7da; padding: 20px; border-radius: 5px; }
-  </style>
-</head>
-<body>
-  <div class="error">
-    <h2>Generation Error</h2>
-    <p>Unable to generate document content. Please try again.</p>
-    <p><small>Error: ${error instanceof Error ? error.message : "Unknown error"}</small></p>
-  </div>
-</body>
-</html>`
+    const errorMessage = error instanceof Error ? error.message : "Unknown error"
 
+    // Detect quota errors for better messaging
+    const isQuotaError = errorMessage.includes("quota") || errorMessage.includes("limit")
+
+    // Return error status code instead of fallback content
     return NextResponse.json({
-      content: fallbackContent,
-      error: error instanceof Error ? error.message : "Unknown error",
-    })
+      error: isQuotaError
+        ? "API quota exceeded. Please check your billing details or try again later."
+        : `Generation failed: ${errorMessage}`,
+      quotaExceeded: isQuotaError,
+    }, { status: isQuotaError ? 503 : 500 })
   }
 }

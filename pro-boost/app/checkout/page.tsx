@@ -109,7 +109,7 @@ function PaymentForm({ amount, types, styles, formData, fromEvaluation }: Paymen
         </div>
       ) : (
         <Button type="submit" className="w-full" size="lg" disabled={loading || !stripe || !elements}>
-          {loading ? "Processing..." : `Pay $${amount / 100}`}
+          {loading ? "Processing..." : `Pay €${amount / 100}`}
         </Button>
       )}
     </form>

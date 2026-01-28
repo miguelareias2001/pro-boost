@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Loader2, Clipboard, Sparkles, FileText, Target, Upload, X, CreditCard, Shield, WandSparkles, ArrowRight } from "lucide-react"
+import { Loader2, Clipboard, Sparkles, FileText, Target, Upload, X, CreditCard, Shield, WandSparkles, ArrowRight, AlertCircle, RefreshCw } from "lucide-react"
 import { loadStripe, Stripe } from "@stripe/stripe-js"
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js"
 import { PRICING, euroToCents, formatPrice, getResumePriceAfterEval } from "@/lib/pricing"
@@ -105,6 +105,8 @@ export default function EvaluatePage() {
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<EvalResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [evaluationError, setEvaluationError] = useState<string | null>(null)
+  const [isEvalQuotaError, setIsEvalQuotaError] = useState(false)
   const [showPaymentDialog, setShowPaymentDialog] = useState(false)
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -121,6 +123,8 @@ export default function EvaluatePage() {
   const performEvaluation = async () => {
     setLoading(true)
     setError(null)
+    setEvaluationError(null)
+    setIsEvalQuotaError(false)
     setShowPaymentDialog(false)
 
     const formData = new FormData()
@@ -135,11 +139,62 @@ export default function EvaluatePage() {
         method: "POST",
         body: formData,
       })
-      const data = (await res.json()) as EvalResponse
-      if (!res.ok) throw new Error(data?.error || "Failed to evaluate resume")
+
+      const data = (await res.json()) as EvalResponse & { error?: string | { message: string; code?: number } }
+
+      // Handle error responses from API
+      if (!res.ok || data.error) {
+        // Extract error message - handle both string and object formats
+        let errorMessage = "Failed to evaluate resume"
+
+        if (typeof data.error === "string") {
+          errorMessage = data.error
+        } else if (typeof data.error === "object" && data.error?.message) {
+          errorMessage = data.error.message
+        }
+
+        // Detect quota or overload errors
+        const isQuotaOrOverload = errorMessage.toLowerCase().includes("quota") ||
+          errorMessage.toLowerCase().includes("overloaded") ||
+          errorMessage.toLowerCase().includes("overload") ||
+          errorMessage.toLowerCase().includes("limit") ||
+          errorMessage.toLowerCase().includes("unavailable")
+
+        if (isQuotaOrOverload) {
+          setEvaluationError(
+            "The AI service is currently unavailable due to high demand. Please try again in a few moments."
+          )
+          setIsEvalQuotaError(true)
+        } else {
+          setEvaluationError(errorMessage)
+        }
+
+        setResult(null)
+        return
+      }
+
+      // Clear error on success
+      setEvaluationError(null)
+      setIsEvalQuotaError(false)
       setResult(data)
     } catch (e: any) {
-      setError(e.message)
+      // Handle network errors or other exceptions
+      const errorMessage = e?.message || "An unexpected error occurred"
+
+      const isQuotaOrOverload = errorMessage.toLowerCase().includes("quota") ||
+        errorMessage.toLowerCase().includes("overloaded") ||
+        errorMessage.toLowerCase().includes("overload") ||
+        errorMessage.toLowerCase().includes("limit")
+
+      if (isQuotaOrOverload) {
+        setEvaluationError(
+          "The AI service is currently unavailable due to high demand. Please try again in a few moments."
+        )
+        setIsEvalQuotaError(true)
+      } else {
+        setEvaluationError(errorMessage)
+      }
+
       setResult(null)
     } finally {
       setLoading(false)
@@ -166,6 +221,12 @@ export default function EvaluatePage() {
 
   const handleFixWithAI = () => {
     if (!result) return
+
+    // Save extracted resume data as FormData for subsequent generation
+    if (result.extractedData) {
+      localStorage.setItem("formData", JSON.stringify(result.extractedData))
+    }
+
     const summary = createEvaluationSummary(result)
     saveEvaluationSummary(summary)
     // Navigate to generate page with evaluation context
@@ -254,6 +315,37 @@ export default function EvaluatePage() {
           <Alert variant="destructive" className="mb-6">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
+        )}
+
+        {evaluationError && (
+          <Card className="mb-6 bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800">
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-2 text-red-700 dark:text-red-300 mb-3">
+                <AlertCircle className="h-5 w-5" />
+                <span className="font-medium">Evaluation Failed</span>
+              </div>
+              <p className="text-sm text-red-600 dark:text-red-400 mb-4">{evaluationError}</p>
+              <div className="flex gap-2">
+                <Button
+                  onClick={() => {
+                    setEvaluationError(null)
+                    setIsEvalQuotaError(false)
+                    performEvaluation()
+                  }}
+                  variant="outline"
+                  size="sm"
+                >
+                  <RefreshCw className="h-3 w-3 mr-2" />
+                  Try Again
+                </Button>
+                {isEvalQuotaError && (
+                  <Button onClick={() => window.location.reload()} variant="ghost" size="sm">
+                    Start Over
+                  </Button>
+                )}
+              </div>
+            </CardContent>
+          </Card>
         )}
 
         {/* Payment Dialog */}

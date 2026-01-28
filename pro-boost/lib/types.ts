@@ -165,6 +165,7 @@ export interface EnhancedEvaluateResumeResponse {
   quickWins: string[]
   atsTips: string[]
   summary: string
+  extractedData?: ExtractedResumeData // AI-extracted structured resume data
   // Raw model output if needed for debugging
   raw?: unknown
   error?: string
@@ -182,4 +183,40 @@ export interface EvaluateResumeResponse {
   // Raw model output if needed for debugging
   raw?: unknown
   error?: string
+}
+
+// Extracted resume data from AI evaluation - mirrors FormData structure
+// These interfaces use optional fields and different naming than the form's ExperienceEntry/EducationEntry
+export interface ExtractedExperienceEntry {
+  company?: string
+  role?: string
+  startDate?: string
+  endDate?: string | null
+  isCurrent?: boolean
+  description?: string
+}
+
+export interface ExtractedEducationEntry {
+  school?: string
+  degree?: string
+  field?: string
+  startDate?: string
+  endDate?: string
+  gpa?: string
+}
+
+export interface ExtractedResumeData {
+  fullName?: string
+  email?: string
+  phone?: string
+  address?: string
+  linkedin?: string
+  website?: string
+  jobTitle?: string
+  company?: string
+  department?: string
+  professionalSummary?: string
+  experience: ExtractedExperienceEntry[]
+  education: ExtractedEducationEntry[]
+  skills: string[]
 }

@@ -204,6 +204,22 @@ ADDITIONAL ANALYSIS:
 - competitiveAdvantage: 3-5 specific things that make this candidate stand out
 - redFlags: 2-4 critical issues that could cause rejection (e.g., employment gaps, typos, concerning patterns)
 
+STRUCTURED DATA EXTRACTION:
+Extract the following information from the resume to enable document generation:
+- fullName: Candidate's full name
+- email: Email address
+- phone: Phone number
+- address: Physical address (if available)
+- linkedin: LinkedIn profile URL or username
+- website: Personal website or portfolio URL
+- jobTitle: Current/most recent job title
+- company: Current/most recent company
+- department: Department or division (if available)
+- professionalSummary: Professional summary or objective statement
+- experience: Array of work experiences with company name, role/title, start date (MM/YYYY or YYYY format), end date (or null if current), isCurrent flag, and description
+- education: Array of education entries with school name, degree, field of study, start date, end date, and GPA (if available)
+- skills: Array of technical and professional skills
+
 OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
 {
   "criteria": [
@@ -231,13 +247,32 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
   "improvements": string[],
   "quickWins": string[],
   "atsTips": string[],
-  "summary": string
+  "summary": string,
+  "extractedData": {
+    "fullName": string | undefined,
+    "email": string | undefined,
+    "phone": string | undefined,
+    "address": string | undefined,
+    "linkedin": string | undefined,
+    "website": string | undefined,
+    "jobTitle": string | undefined,
+    "company": string | undefined,
+    "department": string | undefined,
+    "professionalSummary": string | undefined,
+    "experience": [
+      { "company": string, "role": string, "startDate": string, "endDate": string | null, "isCurrent": boolean, "description": string }
+    ],
+    "education": [
+      { "school": string, "degree": string, "field": string, "startDate": string, "endDate": string, "gpa": string | undefined }
+    ],
+    "skills": string[]
+  }
 }
 `
     parts.push({ text: promptText })
 
     const result = await genAI.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-3-flash-preview",
         contents: parts
     }); 
     const rawText = result.text ?? "";
@@ -302,6 +337,7 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
       quickWins: parsed.quickWins?.slice(0, 8) || [],
       atsTips: parsed.atsTips?.slice(0, 8) || [],
       summary: parsed.summary || "",
+      extractedData: parsed.extractedData,
       raw: process.env.NODE_ENV !== "production" ? jsonString : undefined,
     }
 

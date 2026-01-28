@@ -2,8 +2,8 @@
 
 An AI-powered SaaS application that generates professional resumes, business cards, and email signatures using Google's Gemini AI with Stripe payment processing.
 
-![Next.js](https://img.shields.io/badge/Next.js-15.2.4-black)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue)
+![Next.js](https://img.shields.io/badge/Next.js-15.5.9-black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue)
 ![AI](https://img.shields.io/badge/AI-Google%20Gemini-orange)
 ![Railway](https://img.shields.io/badge/Deploy-Railway-0B0D0E)
 
@@ -13,17 +13,17 @@ Generates three types of professional documents with AI-powered content:
 
 | Document | Format | Price | Variations |
 |----------|--------|-------|-----------|
-| **Resume** | PDF | €5 | 3 per style |
-| **Business Card** | HTML | €2 | 3 per style |
-| **Email Signature** | HTML | €2 | 3 per style |
+| **Resume** | PDF | €4.99 | 3 per style |
+| **Business Card** | HTML | €3.99 | 3 per style |
+| **Email Signature** | HTML | €3.99 | 3 per style |
 
 **Features:**
 - 6 professional style templates
 - 3 AI-generated variations per style
-- Real-time document generation using Google Gemini
+- Real-time document generation using Google Gemini 2.0 Flash
 - Secure Stripe payment processing
 - Dark/light theme support
-- Bonus: Resume evaluation tool (€0.40)
+- Bonus: Resume evaluation tool (€3.99)
 
 ---
 
@@ -47,7 +47,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Visit http://localhost:3000 to access the app.
+Visit http://localhost:3000 to access to app.
 
 ### Get API Keys
 
@@ -61,14 +61,14 @@ See [SETUP.md](docs/SETUP.md) for detailed configuration instructions.
 ## Documentation
 
 ### For Getting Started
-- **[SETUP.md](docs/SETUP.md)** - Complete local setup and configuration guide
+- **[SETUP.md](pro-boost/docs/SETUP.md)** - Complete local setup and configuration guide
 
-### For Using the Application  
+### For Using Application
 - **[Workflow Documentation](pro-boost/docs/)** - Step-by-step user workflow with 8 detailed guides
 - **[API.md](docs/API.md)** - API endpoint reference for integrations
 
 ### For Deploying
-- **[DEPLOYMENT-RAILWAY.md](docs/DEPLOYMENT-RAILWAY.md)** - Complete Railway deployment guide (recommended)
+- **[DEPLOYMENT-RAILWAY.md](pro-boost/docs/DEPLOYMENT-RAILWAY.md)** - Complete Railway deployment guide (recommended)
 
 ### For Development
 - **[pro-boost/docs/00-INDEX.md](pro-boost/docs/00-INDEX.md)** - Technical architecture and file structure
@@ -80,7 +80,7 @@ See [SETUP.md](docs/SETUP.md) for detailed configuration instructions.
 
 | Layer | Technology |
 |-------|------------|
-| **Frontend** | Next.js 15, React 18, TypeScript, Tailwind CSS, shadcn/ui |
+| **Frontend** | Next.js 15.5.9, React 18.3.1, TypeScript 5.9.2, Tailwind CSS, shadcn/ui |
 | **Backend** | Node.js, Next.js API Routes |
 | **AI** | Google Gemini 2.0 Flash |
 | **Payments** | Stripe (EUR) |
@@ -139,7 +139,7 @@ git push origin main
 # See DEPLOYMENT-RAILWAY.md for step-by-step instructions
 ```
 
-Alternative platforms: Vercel, Netlify, DigitalOcean, AWS, GCP, Azure
+Alternative platforms: Vercel, Netlify, DigitalOcean, AWS, GCP, Azure.
 
 ---
 
@@ -157,7 +157,7 @@ Alternative platforms: Vercel, Netlify, DigitalOcean, AWS, GCP, Azure
 - Upload PDF/DOC/DOCX resume
 - AI analyzes against 8 criteria
 - Get actionable improvement suggestions
-- Price: €0.40 per evaluation
+- Price: €3.99 per evaluation (flat fee)
 
 ### Styling System
 - 6 professional templates: Modern, Classic, Creative, Minimal, Corporate, Vibrant
@@ -182,9 +182,9 @@ If you need to store documents:
 
 ## Troubleshooting
 
-**Setup issues?** → See [SETUP.md](docs/SETUP.md#troubleshooting)
+**Setup issues?** → See [SETUP.md](pro-boost/docs/SETUP.md#troubleshooting)
 
-**Deployment issues?** → See [DEPLOYMENT-RAILWAY.md](docs/DEPLOYMENT-RAILWAY.md#troubleshooting)
+**Deployment issues?** → See [DEPLOYMENT-RAILWAY.md](pro-boost/docs/DEPLOYMENT-RAILWAY.md#troubleshooting)
 
 **Development questions?** → See [pro-boost/docs/](pro-boost/docs/)
 

@@ -16,7 +16,7 @@ Resume Evaluation is an optional, monetized feature that allows users to submit 
 | **Input** | Form data (structured) | File upload (unstructured) |
 | **AI Task** | Content generation | Content analysis |
 | **Output** | New documents | Feedback report |
-| **Cost** | €2-€7 | €0.40 (400 cents) |
+| **Cost** | €4.99-€7.99 | €3.99 (flat fee per evaluation) |
 
 ## Data Structures
 
@@ -110,7 +110,7 @@ interface EvalResponse {
 ### 1. Initiation
 - User clicks "Try Resume Evaluator" from home page
 - Navigates to `/evaluate`
-- Sees evaluation overview and pricing (€0.40)
+- Sees evaluation overview and pricing (€3.99)
 
 ### 2. Resume Upload
 ```tsx
@@ -132,7 +132,7 @@ Supported formats:
 
 ### 3. Payment Gate
 - Payment form displays (Stripe)
-- User pays €0.40
+- User pays €3.99 (flat fee)
 - On success, evaluation starts
 
 ### 4. Evaluation Processing
@@ -218,7 +218,7 @@ export async function POST(req: NextRequest) {
 
 ### Payment Flow for Evaluation
 ```tsx
-// Similar to checkout, but simpler:
+// Similar to document checkout, but simpler:
 // 1. User uploads file
 // 2. Clicks "Evaluate Resume"
 // 3. PaymentForm component handles Stripe
@@ -227,7 +227,7 @@ export async function POST(req: NextRequest) {
 
 ### Price
 ```typescript
-const EVALUATION_PRICE_CENTS = 400  // €0.40 (400 cents)
+const EVALUATION_PRICE_CENTS = 399  // €3.99 (399 cents)
 ```
 
 ### Payment Intent Creation
@@ -436,11 +436,11 @@ const evaluateResume = async () => {
 2. Update total weight sum to 100%
 3. Add to prompt instructions
 4. Test that new criterion appears in results
-5. Document the new criterion in responses
+5. Document new criterion in responses
 
 ### Changing Evaluation Price
 ```typescript
-const EVALUATION_PRICE_CENTS = 400  // Change from 400 to new amount
+const EVALUATION_PRICE_CENTS = 399  // Change from 399 to new amount (in cents)
 ```
 Price flows automatically through:
 - Payment initialization
@@ -463,9 +463,9 @@ const exportResults = () => {
 
 ## Testing Checklist
 - [ ] File upload accepts PDF, DOC, DOCX, TXT
-- [ ] File size validation works (<5MB)
+- [ ] File size validation works (< 5MB)
 - [ ] Payment form displays and validates
-- [ ] Test payment succeeds
+- [ ] Test payment succeeds (€3.99 flat fee)
 - [ ] Evaluation starts after payment
 - [ ] All criteria scores display (0-100)
 - [ ] Weights sum to 100%
@@ -517,3 +517,5 @@ Potential improvements to the evaluation feature:
 6. **History**: Save evaluation results for user
 7. **Benchmarking**: Compare against average scores
 8. **Interactive Feedback**: Click on feedback to expand/explain
+
+*Last Updated: 2026-01-27 to sync pricing with actual implementation (€3.99 flat fee)*
