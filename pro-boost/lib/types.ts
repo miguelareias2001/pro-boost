@@ -75,6 +75,7 @@ export interface PaymentIntentRequest {
   types: DocumentType[]
   styles: StyleType[]
   formData: FormData
+  fromEvaluation?: boolean
 }
 
 export interface GenerateDocumentRequest {
@@ -118,6 +119,59 @@ export interface EvaluateResumeResponseCriterion {
   feedback: string
 }
 
+// Enhanced evaluation types with sub-dimensions
+export interface SubDimension {
+  id: string
+  label: string
+  score: number // 0 - 10
+  feedback: string
+}
+
+export interface EnhancedEvaluateResumeResponseCriterion {
+  id: string
+  label: string
+  subDimensions: SubDimension[]
+  score: number // 0 - 10 (weighted average of sub-dimensions)
+  feedback: string
+  priority: "high" | "medium" | "low"
+}
+
+export type ReadinessLevel = "not-ready" | "needs-work" | "good" | "excellent"
+
+export interface KeywordMatch {
+  matched: string[]
+  missing: string[]
+}
+
+export interface RoadmapAction {
+  phase: "immediate" | "short-term" | "long-term"
+  action: string
+  impact: "high" | "medium" | "low"
+  estimatedTime: string
+}
+
+export interface EnhancedEvaluateResumeResponse {
+  overallScore: number // 0 - 100
+  criteria: EnhancedEvaluateResumeResponseCriterion[]
+  readinessLevel: ReadinessLevel
+  atsScore: number // 0 - 100
+  keywordMatch: KeywordMatch
+  roleAlignment?: number // 0 - 100 (only if job description provided)
+  improvementRoadmap: RoadmapAction[]
+  competitiveAdvantage: string[]
+  redFlags: string[]
+  strengths: string[]
+  improvements: string[]
+  quickWins: string[]
+  atsTips: string[]
+  summary: string
+  extractedData?: ExtractedResumeData // AI-extracted structured resume data
+  // Raw model output if needed for debugging
+  raw?: unknown
+  error?: string
+}
+
+// Legacy response type for backward compatibility
 export interface EvaluateResumeResponse {
   overallScore: number // 0 - 100
   criteria: EvaluateResumeResponseCriterion[]
@@ -129,4 +183,40 @@ export interface EvaluateResumeResponse {
   // Raw model output if needed for debugging
   raw?: unknown
   error?: string
+}
+
+// Extracted resume data from AI evaluation - mirrors FormData structure
+// These interfaces use optional fields and different naming than the form's ExperienceEntry/EducationEntry
+export interface ExtractedExperienceEntry {
+  company?: string
+  role?: string
+  startDate?: string
+  endDate?: string | null
+  isCurrent?: boolean
+  description?: string
+}
+
+export interface ExtractedEducationEntry {
+  school?: string
+  degree?: string
+  field?: string
+  startDate?: string
+  endDate?: string
+  gpa?: string
+}
+
+export interface ExtractedResumeData {
+  fullName?: string
+  email?: string
+  phone?: string
+  address?: string
+  linkedin?: string
+  website?: string
+  jobTitle?: string
+  company?: string
+  department?: string
+  professionalSummary?: string
+  experience: ExtractedExperienceEntry[]
+  education: ExtractedEducationEntry[]
+  skills: string[]
 }

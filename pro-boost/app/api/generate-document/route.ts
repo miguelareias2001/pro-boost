@@ -149,7 +149,7 @@ function getResumeStyleTokens(style: StyleType) {
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
-    const { type, formData, style }: GenerateDocumentRequest = await req.json()
+    const { type, formData, style, evaluationContext }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
 
     // Validate required environment variable
     if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
@@ -159,6 +159,37 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const styleInstructions = getStyleInstructions(style, type)
     let prompt = ""
     let systemPrompt = ""
+
+    // Build evaluation context string if provided
+    let evaluationContextStr = ""
+    if (evaluationContext && type === "resume") {
+      evaluationContextStr = `
+
+IMPORTANT - EVALUATION CONTEXT TO ADDRESS:
+The user's resume was just evaluated with the following insights. You MUST incorporate these improvements:
+
+OVERALL SCORE: ${evaluationContext.overallScore}/100 (${evaluationContext.readinessLevel})
+
+KEY WEAKNESSES TO ADDRESS (focus on improving these areas):
+${evaluationContext.topWeaknesses.map(w => `- ${w}`).join("\n")}
+
+EXISTING STRENGTHS TO MAINTAIN:
+${evaluationContext.topStrengths.map(s => `- ${s}`).join("\n")}
+
+MISSING KEYWORDS TO INCLUDE (naturally integrate into skills/experience):
+${evaluationContext.missingKeywords.map(k => `- ${k}`).join("\n")}
+
+${evaluationContext.redFlags && evaluationContext.redFlags.length > 0 ? `CRITICAL ISSUES TO FIX:
+${evaluationContext.redFlags.map(r => `- ${r}`).join("\n")}` : ""}
+
+INSTRUCTIONS:
+- When writing bullet points for experience, emphasize achievements and outcomes over duties
+- Naturally integrate the missing keywords into the skills section and experience descriptions
+- Use strong action verbs and quantify impact where possible (numbers, percentages, etc.)
+- Fix any grammar, consistency, or clarity issues mentioned in the evaluation
+- Ensure the resume is ATS-friendly with clear section headings and keyword placement
+`
+    }
 
     // Configure prompts based on document type with detailed, strict, style-specific instructions
     switch (type) {
@@ -223,6 +254,7 @@ DATA:
 - Experience (JSON): ${expJson}
 - Education (JSON): ${eduJson}
 - Skills: ${skillsList || "Communication, Leadership, Problem Solving"}
+${evaluationContextStr}
 
 RENDERING RULES:
 - Create a visually distinct ${style} header with name and role emphasized using the headerBg and headerText tokens.
@@ -324,7 +356,7 @@ RENDERING RULES:
     console.log(`Generating ${type} - ${style} style`)
 
     const result = await generateText({
-      model: google("gemini-2.5-pro"),
+      model: google("gemini-3-flash-preview"),
       system: systemPrompt,
       prompt: prompt,
       temperature: 0.7,
@@ -369,30 +401,17 @@ RENDERING RULES:
   } catch (error) {
     console.error("Generation error:", error)
 
-    // Return a fallback HTML content if generation fails
-    const fallbackContent = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Document Generation Error</title>
-  <style>
-    body { font-family: Arial, sans-serif; padding: 40px; text-align: center; }
-    .error { color: #dc3545; background: #f8d7da; padding: 20px; border-radius: 5px; }
-  </style>
-</head>
-<body>
-  <div class="error">
-    <h2>Generation Error</h2>
-    <p>Unable to generate document content. Please try again.</p>
-    <p><small>Error: ${error instanceof Error ? error.message : "Unknown error"}</small></p>
-  </div>
-</body>
-</html>`
+    const errorMessage = error instanceof Error ? error.message : "Unknown error"
 
+    // Detect quota errors for better messaging
+    const isQuotaError = errorMessage.includes("quota") || errorMessage.includes("limit")
+
+    // Return error status code instead of fallback content
     return NextResponse.json({
-      content: fallbackContent,
-      error: error instanceof Error ? error.message : "Unknown error",
-    })
+      error: isQuotaError
+        ? "API quota exceeded. Please check your billing details or try again later."
+        : `Generation failed: ${errorMessage}`,
+      quotaExceeded: isQuotaError,
+    }, { status: isQuotaError ? 503 : 500 })
   }
 }

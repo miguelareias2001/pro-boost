@@ -28,10 +28,10 @@ A Next.js SaaS app that generates AI-powered professional documents (resumes, bu
 5. Download Generated Documents
 ```
 
-Plus a bonus: **Resume Evaluation** (pay €0.40, upload resume, get AI analysis)
+Plus a bonus: **Resume Evaluation** (pay €3.99, upload resume, get AI analysis)
 
 ### Tech Stack
-- **Frontend**: Next.js 15, React, TypeScript, Tailwind CSS, Radix UI
+- **Frontend**: Next.js 15, React 18, TypeScript, Tailwind CSS, shadcn/ui, Radix UI
 - **Backend**: Next.js API routes, Node.js
 - **AI**: Google Gemini 2.0 Flash
 - **Payments**: Stripe (EUR currency)
@@ -43,86 +43,150 @@ Plus a bonus: **Resume Evaluation** (pay €0.40, upload resume, get AI analysis
 
 You now have **10 comprehensive documents** covering every aspect of the project:
 
-### Navigation
+### Core User Workflow (Steps 1-6)
+Users follow this linear workflow to generate documents:
+
+| # | Feature | Link | Purpose |
+|---|---------|------|---------|
+| 1 | Document Selection | [01-DOCUMENT-SELECTION.md](01-DOCUMENT-SELECTION.md) | Choose which documents to generate (resume, business card, email signature) |
+| 2 | Form Data | [02-FORM-DATA-COLLECTION.md](02-FORM-DATA-COLLECTION.md) | Gather personal and professional information from user |
+| 3 | Style Selection | [03-STYLE-SELECTION.md](03-STYLE-SELECTION.md) | Choose 1-3 visual design styles for documents |
+| 4 | AI Document Generation | [04-AI-DOCUMENT-GENERATION.md](04-AI-DOCUMENT-GENERATION.md) | Google Gemini AI generates custom documents |
+| 5 | Payment | [05-PAYMENT-PROCESSING.md](05-PAYMENT-PROCESSING.md) | Stripe integration for secure payments |
+| 6 | Document Download | [06-DOCUMENT-DOWNLOAD.md](06-DOCUMENT-DOWNLOAD.md) | Delivery and download of generated files |
+
+### Additional Features & Infrastructure
+
+| # | Feature | Link | Purpose |
+|---|---------|------|---------|
+| 7 | Resume Evaluation | [07-RESUME-EVALUATION.md](07-RESUME-EVALUATION.md) | Standalone tool: upload resume, get AI-powered feedback |
+| 8 | UI/UX Infrastructure | [08-UI-UX-INFRASTRUCTURE.md](08-UI-UX-INFRASTRUCTURE.md) | Theme system, components, error handling, accessibility |
+
+---
+
+## 🎯 How to Use This Documentation
+
+### I'm a Frontend Developer
+Focus on these docs:
+1. [01-DOCUMENT-SELECTION.md](01-DOCUMENT-SELECTION.md) - UI components, state management
+2. [03-STYLE-SELECTION.md](03-STYLE-SELECTION.md) - Style picker interface
+3. [02-FORM-DATA-COLLECTION.md](02-FORM-DATA-COLLECTION.md) - Form validation and submission
+4. [06-DOCUMENT-DOWNLOAD.md](06-DOCUMENT-DOWNLOAD.md) - File download handling
+5. [08-UI-UX-INFRASTRUCTURE.md](08-UI-UX-INFRASTRUCTURE.md) - Theme system, components
+
+### I'm a Backend Developer
+Focus on these docs:
+1. [04-AI-DOCUMENT-GENERATION.md](04-AI-DOCUMENT-GENERATION.md) - AI integration, prompts, output
+2. [05-PAYMENT-PROCESSING.md](05-PAYMENT-PROCESSING.md) - Stripe integration, webhooks
+3. [07-RESUME-EVALUATION.md](07-RESUME-EVALUATION.md) - File upload, analysis engine
+4. [00-INDEX.md](00-INDEX.md) - Data models, API contracts
+
+### For New Team Members
+1. Read root [README.md](../../README.md) (5 min)
+2. Read [00-INDEX.md](00-INDEX.md) (10 min)
+3. Skim relevant feature docs for your role (15 min)
+4. Deep-dive into feature docs as needed for your tasks
+
+### For Feature Development
+1. Find your domain in the docs
+2. Check "Common Tasks" section
+3. Reference type definitions and implementation patterns
+4. Review "Important Gotchas" before coding
+
+### For Troubleshooting
+1. Check "Important Gotchas" in relevant domain doc
+2. Search domain docs for error messages
+3. Review error handling sections
+4. Check test checklists for common issues
+
+---
+
+## 📋 Documentation Format
+
+Each domain document includes:
+
+- **Overview**: What this domain does
+- **Files Involved**: Which code files are part of this domain
+- **Key Concepts**: Core ideas and patterns
+- **Data Flow**: How data moves through the domain
+- **Implementation Details**: Code examples and explanations
+- **Common Tasks**: How to add features or modify behavior
+- **Testing Checklist**: Verify the domain works correctly
+- **Important Gotchas**: Common mistakes and how to avoid them
+
+---
+
+## 🔗 Related Documentation
+
+### Project Files
+- [`.github/copilot-instructions.md`](../../.github/copilot-instructions.md) - AI agent guidance (reference for Copilot/Claude)
+- [`package.json`](../../package.json) - Dependencies and build scripts
+- [`next.config.mjs`](../../next.config.mjs) - Next.js configuration
+- [`tsconfig.json`](../../tsconfig.json) - TypeScript configuration
+- [`tailwind.config.ts`](../../tailwind.config.ts) - Tailwind CSS configuration
+
+### Type Definitions
+- [`lib/types.ts`](../lib/types.ts) - All TypeScript interfaces and types
+
+### Main Code
+- [`app/`](../app/) - All routes and pages (organized by workflow step)
+- [`components/`](../components/) - UI components and infrastructure
+
+---
+
+## 💡 Key Concepts (Quicklinks)
+
+### Pricing & Currency
+- **Currency**: Always EUR (€)
+- **Amounts**: Stored in cents (€5 = 500)
+- **Pricing Model**:
+  - Individual documents: Resume (€4.99), Business Card (€3.99), Email Signature (€3.99)
+  - Bundle deals: All 3 (€7.99), Resume + Business Card (€7.99), Business Card + Email (€7.99)
+  - Resume Evaluation: €3.99 flat fee (AI-powered resume analysis)
+  - No per-evaluation pricing - flat fee per evaluation
+
+### Data Persistence
+- **localStorage**: Used for form data and selections between steps
+- **URL Params**: Document types passed via query strings
+- **Stripe Metadata**: Customer info stored in payment intent
+
+### AI Generation
+- **Model**: Google Gemini 2.0 Flash
+- **Output Constraint**: Inline CSS only (no external assets)
+- **Document Formats**: Resume (PDF), Business Card (HTML), Email Signature (HTML)
+- **Style Variants**: Modern, Classic, Creative, Minimal, Corporate, Vibrant
+
+### UI System
+- **Theme**: Dark/light via `next-themes` and CSS variables (HSL format)
+- **Components**: Radix UI + Tailwind CSS
+- **Accessibility**: WCAG AA contrast, semantic HTML
+
+---
+
+## 🚀 Getting Started with Development
+
+### First Time Setup
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Set up environment variables
+cp .env.example .env.local
+# Edit .env.local and add your API keys:
+# - NEXT_PUBLIC_GEMINI_API_KEY (Google Gemini 2.0 Flash API key)
+# - STRIPE_SECRET_KEY (Stripe secret key - EUR account)
+# - NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY (Stripe publishable key)
+
+# 3. Start development server
+npm run dev
+
+# 4. Open http://localhost:3000
 ```
-START HERE → docs/README.md
-          ↓
-          docs/00-INDEX.md (full overview)
-          ↓
-          Choose your path:
-          
-          Frontend Dev?     → 01 → 02 → 03 → 06 → 08
-          Backend Dev?      → 04 → 05 → 07 → 08
-          Full Stack?       → ALL (01-08)
-          Product Lead?     → 01 → 02 → 03 → 05 → 06 → 07
-          New to project?   → README → 00-INDEX → relevant domains
-```
 
----
-
-## 🚀 Next Steps (Pick One)
-
-### Scenario 1: "I need to remember how this works" (20 min)
-1. Open `docs/README.md`
-2. Skim the quick reference section
-3. Open specific domain docs as needed
-
-### Scenario 2: "I need to add a new feature" (30 min)
-1. Identify which domain your feature affects
-2. Open that domain's doc
-3. Jump to "Common Tasks" section
-4. Follow the implementation pattern
-
-### Scenario 3: "I need to fix a bug" (15 min)
-1. Find the domain related to your bug
-2. Check "Important Gotchas" section
-3. Review "Error Handling" section
-4. Check "Testing Checklist" to verify fix
-
-### Scenario 4: "I'm not sure where to start" (30 min)
-1. Read `docs/README.md` completely
-2. Read `docs/00-INDEX.md` completely
-3. Then pick your scenario above
-
----
-
-## 📖 Domain Quick Reference
-
-| # | Domain | Purpose | Key File | Status |
-|---|--------|---------|----------|--------|
-| 1 | Document Selection | Choose docs to generate | `app/page.tsx` | ✅ |
-| 2 | Form Data | Collect user information | `app/form/page.tsx` | ✅ |
-| 3 | Style Selection | Pick visual designs | `app/styles/page.tsx` | ✅ |
-| 4 | AI Generation | Generate documents | `app/api/generate-document/` | ✅ |
-| 5 | Payment | Stripe checkout | `app/checkout/page.tsx` | ✅ |
-| 6 | Download | File delivery | `app/generate/page.tsx` | ✅ |
-| 7 | Resume Evaluation | Resume analysis tool | `app/evaluate/page.tsx` | ✅ |
-| 8 | UI Infrastructure | Theme, components, errors | `components/`, `lib/` | ✅ |
-
----
-
-## 💡 Key Things to Remember
-
-### Technical
-1. **Inline CSS Only** - Generated docs use inline styles (no `<style>` tags)
-2. **Currency in Cents** - EUR amounts stored as cents (€5 = 500)
-3. **localStorage** - Form data persists across steps via localStorage
-4. **Query Params** - Document types in URL: `?types=resume&types=business-card`
-5. **One-Time Generation** - Use `useRef` flag to prevent duplicate API calls
-
-### Patterns
-1. **State Flow**: URL params → localStorage → component state
-2. **Error Handling**: Error boundary catches render errors, try/catch for async
-3. **Form Validation**: Conditional based on selected document types
-4. **AI Prompts**: Strict output constraints ensure consistent, safe output
-5. **Styling**: CSS variables (HSL format) via next-themes
-
-### Files to Know
-- `lib/types.ts` - All TypeScript interfaces
-- `app/layout.tsx` - Root layout with providers
-- `components/error-boundary.tsx` - Global error catching
-- `components/ui/` - Radix UI components
-- `.github/copilot-instructions.md` - AI agent guidance
+### Making Changes
+1. Identify which domain your change affects
+2. Read relevant domain documentation
+3. Check existing patterns in that domain
 
 ---
 
@@ -135,156 +199,15 @@ open docs/README.md
 
 # Option 2: Terminal view
 cat docs/README.md | less
-
-# Option 3: Your editor
-# Open docs/ folder in VS Code
 ```
 
 ### Start Development
 ```bash
-# 1. Install dependencies
-npm install
-
-# 2. Set environment variables
-cp .env.example .env.local
-# Then edit .env.local with your API keys
-
-# 3. Start development
-npm run dev
-
-# 4. Open browser
-open http://localhost:3000
-```
-
-### Find Specific Information
-```bash
-# Search for a pattern
-grep -r "localStorage" docs/
-
-# Search for a concept
-grep -r "currency" docs/
-
-# Search for error handling
-grep -r "gotcha\|error\|bug" docs/
+npm run dev          # http://localhost:3000
+npm run build        # Production build (~30 seconds)
+npm run lint         # TypeScript + ESLint
 ```
 
 ---
 
-## 📊 Documentation Outline
-
-### Getting oriented
-- **docs/README.md** - Table of contents, learning paths, quick reference
-- **docs/00-INDEX.md** - Full project overview, architecture, tech stack
-
-### By workflow step
-- **docs/01-DOCUMENT-SELECTION.md** - Home page, pricing, UI
-- **docs/02-FORM-DATA-COLLECTION.md** - Form, validation, dynamic arrays
-- **docs/03-STYLE-SELECTION.md** - Styles, previews, max constraints
-- **docs/04-AI-DOCUMENT-GENERATION.md** - Gemini prompts, tokens, constraints
-- **docs/05-PAYMENT-PROCESSING.md** - Stripe, security, currency
-- **docs/06-DOCUMENT-DOWNLOAD.md** - File generation, progress, previews
-
-### Special features
-- **docs/07-RESUME-EVALUATION.md** - Resume analysis, scoring, feedback
-- **docs/08-UI-UX-INFRASTRUCTURE.md** - Theme, components, error handling
-
----
-
-## ✅ Getting Started Checklist
-
-- [ ] Read `docs/README.md` (5 min)
-- [ ] Skim `docs/00-INDEX.md` (10 min)
-- [ ] Open relevant domain doc for your task (5-10 min)
-- [ ] Check "Common Tasks" section (5 min)
-- [ ] Run `npm run dev` and test the app (10 min)
-- [ ] Review "Important Gotchas" before coding (5 min)
-- [ ] Implement your feature following patterns (varies)
-- [ ] Check "Testing Checklist" to verify (5 min)
-
-**Total Time**: 30-60 minutes depending on complexity
-
----
-
-## 🤔 FAQ
-
-**Q: Where do I start if I'm completely new?**
-A: Read `docs/README.md`, then choose your learning path (frontend/backend/full-stack)
-
-**Q: How do I add a new feature?**
-A: Find the relevant domain doc, go to "Common Tasks", follow the pattern
-
-**Q: Where's the error?**
-A: Check "Important Gotchas" in the relevant domain doc
-
-**Q: How's the project organized?**
-A: Read `docs/00-INDEX.md` "File Organization" section
-
-**Q: What types of documents does the app generate?**
-A: See `docs/01-DOCUMENT-SELECTION.md` - Resume (€5), Business Card (€2), Email Signature (€2)
-
-**Q: How are prices calculated?**
-A: See `docs/05-PAYMENT-PROCESSING.md` - EUR currency in cents, docs × styles = price
-
-**Q: How does the AI generation work?**
-A: See `docs/04-AI-DOCUMENT-GENERATION.md` - Gemini AI with strict output constraints
-
-**Q: What's the resume evaluation feature?**
-A: See `docs/07-RESUME-EVALUATION.md` - File upload → AI analysis → 8 criteria scoring
-
----
-
-## 🎓 Learning Resources Within Docs
-
-Each domain doc includes:
-
-✅ **Code Examples** - Copy-paste patterns  
-✅ **Data Flow Diagrams** - Visual explanations  
-✅ **Tables** - Quick reference information  
-✅ **Implementation Details** - Deep dives  
-✅ **Common Tasks** - How to extend features  
-✅ **Testing Checklist** - Verification steps  
-✅ **Important Gotchas** - Pitfalls to avoid  
-
----
-
-## 💬 Questions?
-
-### Technical Questions
-→ Check the relevant domain doc's "Implementation Details" section
-
-### Architecture Questions
-→ Read `docs/00-INDEX.md` for overview and data flows
-
-### Feature Questions
-→ Check "Common Tasks" in relevant domain doc
-
-### Troubleshooting
-→ Check "Important Gotchas" in relevant domain doc
-
-### Can't Find Answer?
-→ Check the documentation index in `docs/README.md`
-
----
-
-## 🚀 You're Ready!
-
-You now have everything you need to:
-- ✅ Understand the project architecture
-- ✅ Implement new features
-- ✅ Fix bugs systematically
-- ✅ Onboard new team members
-- ✅ Maintain code quality
-
-**Next action**: Open `docs/README.md` and pick your learning path.
-
-**Happy coding!** 🎉
-
----
-
-**Quick Links**
-- Start Reading: `docs/README.md`
-- Full Overview: `docs/00-INDEX.md`
-- Your Domain: See table above
-- Questions: Check documentation index
-
-**Last Updated**: October 17, 2025
+*Last Updated: 2026-01-27 to fix pricing documentation discrepancies*

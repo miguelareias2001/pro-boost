@@ -1,7 +1,7 @@
 # Domain 1: Document Selection
 
 ## Overview
-The Document Selection phase is the entry point of Pro Boost's workflow. Users land on the home page and choose which documents they want to generate (resume, business card, email signature).
+The Document Selection phase is entry point of Pro Boost's workflow. Users land on the home page and choose which documents they want to generate (resume, business card, email signature).
 
 ## Files Involved
 - **`app/page.tsx`**: Main home page component
@@ -16,16 +16,16 @@ Pro Boost supports three document types:
 type DocumentType = "resume" | "business-card" | "email-signature"
 ```
 
-Each document has pricing, format, and features defined in the `documentOptions` array:
+Each document has pricing, format, and features defined in `documentOptions` array:
 
 | Type | Price | Format | Key Features |
 |------|-------|--------|-------------|
-| Resume | €5 | PDF | ATS-friendly, Professional layouts, Customizable |
-| Business Card | €2 | HTML | Modern designs, Print-ready, Contact optimized |
-| Email Signature | €2 | HTML | Email client compatible, Branding, Social links |
+| Resume | €4.99 | PDF | ATS-friendly, Professional layouts, Customizable |
+| Business Card | €3.99 | HTML | Modern designs, Print-ready, Contact optimized |
+| Email Signature | €3.99 | HTML | Email client compatible, Branding, Social links |
 
 ### Bundle Pricing
-- **Complete Bundle**: All 3 documents = €7 (saves €2)
+- **Complete Bundle**: All 3 documents = €7.99 (saves €3.98 = 30% off)
 - Individual prices apply when selecting fewer than 3 documents
 
 ## Data Flow
@@ -56,7 +56,7 @@ const handleTypeToggle = (type: DocumentType) => {
 ### Price Calculation
 ```typescript
 const calculateTotal = () => {
-  if (selectedTypes.length === 3) return 7 // Bundle discount
+  if (selectedTypes.length === 3) return 7.99 // Bundle discount
   return selectedTypes.reduce((total, type) => {
     const option = documentOptions.find((opt) => opt.id === type)
     return total + (option?.price || 0)
@@ -119,16 +119,18 @@ if (selectedTypes.length === 0) return // Prevent empty submission
 5. Add corresponding form fields in `app/form/page.tsx`
 
 ### Modifying Document Pricing
-Edit the `DocumentOption.price` field and update bundle calculation if needed.
+Edit to `DocumentOption.price` field and update bundle calculation if needed.
 
 ### Changing Bundle Discount
-Update the `calculateTotal()` function and the displayed savings in the bundle card.
+Update `calculateTotal()` function and the displayed savings in the bundle card.
 
 ## Testing Checklist
 - [ ] Can select individual documents
 - [ ] Can select multiple documents
-- [ ] Bundle discount (€7) appears when all 3 selected
+- [ ] Bundle discount (€7.99) appears when all 3 selected
 - [ ] Can deselect documents
 - [ ] Navigate to form with correct query parameters
 - [ ] Dark mode styling works correctly
 - [ ] Mobile layout stacks properly
+
+*Last Updated: 2026-01-27 to sync pricing with actual implementation (€4.99, €3.99)*

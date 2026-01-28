@@ -9,25 +9,22 @@ import { Progress } from "@/components/ui/progress"
 import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
-import { Loader2, Clipboard, Sparkles, FileText, Target, Upload, X, CreditCard, Shield } from "lucide-react"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Loader2, Clipboard, Sparkles, FileText, Target, Upload, X, CreditCard, Shield, WandSparkles, ArrowRight, AlertCircle, RefreshCw } from "lucide-react"
 import { loadStripe, Stripe } from "@stripe/stripe-js"
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js"
-import { PRICING, euroToCents, formatPrice } from "@/lib/pricing"
+import { PRICING, euroToCents, formatPrice, getResumePriceAfterEval } from "@/lib/pricing"
+import { ScoreOverview } from "@/components/evaluate/ScoreOverview"
+import { RadarChart } from "@/components/evaluate/RadarChart"
+import { createEvaluationSummary, saveEvaluationSummary, type EvaluationSummary } from "@/lib/evaluate/summary"
+import type { EnhancedEvaluateResumeResponse } from "@/lib/types"
 
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
 const EVALUATION_PRICE_EUR = PRICING.services["resume-evaluation"]
 const EVALUATION_PRICE_CENTS = euroToCents(EVALUATION_PRICE_EUR)
+const RESUME_AFTER_EVAL_PRICE = getResumePriceAfterEval()
 
-interface EvalResponse {
-  overallScore: number
-  criteria: { id: string; label: string; score: number; feedback: string }[]
-  strengths: string[]
-  improvements: string[]
-  quickWins: string[]
-  atsTips: string[]
-  summary: string
-  error?: string
-}
+type EvalResponse = EnhancedEvaluateResumeResponse
 
 // --- Payment Form Component ---
 function PaymentForm({ onSuccessfulPayment }: { onSuccessfulPayment: () => void }) {
@@ -108,6 +105,8 @@ export default function EvaluatePage() {
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<EvalResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [evaluationError, setEvaluationError] = useState<string | null>(null)
+  const [isEvalQuotaError, setIsEvalQuotaError] = useState(false)
   const [showPaymentDialog, setShowPaymentDialog] = useState(false)
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -124,6 +123,8 @@ export default function EvaluatePage() {
   const performEvaluation = async () => {
     setLoading(true)
     setError(null)
+    setEvaluationError(null)
+    setIsEvalQuotaError(false)
     setShowPaymentDialog(false)
 
     const formData = new FormData()
@@ -138,11 +139,62 @@ export default function EvaluatePage() {
         method: "POST",
         body: formData,
       })
-      const data = (await res.json()) as EvalResponse
-      if (!res.ok) throw new Error(data?.error || "Failed to evaluate resume")
+
+      const data = (await res.json()) as EvalResponse & { error?: string | { message: string; code?: number } }
+
+      // Handle error responses from API
+      if (!res.ok || data.error) {
+        // Extract error message - handle both string and object formats
+        let errorMessage = "Failed to evaluate resume"
+
+        if (typeof data.error === "string") {
+          errorMessage = data.error
+        } else if (typeof data.error === "object" && data.error?.message) {
+          errorMessage = data.error.message
+        }
+
+        // Detect quota or overload errors
+        const isQuotaOrOverload = errorMessage.toLowerCase().includes("quota") ||
+          errorMessage.toLowerCase().includes("overloaded") ||
+          errorMessage.toLowerCase().includes("overload") ||
+          errorMessage.toLowerCase().includes("limit") ||
+          errorMessage.toLowerCase().includes("unavailable")
+
+        if (isQuotaOrOverload) {
+          setEvaluationError(
+            "The AI service is currently unavailable due to high demand. Please try again in a few moments."
+          )
+          setIsEvalQuotaError(true)
+        } else {
+          setEvaluationError(errorMessage)
+        }
+
+        setResult(null)
+        return
+      }
+
+      // Clear error on success
+      setEvaluationError(null)
+      setIsEvalQuotaError(false)
       setResult(data)
     } catch (e: any) {
-      setError(e.message)
+      // Handle network errors or other exceptions
+      const errorMessage = e?.message || "An unexpected error occurred"
+
+      const isQuotaOrOverload = errorMessage.toLowerCase().includes("quota") ||
+        errorMessage.toLowerCase().includes("overloaded") ||
+        errorMessage.toLowerCase().includes("overload") ||
+        errorMessage.toLowerCase().includes("limit")
+
+      if (isQuotaOrOverload) {
+        setEvaluationError(
+          "The AI service is currently unavailable due to high demand. Please try again in a few moments."
+        )
+        setIsEvalQuotaError(true)
+      } else {
+        setEvaluationError(errorMessage)
+      }
+
       setResult(null)
     } finally {
       setLoading(false)
@@ -165,6 +217,20 @@ export default function EvaluatePage() {
     } catch (e) {
       // ignore
     }
+  }
+
+  const handleFixWithAI = () => {
+    if (!result) return
+
+    // Save extracted resume data as FormData for subsequent generation
+    if (result.extractedData) {
+      localStorage.setItem("formData", JSON.stringify(result.extractedData))
+    }
+
+    const summary = createEvaluationSummary(result)
+    saveEvaluationSummary(summary)
+    // Navigate to generate page with evaluation context
+    window.location.href = "/styles?types=resume&fromEvaluation=true"
   }
 
   const isSubmitDisabled = loading || (!resumeFile && resumeText.trim().length < 50)
@@ -251,6 +317,37 @@ export default function EvaluatePage() {
           </Alert>
         )}
 
+        {evaluationError && (
+          <Card className="mb-6 bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800">
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-2 text-red-700 dark:text-red-300 mb-3">
+                <AlertCircle className="h-5 w-5" />
+                <span className="font-medium">Evaluation Failed</span>
+              </div>
+              <p className="text-sm text-red-600 dark:text-red-400 mb-4">{evaluationError}</p>
+              <div className="flex gap-2">
+                <Button
+                  onClick={() => {
+                    setEvaluationError(null)
+                    setIsEvalQuotaError(false)
+                    performEvaluation()
+                  }}
+                  variant="outline"
+                  size="sm"
+                >
+                  <RefreshCw className="h-3 w-3 mr-2" />
+                  Try Again
+                </Button>
+                {isEvalQuotaError && (
+                  <Button onClick={() => window.location.reload()} variant="ghost" size="sm">
+                    Start Over
+                  </Button>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Payment Dialog */}
         <Dialog open={showPaymentDialog} onOpenChange={setShowPaymentDialog}>
           <DialogContent>
@@ -269,69 +366,366 @@ export default function EvaluatePage() {
         </Dialog>
 
         {result && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Results</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div>
-                <div className="flex items-center justify-between">
-                  <div className="text-lg font-semibold">Overall Score</div>
-                  <Badge variant="secondary" className="text-base">{result.overallScore}/100</Badge>
-                </div>
-                <div className="mt-2">
-                  <Progress value={result.overallScore} />
-                </div>
-              </div>
-
-              <div className="grid md:grid-cols-2 gap-6">
-                {result.criteria.map((c) => (
-                  <div key={c.id} className="border rounded-lg p-4">
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="font-medium">{c.label}</div>
-                      <Badge>{c.score}/10</Badge>
+          <div className="space-y-6">
+            {/* Hero CTA Banner */}
+            <Card className="bg-gradient-to-r from-purple-500/10 to-blue-500/10 border-purple-500/20">
+              <CardContent className="p-6">
+                <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-2">
+                      <WandSparkles className="h-5 w-5 text-purple-600" />
+                      <h3 className="text-lg font-semibold">Let AI Fix the Issues Found</h3>
                     </div>
-                    <p className="text-sm text-gray-600 dark:text-gray-400 whitespace-pre-wrap">{c.feedback}</p>
+                    <p className="text-sm text-muted-foreground">
+                      Your resume scored <span className="font-bold text-foreground">{result.overallScore}/100</span>.
+                      Generate an optimized resume that addresses all the weaknesses identified above.
+                    </p>
+                    <Badge variant="outline" className="mt-2 bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/20">
+                      15% off since you just evaluated
+                    </Badge>
                   </div>
-                ))}
-              </div>
+                  <Button onClick={handleFixWithAI} size="lg" className="shrink-0">
+                    <WandSparkles className="h-4 w-4 mr-2" />
+                    Generate for {formatPrice(RESUME_AFTER_EVAL_PRICE)}
+                    <ArrowRight className="h-4 w-4 ml-2" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
 
-              <div className="grid md:grid-cols-2 gap-6">
-                <div>
-                  <div className="font-semibold mb-2">Strengths</div>
-                  <ul className="list-disc pl-5 space-y-1 text-sm">
-                    {result.strengths.map((s, i) => (<li key={i}>{s}</li>))}
-                  </ul>
-                </div>
-                <div>
-                  <div className="font-semibold mb-2">Improvements</div>
-                  <ul className="list-disc pl-5 space-y-1 text-sm">
-                    {result.improvements.map((s, i) => (<li key={i}>{s}</li>))}
-                  </ul>
-                </div>
-              </div>
+            {/* Score Overview */}
+            <ScoreOverview response={result} />
 
-              <div className="grid md:grid-cols-2 gap-6">
-                <div>
-                  <div className="font-semibold mb-2">Quick Wins</div>
-                  <ul className="list-disc pl-5 space-y-1 text-sm">
-                    {result.quickWins.map((s, i) => (<li key={i}>{s}</li>))}
-                  </ul>
-                </div>
-                <div>
-                  <div className="font-semibold mb-2">ATS Tips</div>
-                  <ul className="list-disc pl-5 space-y-1 text-sm">
-                    {result.atsTips.map((s, i) => (<li key={i}>{s}</li>))}
-                  </ul>
-                </div>
-              </div>
+            {/* Radar Chart */}
+            <RadarChart response={result} />
 
-              <div>
-                <div className="font-semibold mb-2">Summary</div>
-                <p className="text-sm text-gray-700 dark:text-gray-300">{result.summary}</p>
-              </div>
-            </CardContent>
-          </Card>
+            {/* Context-Aware CTA after Score Overview */}
+            <Card className="border-blue-500/20">
+              <CardContent className="p-6">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div className="flex-1">
+                    <h4 className="font-semibold mb-1">
+                      {result.readinessLevel === "not-ready" && "Critical Issues Detected"}
+                      {result.readinessLevel === "needs-work" && "Improve Your Score"}
+                      {result.readinessLevel === "good" && "Reach the Next Level"}
+                      {result.readinessLevel === "excellent" && "Polish to Perfection"}
+                    </h4>
+                    <p className="text-sm text-muted-foreground">
+                      {result.readinessLevel === "not-ready" && "Your resume has critical issues that may cause rejection. AI can rewrite it to address these problems."}
+                      {result.readinessLevel === "needs-work" && "Your resume shows potential. Let AI improve the weak areas while keeping what works."}
+                      {result.readinessLevel === "good" && "Your resume is solid! Take it to the next level with AI-powered enhancements."}
+                      {result.readinessLevel === "excellent" && "Your resume is excellent. Fine-tune it to perfection with AI optimization."}
+                    </p>
+                  </div>
+                  <Button onClick={handleFixWithAI} variant="outline" className="shrink-0">
+                    <WandSparkles className="h-4 w-4 mr-2" />
+                    Fix with AI
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Tabs for detailed analysis */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Detailed Analysis</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Tabs defaultValue="detailed">
+                  <TabsList className="grid grid-cols-2 md:grid-cols-4 w-full">
+                    <TabsTrigger value="detailed">Criteria</TabsTrigger>
+                    <TabsTrigger value="roadmap">Roadmap</TabsTrigger>
+                    <TabsTrigger value="keywords">Keywords</TabsTrigger>
+                    <TabsTrigger value="insights">Insights</TabsTrigger>
+                  </TabsList>
+
+                  {/* Detailed Criteria Tab */}
+                  <TabsContent value="detailed" className="space-y-4 mt-4">
+                    {result.criteria.map((criterion) => (
+                      <Card key={criterion.id}>
+                        <CardHeader>
+                          <div className="flex items-center justify-between">
+                            <CardTitle className="text-base">{criterion.label}</CardTitle>
+                            <div className="flex items-center gap-2">
+                              <Badge variant={criterion.priority === "high" ? "destructive" : criterion.priority === "medium" ? "default" : "secondary"}>
+                                {criterion.priority}
+                              </Badge>
+                              <Badge>{criterion.score}/10</Badge>
+                            </div>
+                          </div>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                          {/* Sub-dimensions */}
+                          {criterion.subDimensions && criterion.subDimensions.length > 0 && (
+                            <div className="grid md:grid-cols-2 gap-3">
+                              {criterion.subDimensions.map((sub) => (
+                                <div key={sub.id} className="border rounded-lg p-3">
+                                  <div className="flex items-center justify-between mb-2">
+                                    <span className="text-sm font-medium">{sub.label}</span>
+                                    <Badge variant="outline" className="text-xs">{sub.score}/10</Badge>
+                                  </div>
+                                  <Progress value={sub.score * 10} className="h-1.5 mb-2" />
+                                  <p className="text-xs text-muted-foreground">{sub.feedback}</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {/* Overall feedback */}
+                          <div className="bg-muted rounded-lg p-3">
+                            <p className="text-sm">{criterion.feedback}</p>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </TabsContent>
+
+                  {/* Roadmap Tab */}
+                  <TabsContent value="roadmap" className="space-y-6 mt-4">
+                    {/* Immediate */}
+                    <div>
+                      <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                        <Badge variant="destructive">Immediate</Badge>
+                        Actions to take this week
+                      </h3>
+                      <div className="space-y-2">
+                        {result.improvementRoadmap.filter(r => r.phase === "immediate").map((action, i) => (
+                          <Card key={i}>
+                            <CardContent className="p-4">
+                              <div className="flex items-start justify-between gap-4">
+                                <div className="flex-1">
+                                  <p className="font-medium">{action.action}</p>
+                                  <p className="text-sm text-muted-foreground mt-1">Estimated time: {action.estimatedTime}</p>
+                                </div>
+                                <Badge variant={action.impact === "high" ? "destructive" : action.impact === "medium" ? "default" : "secondary"}>
+                                  {action.impact} impact
+                                </Badge>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Short-term */}
+                    <div>
+                      <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                        <Badge className="bg-yellow-500">Short-term</Badge>
+                        Goals for this month
+                      </h3>
+                      <div className="space-y-2">
+                        {result.improvementRoadmap.filter(r => r.phase === "short-term").map((action, i) => (
+                          <Card key={i}>
+                            <CardContent className="p-4">
+                              <div className="flex items-start justify-between gap-4">
+                                <div className="flex-1">
+                                  <p className="font-medium">{action.action}</p>
+                                  <p className="text-sm text-muted-foreground mt-1">Estimated time: {action.estimatedTime}</p>
+                                </div>
+                                <Badge variant={action.impact === "high" ? "destructive" : action.impact === "medium" ? "default" : "secondary"}>
+                                  {action.impact} impact
+                                </Badge>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Long-term */}
+                    <div>
+                      <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                        <Badge variant="outline">Long-term</Badge>
+                        Ongoing improvements
+                      </h3>
+                      <div className="space-y-2">
+                        {result.improvementRoadmap.filter(r => r.phase === "long-term").map((action, i) => (
+                          <Card key={i}>
+                            <CardContent className="p-4">
+                              <div className="flex items-start justify-between gap-4">
+                                <div className="flex-1">
+                                  <p className="font-medium">{action.action}</p>
+                                  <p className="text-sm text-muted-foreground mt-1">Estimated time: {action.estimatedTime}</p>
+                                </div>
+                                <Badge variant={action.impact === "high" ? "destructive" : action.impact === "medium" ? "default" : "secondary"}>
+                                  {action.impact} impact
+                                </Badge>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </div>
+                    </div>
+                  </TabsContent>
+
+                  {/* Keywords Tab */}
+                  <TabsContent value="keywords" className="space-y-6 mt-4">
+                    <div className="grid md:grid-cols-2 gap-6">
+                      {/* Matched Keywords */}
+                      <Card>
+                        <CardHeader>
+                          <CardTitle className="text-base text-green-600 dark:text-green-400">
+                            ✓ Matched Keywords ({result.keywordMatch.matched.length})
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="flex flex-wrap gap-2">
+                            {result.keywordMatch.matched.map((keyword, i) => (
+                              <Badge key={i} variant="outline" className="bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20">
+                                {keyword}
+                              </Badge>
+                            ))}
+                          </div>
+                          {result.keywordMatch.matched.length === 0 && (
+                            <p className="text-sm text-muted-foreground">No keywords matched</p>
+                          )}
+                        </CardContent>
+                      </Card>
+
+                      {/* Missing Keywords */}
+                      <Card>
+                        <CardHeader>
+                          <CardTitle className="text-base text-orange-600 dark:text-orange-400">
+                            ✗ Missing Keywords ({result.keywordMatch.missing.length})
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="flex flex-wrap gap-2">
+                            {result.keywordMatch.missing.map((keyword, i) => (
+                              <Badge key={i} variant="outline" className="bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/20">
+                                {keyword}
+                              </Badge>
+                            ))}
+                          </div>
+                          {result.keywordMatch.missing.length === 0 && (
+                            <p className="text-sm text-muted-foreground">All keywords present!</p>
+                          )}
+                        </CardContent>
+                      </Card>
+                    </div>
+                  </TabsContent>
+
+                  {/* Insights Tab */}
+                  <TabsContent value="insights" className="space-y-6 mt-4">
+                    {/* Competitive Advantages */}
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-base">Your Competitive Advantages</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <ul className="space-y-2">
+                          {result.competitiveAdvantage.map((advantage, i) => (
+                            <li key={i} className="flex items-start gap-2">
+                              <span className="text-green-500 mt-0.5">✓</span>
+                              <span className="text-sm">{advantage}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        {result.competitiveAdvantage.length === 0 && (
+                          <p className="text-sm text-muted-foreground">No specific advantages identified</p>
+                        )}
+                      </CardContent>
+                    </Card>
+
+                    {/* Red Flags */}
+                    {result.redFlags && result.redFlags.length > 0 && (
+                      <Card className="border-red-500/50">
+                        <CardHeader>
+                          <CardTitle className="text-base text-red-600 dark:text-red-400">Critical Issues to Address</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <ul className="space-y-2">
+                            {result.redFlags.map((flag, i) => (
+                              <li key={i} className="flex items-start gap-2">
+                                <span className="text-red-500 mt-0.5">⚠</span>
+                                <span className="text-sm">{flag}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    {/* Summary */}
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-base">Summary</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <p className="text-sm text-muted-foreground">{result.summary}</p>
+                      </CardContent>
+                    </Card>
+
+                    {/* Traditional lists */}
+                    <div className="grid md:grid-cols-2 gap-6">
+                      <div>
+                        <h4 className="font-semibold mb-2">Strengths</h4>
+                        <ul className="list-disc pl-5 space-y-1 text-sm">
+                          {result.strengths.map((s, i) => (<li key={i}>{s}</li>))}
+                        </ul>
+                      </div>
+                      <div>
+                        <h4 className="font-semibold mb-2">Improvements</h4>
+                        <ul className="list-disc pl-5 space-y-1 text-sm">
+                          {result.improvements.map((s, i) => (<li key={i}>{s}</li>))}
+                        </ul>
+                      </div>
+                      <div>
+                        <h4 className="font-semibold mb-2">Quick Wins</h4>
+                        <ul className="list-disc pl-5 space-y-1 text-sm">
+                          {result.quickWins.map((s, i) => (<li key={i}>{s}</li>))}
+                        </ul>
+                      </div>
+                      <div>
+                        <h4 className="font-semibold mb-2">ATS Tips</h4>
+                        <ul className="list-disc pl-5 space-y-1 text-sm">
+                          {result.atsTips.map((s, i) => (<li key={i}>{s}</li>))}
+                        </ul>
+                      </div>
+                    </div>
+                  </TabsContent>
+                </Tabs>
+              </CardContent>
+            </Card>
+
+            {/* Final Conversion CTA */}
+            <Card className="bg-gradient-to-r from-green-500/10 to-emerald-500/10 border-green-500/20">
+              <CardContent className="p-8 text-center">
+                <WandSparkles className="h-12 w-12 text-green-600 mx-auto mb-4" />
+                <h3 className="text-2xl font-bold mb-2">Get an AI-Optimized Resume</h3>
+                <p className="text-muted-foreground mb-6 max-w-2xl mx-auto">
+                  Based on your evaluation, AI will generate a new resume that addresses all identified issues,
+                  incorporates missing keywords, fixes red flags, and highlights your competitive advantages.
+                </p>
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-6">
+                  <div className="flex items-center gap-2 text-sm">
+                    <Badge variant="outline" className="bg-red-500/10 text-red-700 dark:text-red-400">
+                      Fixes {result.criteria.filter(c => c.score < 7).length} weak areas
+                    </Badge>
+                    <Badge variant="outline" className="bg-orange-500/10 text-orange-700 dark:text-orange-400">
+                      Adds {result.keywordMatch?.missing.length || 0} missing keywords
+                    </Badge>
+                    {result.redFlags && result.redFlags.length > 0 && (
+                      <Badge variant="outline" className="bg-red-500/10 text-red-700 dark:text-red-400">
+                        Resolves {result.redFlags.length} critical issues
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+                  <Button onClick={handleFixWithAI} size="lg" className="text-lg px-8">
+                    <WandSparkles className="h-5 w-5 mr-2" />
+                    Generate Optimized Resume
+                    <ArrowRight className="h-5 w-5 ml-2" />
+                  </Button>
+                  <div className="text-sm text-muted-foreground">
+                    <span className="line-through mr-2">{formatPrice(PRICING.individual.resume)}</span>
+                    <span className="font-bold text-green-600 dark:text-green-400">{formatPrice(RESUME_AFTER_EVAL_PRICE)}</span>
+                    <span className="ml-1">with 15% evaluation discount</span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         )}
       </div>
     </div>

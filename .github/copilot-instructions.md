@@ -2,231 +2,325 @@
 
 **ALWAYS follow these instructions first and fallback to search or bash commands only when you encounter unexpected information that does not match the info here.**
 
-Pro Boost is a Next.js 15 application that generates professional documents (resumes, business cards, email signatures) using Google's Gemini AI and Stripe payment processing.
+Pro Boost is a Next.js 15 SaaS application that generates professional documents (resumes, business cards, email signatures) using Google's Gemini AI with Stripe payment processing. It features a 5-step user workflow: document selection → form input → style selection → payment → generation/download.
 
-## Working Effectively
+## Critical: Working Directory
 
-### Bootstrap and Setup
-**CRITICAL**: Always work in the `pro-boost/` subdirectory - this is where the actual Next.js application lives, not the repository root.
+**ALWAYS work in `pro-boost/` subdirectory** - this is the Next.js application root, not the repository root. All commands, file paths, and operations are relative to `pro-boost/`.
 
 ```bash
-# Navigate to the application directory
-cd pro-boost/
-
-# Install dependencies - takes ~90 seconds first time, ~10 seconds subsequent
-npm install
-
-# Copy environment template and configure API keys
+cd pro-boost/  # Start here
+npm install    # ~90s first time
 cp .env.example .env.local
-# Edit .env.local with your Google AI API key and Stripe keys
+npm run dev    # http://localhost:3000
 ```
 
-### Environment Variables Required
-Add these to `.env.local` in the `pro-boost/` directory:
-```env
-# Required for document generation
-GOOGLE_GENERATIVE_AI_API_KEY=your_google_ai_api_key_here
+## Architecture Patterns
 
-# Required for payment processing  
-STRIPE_SECRET_KEY=sk_test_your_stripe_secret_key
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_your_stripe_publishable_key
+### 1. User Workflow State Management (Cross-Page Data Flow)
+The app uses **localStorage** for state persistence across the 5-step workflow:
+
+**State Keys:**
+- `formData` - User information from form (persists through checkout/generation)
+- `selectedStyles` - Selected style variants (max 3)
+- `selectedTypes` - Document types chosen on homepage
+
+**Critical Flow:**
+```
+app/page.tsx → [types=resume,business-card]
+  ↓ localStorage + URL params
+app/form/page.tsx → saves formData to localStorage
+  ↓ reads types from params
+app/styles/page.tsx → saves selectedStyles to localStorage
+  ↓ calculates price (docs × styles)
+app/checkout/page.tsx → reads all state for payment
+  ↓ Stripe validates amount
+app/generate/page.tsx → reads state, generates sequentially
+  ↓ calls API for each doc×style combination
 ```
 
-**Get API keys from:**
-- Google AI: https://makersuite.google.com/app/apikey
-- Stripe: https://dashboard.stripe.com/apikeys (use test keys for development)
+**Pattern:** Each page validates state from previous steps and redirects to homepage if missing. Never pass sensitive data through URL params - use localStorage.
 
-### Build and Test Commands
+### 2. AI Document Generation Strategy (Strict Constraints)
+`app/api/generate-document/route.ts` uses a **constraint-based prompting** pattern unique to this project:
 
-**Build the application:**
+**Key Techniques:**
+- `STRICT_OUTPUT_CONSTRAINTS` - Reusable template enforcing inline CSS, no external assets, self-contained HTML
+- `getStyleInstructions()` - Style-specific system prompts (6 variants: modern/classic/creative/minimal/corporate/vibrant)
+- `getResumeStyleTokens()` - Explicit design tokens (colors, fonts, spacing) to force visual differentiation
+- **3 variations per style** - Same prompt generates 3 times with `variation` parameter for diversity
+
+**Why This Matters:** Without explicit tokens, Gemini generates visually similar outputs. The tokens ensure each style is genuinely distinct.
+
+**Example Implementation:**
+```typescript
+const tokens = getResumeStyleTokens(style)  // Explicit: #3B82F6, Arial, 12px radius
+const prompt = `Create resume using these EXACT tokens: ${JSON.stringify(tokens)}`
+// This forces Gemini to respect design specifications
+```
+
+### 3. Pricing and Payment Architecture (EUR with Bundle Logic)
+`lib/pricing.ts` + `app/api/create-payment-intent/route.ts` work together:
+
+**Pricing Rules (Hardcoded):**
+- Individual: Resume €4.99, Business Card €3.99, Email Signature €3.99
+- Bundle "all 3": €8.99 (saves €3.98)
+- Bundle "resume + card": €7.99
+- Service "resume-evaluation": €3.99 (standalone, no bundle)
+
+**Critical Pattern:**
+```typescript
+// Frontend calculates price
+const price = calculatePrice(types)  // Returns EUR
+const cents = euroToCents(price)     // Convert for Stripe
+
+// Backend VALIDATES amount matches
+const expectedAmount = euroToCents(calculatePrice(types))
+if (amount !== expectedAmount) return error  // Prevents price tampering
+```
+
+**Currency:** Always EUR, always in cents for Stripe. Never store prices in state - recalculate from types.
+
+### 4. Sequential Document Generation (Progress Tracking)
+`app/generate/page.tsx` generates documents **sequentially** (not parallel) to show progress:
+
+**Pattern:**
+```typescript
+for (const type of selectedTypes) {
+  for (const style of selectedStyles) {
+    setCurrentStep(`Generating ${type} - ${style}`)
+    const result = await fetch('/api/generate-document', {...})
+    setProgress((completed / total) * 100)
+    setGeneratedFiles(prev => [...prev, newFile])
+  }
+}
+```
+
+**Why Sequential:** Real-time progress feedback is UX priority. Parallel would complete faster but provide no intermediate updates. Each generation takes 3-8 seconds with Gemini.
+
+### 5. Environment-Aware Build Behavior
+**CRITICAL QUIRK:** `npm run build` succeeds even with dummy/missing API keys. This is intentional:
+
+**Reason:** Next.js 15 attempts static generation at build time. API routes return errors during build phase, but this doesn't fail the build. Runtime API calls use actual keys.
+
+**Implication:** Always test with `npm run dev` and real API calls, not just successful builds.
+
+## Essential Commands
+
 ```bash
+# Development (starts in ~2s)
+npm run dev  # http://localhost:3000
+
+# Production build (~30s, NEVER CANCEL)
 npm run build
-```
-- **TIMING**: Takes ~30 seconds. NEVER CANCEL - set timeout to 120+ seconds.
-- **IMPORTANT**: Build succeeds even without valid API keys (expected behavior)
-- **NOTE**: Build may show Stripe/Google AI errors during static generation - this is normal in development
 
-**Run linting:**
-```bash
+# Linting (~3s)
 npm run lint
-```
-- **TIMING**: Takes ~3 seconds. Set timeout to 30+ seconds.
-- **NOTE**: Shows TypeScript warnings but does not block development
-- **FIRST RUN**: Will prompt to configure ESLint - select "Strict (recommended)"
 
-**Development server:**
-```bash
-npm run dev
-```
-- **TIMING**: Starts in ~2 seconds
-- **URL**: http://localhost:3000
-- **NOTE**: Application works for UI testing even with dummy API keys
-
-## Manual Validation Scenarios
-
-**ALWAYS test these scenarios after making changes:**
-
-### 1. Homepage Navigation Test
-- Visit http://localhost:3000
-- Verify document type selection cards display correctly (Resume $5, Business Card $2, Email Signature $2)
-- Test checkbox selection for document types
-- Confirm theme toggle works (top-right corner)
-
-### 2. Complete User Flow Test
-- Select Resume checkbox on homepage
-- Navigate through the application flow:
-  1. Document type selection
-  2. Style selection (/styles)
-  3. Form input (/form)
-  4. Payment/checkout (/checkout)
-  5. Generation page (/generate)
-- **NOTE**: Payment will fail with dummy keys but form validation should work
-- **VALIDATION**: Each page should load without console errors
-
-### 3. API Endpoint Validation
-Test both API endpoints respond correctly:
-```bash
-# Test document generation endpoint (will fail with dummy keys - expected)
+# API testing with curl
 curl -X POST http://localhost:3000/api/generate-document \
   -H "Content-Type: application/json" \
-  -d '{"type":"resume","formData":{"fullName":"Test"},"style":"modern","variation":1}'
-
-# Test payment intent endpoint (will fail with dummy keys - expected)  
-curl -X POST http://localhost:3000/api/create-payment-intent \
-  -H "Content-Type: application/json" \
-  -d '{"amount":500,"types":["resume"],"styles":["modern"],"formData":{"fullName":"Test"}}'
+  -d '{"type":"resume","formData":{"fullName":"Test User","email":"test@example.com","phone":"123","address":"City","professionalSummary":"Summary here","experience":[],"education":[],"skills":[]},"style":"modern","variation":1}'
 ```
-**EXPECTED BEHAVIOR**: Both should return error responses but with HTTP status codes (200/500), confirming endpoints are accessible
 
-### 4. Build Validation Test
-Test production build process:
+## Environment Setup (.env.local in pro-boost/)
+
+```env
+# Required: Get from https://makersuite.google.com/app/apikey
+GOOGLE_GENERATIVE_AI_API_KEY=your_key
+
+# Required: Get from https://dashboard.stripe.com/apikeys (use sk_test_/pk_test_ for dev)
+STRIPE_SECRET_KEY=sk_test_your_key
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_your_key
+
+# Optional
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+## Key Files by Domain
+
+### Core Workflow Pages (app/)
+- `page.tsx` - Document selection (homepage) with pricing cards and bundle logic
+- `form/page.tsx` - Multi-step form with React Hook Form, dynamic arrays (experience/education), localStorage persistence
+- `styles/page.tsx` - Style picker (max 3 styles), price calculation, preview components
+- `checkout/page.tsx` - Stripe Elements integration, payment intent creation
+- `generate/page.tsx` - Sequential generation loop, progress tracking, file downloads
+
+### API Routes (app/api/)
+- `generate-document/route.ts` - Gemini AI integration with constraint-based prompting (see Architecture #2 above)
+- `create-payment-intent/route.ts` - Stripe payment validation with amount verification (see Architecture #3 above)
+- `evaluate-resume/route.ts` - Bonus feature: AI resume analysis (8 criteria scoring)
+
+### Business Logic (lib/)
+- `types.ts` - TypeScript interfaces (FormData, DocumentType, StyleType, GeneratedFile)
+- `pricing.ts` - Bundle pricing calculations, EUR to cents conversion, price validation
+- `utils.ts` - Tailwind cn() helper and utility functions
+
+### Infrastructure
+- `app/layout.tsx` - Theme provider (next-themes), error boundary, i18n wrapper
+- `app/i18n.ts` - i18next configuration (en/de locales)
+- `components/ui/` - shadcn/ui components (30+ Radix UI primitives)
+- `tailwind.config.ts` - Extended theme with CSS variables in HSL format
+
+## Type System & Data Flow
+
+**Core Types** (`lib/types.ts`):
+```typescript
+DocumentType = "resume" | "business-card" | "email-signature"
+StyleType = "modern" | "classic" | "creative" | "minimal" | "corporate" | "vibrant"
+
+FormData {
+  // Always required
+  fullName, email, phone, address, website, linkedin
+  // For business cards/signatures
+  jobTitle, company, department
+  // Resume-specific
+  professionalSummary, experience[], education[], skills[]
+}
+```
+
+**Data Flow Example** (adding a document type):
+1. Add type to `DocumentType` union in `lib/types.ts`
+2. Add card to `app/page.tsx` homepage with icon and price
+3. Add form validation in `app/form/page.tsx` if new fields needed
+4. Add generation logic to `app/api/generate-document/route.ts` switch statement
+5. Add pricing to `lib/pricing.ts` PRICING.individual object
+6. Test complete flow: select → form → styles → checkout → generate
+
+## Common Pitfalls
+
+**State Management:**
+- ❌ Don't pass formData through URL params (security risk)
+- ✅ Always use localStorage for cross-page state
+- ✅ Each page must validate previous step's data exists
+
+**Pricing:**
+- ❌ Don't hardcode prices in multiple files
+- ✅ Single source of truth: `lib/pricing.ts`
+- ✅ Backend always validates amount matches `calculatePrice(types)`
+
+**AI Generation:**
+- ❌ Don't assume Gemini respects generic prompts ("make it modern")
+- ✅ Use explicit design tokens (exact colors, fonts, spacing)
+- ✅ Apply STRICT_OUTPUT_CONSTRAINTS to every prompt
+
+**Build & Deploy:**
+- ❌ Don't trust successful builds without testing runtime
+- ✅ Always test API endpoints with real keys before deploying
+- ✅ Use test Stripe keys locally, live keys in production only
+
+## Testing Workflow
+
+**After ANY change, validate:**
 ```bash
-npm run build
-# Should complete successfully even with dummy API keys
-# Look for "Route (app)" output showing all pages compiled
+npm run lint   # TypeScript errors
+npm run build  # Production build succeeds
+npm run dev    # Start and navigate through full workflow
 ```
 
-### 5. Clean Installation Test  
-Validate from scratch setup:
-```bash
-# Start fresh
-rm -rf node_modules package-lock.json .next
-npm install        # Should complete in ~90 seconds
-cp .env.example .env.local
-# Add dummy keys to .env.local
-npm run dev        # Should start in ~2 seconds
+**Critical user paths to manually test:**
+1. Homepage → Select types → Navigate to form (types persisted?)
+2. Form → Fill data → Save (localStorage written?)
+3. Styles → Select 3 → See price update (calculation correct?)
+4. Checkout → Payment UI loads (Stripe Elements render?)
+5. Generate → See progress → Download files (sequential generation working?)
+
+## Integration Patterns
+
+**Stripe Payment Flow:**
+```typescript
+// Frontend: app/checkout/page.tsx
+1. Load saved formData, types, styles from localStorage
+2. Calculate amount: euroToCents(calculatePrice(types))
+3. Create PaymentIntent via API with amount + metadata
+4. Stripe Elements handles card input (PCI compliant)
+5. On success → redirect to /generate with state intact
+
+// Backend: app/api/create-payment-intent/route.ts
+1. Receive amount, types, styles, formData
+2. Validate amount === euroToCents(calculatePrice(types))
+3. Create Stripe PaymentIntent with metadata
+4. Return clientSecret to frontend
 ```
 
-## Key Project Files and Navigation
+**Gemini AI Generation Flow:**
+```typescript
+// Frontend: app/generate/page.tsx
+for each (type, style) combination:
+  POST /api/generate-document { type, formData, style, variation: 1-3 }
+  Update progress bar
+  Store GeneratedFile in state
 
-### Application Structure (all paths relative to `pro-boost/`)
-```
-app/
-├── api/                     # API endpoints (2 files)
-│   ├── generate-document/   # AI document generation using Google Gemini
-│   └── create-payment-intent/ # Stripe payment processing  
-├── (pages)/                 # Main app pages
-│   ├── checkout/           # Payment processing page
-│   ├── form/               # User information input form
-│   ├── generate/           # Document generation and download
-│   └── styles/             # Style selection page
-├── layout.tsx              # Root layout with theme provider
-└── page.tsx                # Homepage with document type selection
-
-components/ui/               # shadcn/ui components (reusable)
-lib/utils.ts                 # Utility functions
-styles/globals.css          # Global CSS with Tailwind
+// Backend: app/api/generate-document/route.ts
+1. Get style instructions (tokens) for requested style
+2. Build prompt with STRICT_OUTPUT_CONSTRAINTS + tokens
+3. Call Gemini API: generateText() with system + user prompts
+4. Return HTML string (self-contained, inline CSS only)
 ```
 
-### Critical Files to Know
-- **`app/page.tsx`** - Homepage with document type selection cards
-- **`app/api/generate-document/route.ts`** - Core AI document generation logic
-- **`app/api/create-payment-intent/route.ts`** - Stripe payment handling
-- **`app/form/page.tsx`** - User input form with validation
-- **`app/generate/page.tsx`** - Document generation with real-time progress
-- **`package.json`** - Dependencies and npm scripts
-- **`.env.local`** - Environment variables (create from .env.example)
+**localStorage Contract:**
+```typescript
+// Written by: app/form/page.tsx
+localStorage.setItem('formData', JSON.stringify(formData))
 
-## Pre-commit Validation
+// Written by: app/styles/page.tsx  
+localStorage.setItem('selectedStyles', JSON.stringify(styles))
 
-**ALWAYS run these commands before committing:**
-
-```bash
-# Format check and build validation
-npm run lint        # Fix any new ESLint errors you introduced
-npm run build       # NEVER CANCEL - takes ~20s, timeout 60+ seconds
-
-# Manual testing (required)
-npm run dev         # Test the development server
-# Navigate to http://localhost:3000 and test the UI
+// Read by: app/checkout/page.tsx, app/generate/page.tsx
+const formData = JSON.parse(localStorage.getItem('formData'))
+const styles = JSON.parse(localStorage.getItem('selectedStyles'))
 ```
 
-## Common Development Tasks
+## Troubleshooting
 
-### Adding New Document Types
-1. Update `app/page.tsx` - add new document card
-2. Modify `app/api/generate-document/route.ts` - add new case in switch statement
-3. Update form fields in `app/form/page.tsx` if needed
-4. Test the complete flow manually
+**Build succeeds but runtime fails:**
+- API keys invalid → Check `.env.local` in `pro-boost/` directory
+- Stripe errors → Verify using test keys (`sk_test_`, `pk_test_`)
+- Gemini errors → Ensure billing enabled at https://makersuite.google.com
 
-### Styling Changes
-1. Global styles: Edit `styles/globals.css` 
-2. Component styles: Use Tailwind classes or shadcn/ui components
-3. Theme variables: Modify CSS custom properties in `styles/globals.css`
-4. **ALWAYS** test both light and dark themes using the toggle
+**State lost between pages:**
+- Check localStorage in DevTools → Application tab
+- Verify page isn't clearing state on mount
+- Ensure navigation uses `router.push()` not hard refresh
 
-### API Integration Changes
-1. Google AI changes: Modify `app/api/generate-document/route.ts`
-2. Stripe changes: Modify `app/api/create-payment-intent/route.ts` 
-3. **VALIDATION**: Test with real API keys if modifying payment/AI logic
-4. Environment variables: Update `.env.example` if adding new keys
+**Generation produces identical styles:**
+- Check `getResumeStyleTokens()` returns unique colors per style
+- Verify prompt includes explicit design tokens
+- Test with different `variation` parameter (1, 2, 3)
 
-## Troubleshooting Common Issues
+**Price mismatch errors:**
+- Backend validates amount matches `calculatePrice(types)`
+- Check frontend sends `euroToCents(price)` not raw EUR value
+- Verify types array hasn't been modified between pages
 
-### Build Failures
-- **API key errors during build**: Normal behavior, build should complete successfully
-- **TypeScript errors**: Run `npm run lint` to see specific issues
-- **Dependency issues**: Delete `node_modules` and `package-lock.json`, run `npm install`
+## Documentation
 
-### Development Server Issues
-- **Port 3000 in use**: Kill existing process or use different port with `PORT=3001 npm run dev`
-- **Environment variables**: Ensure `.env.local` exists in `pro-boost/` directory
-- **Module resolution**: Restart dev server after installing new dependencies
+**Complete guides in `/docs` and `/pro-boost/docs`:**
+- `docs/SETUP.md` - Environment setup, API keys, local dev
+- `docs/DEPLOYMENT-RAILWAY.md` - Production deployment guide
+- `pro-boost/docs/00-INDEX.md` - Architecture overview
+- `pro-boost/docs/01-08` - Feature-specific deep dives
 
-### Linting Issues
-- **ESLint not configured**: Run `npm run lint` and select "Strict (recommended)" when prompted
-- **Excessive warnings**: Focus on fixing errors first, warnings are acceptable
-- **Missing dependencies**: Install with `npm install --save-dev eslint eslint-config-next`
+## Performance
 
-## Documentation References
+**Command Timings:**
+- `npm install`: 90s first run, 10s cached
+- `npm run build`: 30s (NEVER CANCEL - timeout 120s+)
+- `npm run lint`: 3s (timeout 30s)
+- `npm run dev`: 2s startup
+- Generation per document: 3-8s (Gemini API latency)
 
-Comprehensive documentation exists in the `/docs` folder at repository root:
-- **Setup Guide**: `docs/SETUP.md` - Complete setup and configuration
-- **Deployment Guide**: `docs/DEPLOYMENT-RAILWAY.md` - Railway deployment
-- **API Documentation**: `docs/API.md` - API reference for endpoints
-- **Feature Documentation**: `pro-boost/docs/01-08` - Detailed feature guides
-- **Architecture**: `pro-boost/docs/00-INDEX.md` - Technical overview
+**Timeout Settings Required:**
+- Builds: 120+ seconds
+- Installs: 180+ seconds
+- All other commands: 30+ seconds
 
-## Performance and Timing
-
-**Expected Command Times:**
-- `npm install`: ~90 seconds (first time), ~10 seconds (subsequent)
-- `npm run build`: ~30 seconds 
-- `npm run lint`: ~3 seconds
-- `npm run dev`: ~2 seconds to start
-- Application navigation: Instantaneous on localhost
-
-**CRITICAL TIMEOUT SETTINGS:**
-- Build commands: **NEVER CANCEL** - Use 120+ second timeouts
-- Install commands: Use 180+ second timeouts  
-- Lint commands: Use 30+ second timeouts
-- Dev server startup: Use 15+ second timeouts
-
-## Tech Stack Summary
-- **Next.js 15** - React framework with App Router
-- **TypeScript 5** - Type safety
-- **Google Gemini AI** - Document content generation
-- **Stripe** - Payment processing with test/live key support
-- **Tailwind CSS + shadcn/ui** - Styling and component system
-- **jsPDF** - PDF generation for resumes
-- **React Hook Form + Zod** - Form validation
+## Tech Stack
+- **Next.js 15** with App Router, TypeScript 5
+- **Google Gemini 2.0 Flash** for AI generation
+- **Stripe** payment processing (EUR)
+- **Tailwind + shadcn/ui** (30+ Radix UI components)
+- **jsPDF** (resume PDF conversion)
+- **React Hook Form** (form state) + **Zod** (validation)
+- **i18next** (en/de localization)
+- **next-themes** (dark/light mode)

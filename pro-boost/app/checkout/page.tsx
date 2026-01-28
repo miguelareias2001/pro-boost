@@ -10,13 +10,15 @@ import { ArrowLeft, CreditCard, FileText, Mail, Package, Shield, Clock } from "l
 import { loadStripe } from "@stripe/stripe-js"
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js"
 import type { DocumentType, FormData, StyleType } from "@/lib/types"
-import { PRICING, calculatePrice, formatPrice, euroToCents, getPriceBreakdown } from "@/lib/pricing"
+import { PRICING, calculatePrice, formatPrice, euroToCents, getPriceBreakdown, getResumePriceAfterEval } from "@/lib/pricing"
+import { hasEvaluationContext } from "@/lib/evaluate/summary"
 
 interface PaymentFormProps {
   amount: number
   types: DocumentType[]
   styles: StyleType[]
   formData: FormData | null
+  fromEvaluation?: boolean
 }
 
 const documentOptions = {
@@ -36,7 +38,7 @@ const styles = {
 
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
 
-function PaymentForm({ amount, types, styles, formData }: PaymentFormProps) {
+function PaymentForm({ amount, types, styles, formData, fromEvaluation }: PaymentFormProps) {
   const stripe = useStripe()
   const elements = useElements()
   const [loading, setLoading] = useState(false)
@@ -52,7 +54,7 @@ function PaymentForm({ amount, types, styles, formData }: PaymentFormProps) {
     const res = await fetch("/api/create-payment-intent", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ amount, types, styles, formData }),
+      body: JSON.stringify({ amount, types, styles, formData, fromEvaluation }),
     })
     const data = await res.json()
     if (!data.clientSecret) {
@@ -107,7 +109,7 @@ function PaymentForm({ amount, types, styles, formData }: PaymentFormProps) {
         </div>
       ) : (
         <Button type="submit" className="w-full" size="lg" disabled={loading || !stripe || !elements}>
-          {loading ? "Processing..." : `Pay $${amount / 100}`}
+          {loading ? "Processing..." : `Pay €${amount / 100}`}
         </Button>
       )}
     </form>
@@ -121,6 +123,7 @@ export default function CheckoutPage() {
 
   const [selectedStyles, setSelectedStyles] = useState<StyleType[]>([])
   const [formData, setFormData] = useState<FormData | null>(null)
+  const [hasEvalContext, setHasEvalContext] = useState(false)
 
   useEffect(() => {
     // Load saved data
@@ -129,9 +132,17 @@ export default function CheckoutPage() {
 
     if (savedStyles) setSelectedStyles(JSON.parse(savedStyles))
     if (savedFormData) setFormData(JSON.parse(savedFormData))
+
+    // Check if coming from evaluation flow
+    const fromEval = searchParams.get("fromEvaluation") === "true"
+    const evalContextExists = hasEvaluationContext()
+    setHasEvalContext(fromEval && evalContextExists && selectedTypes.includes("resume"))
   }, [])
 
   const calculateTotal = () => {
+    if (hasEvalContext && selectedTypes.length === 1 && selectedTypes[0] === "resume") {
+      return getResumePriceAfterEval()
+    }
     return calculatePrice(selectedTypes)
   }
 
@@ -181,7 +192,17 @@ export default function CheckoutPage() {
                               <div className="text-sm text-gray-500">AI-generated per style</div>
                             </div>
                           </div>
-                          <span className="font-semibold">{formatPrice(option.price)}</span>
+                          <span className="font-semibold">
+                            {hasEvalContext && type === "resume"
+                              ? (
+                                <>
+                                  <span className="line-through text-gray-400 mr-2">{formatPrice(option.price)}</span>
+                                  {formatPrice(getResumePriceAfterEval())}
+                                </>
+                              )
+                              : formatPrice(option.price)
+                            }
+                          </span>
                         </div>
                       )
                     })}
@@ -249,13 +270,34 @@ export default function CheckoutPage() {
                 <CardTitle>Payment Summary</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
+                {hasEvalContext && (
+                  <div className="bg-green-50 dark:bg-green-900/20 p-3 rounded-lg border border-green-200 dark:border-green-800 mb-4">
+                    <div className="flex items-center gap-2 text-sm text-green-700 dark:text-green-300">
+                      <Badge className="bg-green-500 text-white">15% OFF</Badge>
+                      <span>Evaluation discount applied - you saved €0.75!</span>
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-2">
                   {selectedTypes.map((type) => {
                     const option = documentOptions[type as keyof typeof documentOptions]
+                    const displayPrice = hasEvalContext && type === "resume"
+                      ? getResumePriceAfterEval()
+                      : option.price
                     return (
                       <div key={type} className="flex justify-between text-sm">
                         <span>{option.title}</span>
-                        <span>{formatPrice(option.price)}</span>
+                        <span>
+                          {hasEvalContext && type === "resume" ? (
+                            <>
+                              <span className="line-through text-gray-400 mr-2">{formatPrice(option.price)}</span>
+                              {formatPrice(displayPrice)}
+                            </>
+                          ) : (
+                            formatPrice(displayPrice)
+                          )}
+                        </span>
                       </div>
                     )
                   })}
@@ -285,7 +327,7 @@ export default function CheckoutPage() {
               </CardHeader>
               <CardContent className="space-y-6">
                 <Elements stripe={stripePromise}>
-                  <PaymentForm amount={euroToCents(calculateTotal())} types={selectedTypes} styles={selectedStyles} formData={formData} />
+                  <PaymentForm amount={euroToCents(calculateTotal())} types={selectedTypes} styles={selectedStyles} formData={formData} fromEvaluation={hasEvalContext} />
                 </Elements>
 
                 <div className="flex items-center gap-2 text-xs text-gray-500 justify-center">

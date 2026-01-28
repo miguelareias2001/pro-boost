@@ -16,8 +16,11 @@ import {
   Sparkles,
   RefreshCw,
   AlertCircle,
+  WandSparkles,
 } from "lucide-react"
-import type { DocumentType, FormData, StyleType, GeneratedFile, ExperienceEntry, EducationEntry } from "@/lib/types"
+import type { DocumentType, FormData, StyleType, GeneratedFile, GenerateDocumentResponse, ExperienceEntry, EducationEntry } from "@/lib/types"
+import { loadEvaluationSummary, type EvaluationSummary } from "@/lib/evaluate/summary"
+import { formatPrice, getResumePriceAfterEval, PRICING } from "@/lib/pricing"
 
 const documentOptions = {
   resume: { title: "Resume", icon: FileText, format: "pdf" as const },
@@ -45,7 +48,9 @@ export default function GeneratePage() {
   const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([])
   const [isComplete, setIsComplete] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [quotaError, setQuotaError] = useState(false)
   const generationStartedRef = useRef(false)
+  const [evaluationContext, setEvaluationContext] = useState<EvaluationSummary | null>(null)
 
   useEffect(() => {
     // Load saved data
@@ -54,7 +59,53 @@ export default function GeneratePage() {
 
     if (savedStyles) setSelectedStyles(JSON.parse(savedStyles))
     if (savedFormData) setFormData(JSON.parse(savedFormData))
+
+    // Load evaluation context if coming from evaluation flow
+    const evalSummary = loadEvaluationSummary()
+    if (evalSummary) {
+      setEvaluationContext(evalSummary)
+      console.log("Loaded evaluation context:", evalSummary)
+    }
   }, [])
+
+  // Helper function for delay
+  const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+  // Helper function to extract wait time from error message
+  const extractWaitTime = (errorMsg: string): number | null => {
+    const match = errorMsg.match(/Please retry in ([\d.]+)s/)
+    return match ? Math.ceil(parseFloat(match[1]) * 1000) : null
+  }
+
+  // Fetch with automatic retry for transient errors (not quota)
+  const fetchWithRetry = async (
+    type: DocumentType,
+    style: StyleType,
+    maxRetries = 3
+  ): Promise<{ response: Response; result: GenerateDocumentResponse & { quotaExceeded?: boolean } } | null> => {
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      const response = await fetch("/api/generate-document", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type, formData, style, evaluationContext }),
+      })
+
+      const result = await response.json() as GenerateDocumentResponse & { quotaExceeded?: boolean }
+
+      // If no error or quota error, return immediately
+      if (!result.error) return { response, result }
+      if (result.quotaExceeded || result.error.includes("quota")) return null
+
+      // For transient errors, retry with exponential backoff
+      if (attempt < maxRetries - 1) {
+        const waitTime = Math.pow(2, attempt) * 1000 // 1s, 2s, 4s
+        console.log(`Retry attempt ${attempt + 1}/${maxRetries} after ${waitTime}ms`)
+        await delay(waitTime)
+      }
+    }
+
+    return null
+  }
 
   // Define before useEffect to avoid TDZ
   const startGeneration = useCallback(async () => {
@@ -71,24 +122,29 @@ export default function GeneratePage() {
         try {
           console.log(`Starting generation for ${type}-${style}`)
 
-          // Call the actual API to generate content
-          const response = await fetch("/api/generate-document", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ type, formData, style }),
-          })
+          // Use fetchWithRetry for transient errors
+          const fetchResult = await fetchWithRetry(type, style)
 
-          console.log(`API response status: ${response.status}`)
-
-          if (!response.ok) {
-            throw new Error(`API Error: ${response.status} ${response.statusText}`)
+          if (!fetchResult) {
+            // Auto-retry exhausted - skip this file
+            completedFiles++
+            setProgress((completedFiles / totalFiles) * 100)
+            continue
           }
 
-          const result = await response.json()
+          const { response, result } = fetchResult
           console.log(`API result:`, { hasContent: !!result.content, contentLength: result.content?.length })
 
-          if (result.error) {
-            console.error("API returned error:", result.error)
+          // Check for quota error (no auto-retry for quota)
+          if (result.quotaExceeded || result.error?.includes("quota")) {
+            const waitTime = extractWaitTime(result.error || "")
+            const waitMessage = waitTime ? ` Please wait ${Math.ceil(waitTime / 1000)} seconds before retrying.` : ""
+
+            setError(`${result.error || "API quota exceeded"}${waitMessage}`)
+            setQuotaError(true)
+            completedFiles++
+            setProgress((completedFiles / totalFiles) * 100)
+            continue
           }
 
           if (!result.content || result.content.trim().length === 0) {
@@ -111,7 +167,7 @@ export default function GeneratePage() {
           completedFiles++
           setProgress((completedFiles / totalFiles) * 100)
 
-          await new Promise((resolve) => setTimeout(resolve, 500))
+          await delay(500)
         } catch (error) {
           console.error("Generation error:", error)
           setError(
@@ -126,7 +182,7 @@ export default function GeneratePage() {
 
     setCurrentStep("Generation complete!")
     setIsComplete(true)
-  }, [selectedTypes, selectedStyles, formData])
+  }, [selectedTypes, selectedStyles, formData, evaluationContext])
 
   // Now safe to reference startGeneration; guard to run only once per mount
   useEffect(() => {
@@ -558,14 +614,66 @@ export default function GeneratePage() {
           </p>
         </div>
 
+        {evaluationContext && (
+          <Card className="mb-8 bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20 border-green-200 dark:border-green-800">
+            <CardContent className="pt-6">
+              <div className="flex items-start gap-4">
+                <div className="bg-green-500/20 p-2 rounded-full shrink-0">
+                  <WandSparkles className="h-5 w-5 text-green-600 dark:text-green-400" />
+                </div>
+                <div className="flex-1">
+                  <h3 className="font-semibold text-green-900 dark:text-green-100 mb-1">
+                    Evaluation Insights Applied
+                  </h3>
+                  <p className="text-sm text-green-700 dark:text-green-300 mb-3">
+                    Your resume is being optimized based on your recent evaluation (score: {evaluationContext.overallScore}/100).
+                    The AI will focus on improving weak areas, adding missing keywords, and addressing critical issues.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {evaluationContext.topWeaknesses.slice(0, 3).map((weakness, i) => (
+                      <Badge key={i} variant="outline" className="text-xs bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20">
+                        Fix: {weakness}
+                      </Badge>
+                    ))}
+                    {evaluationContext.missingKeywords.slice(0, 2).map((keyword, i) => (
+                      <Badge key={`kw-${i}`} variant="outline" className="text-xs bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/20">
+                        Add: {keyword}
+                      </Badge>
+                    ))}
+                  </div>
+                  <div className="mt-3 text-xs text-green-600 dark:text-green-400">
+                    ✓ 15% evaluation discount applied: {formatPrice(getResumePriceAfterEval())} (regularly {formatPrice(PRICING.individual.resume)})
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {error && (
           <Card className="mb-8 bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800">
             <CardContent className="pt-6">
-              <div className="flex items-center gap-2 text-red-700 dark:text-red-300">
+              <div className="flex items-center gap-2 text-red-700 dark:text-red-300 mb-3">
                 <AlertCircle className="h-5 w-5" />
-                <span className="font-medium">Generation Error</span>
+                <span className="font-medium">{quotaError ? "API Quota Exceeded" : "Generation Error"}</span>
               </div>
-              <p className="text-sm text-red-600 dark:text-red-400 mt-2">{error}</p>
+              <p className="text-sm text-red-600 dark:text-red-400 mb-4">{error}</p>
+              {quotaError && (
+                <div className="space-y-3">
+                  <p className="text-sm text-red-600 dark:text-red-400">
+                    This error occurs when the Gemini API free tier quota is exceeded. You can:
+                  </p>
+                  <ul className="text-sm text-red-600 dark:text-red-400 list-disc list-inside space-y-1">
+                    <li>Wait for the quota to reset</li>
+                    <li>Upgrade your Google AI Studio API key to a paid tier</li>
+                    <li>Check your usage at <a href="https://ai.dev/rate-limit" target="_blank" rel="noopener" className="underline">ai.dev/rate-limit</a></li>
+                  </ul>
+                  <Button onClick={() => window.location.reload()} variant="outline" size="sm">
+                    <RefreshCw className="h-3 w-3 mr-2" />
+                    Retry Generation
+                  </Button>
+                </div>
+              )}
             </CardContent>
           </Card>
         )}
