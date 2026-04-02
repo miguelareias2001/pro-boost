@@ -1,4 +1,6 @@
-import { GoogleGenAI, Part } from "@google/genai";
+import Together from "together-ai";
+import { together, EVALUATION_MODEL, REASONING_DISABLED } from "@/lib/together-client";
+import { extractTextFromFile } from "@/lib/extract-text";
 
 import { type NextRequest, NextResponse } from "next/server"
 import type {
@@ -6,17 +8,6 @@ import type {
   EnhancedEvaluateResumeResponse,
   EvaluationCriterion,
 } from "@/lib/types"
-
-// Helper function to convert a File object to a Part object.
-async function fileToGenerativePart(file: File) {
-  const base64EncodedData = Buffer.from(await file.arrayBuffer()).toString("base64");
-  return {
-    inlineData: {
-      data: base64EncodedData,
-      mimeType: file.type,
-    },
-  };
-}
 
 function defaultCriteria(): EvaluationCriterion[] {
   return [
@@ -119,6 +110,16 @@ function coerceJson(raw: string): string | null {
     }
   }
 
+  // Fix bare `undefined` → null (Qwen3.5 outputs JS undefined instead of null)
+  cleaned = cleaned.replace(/:\s*undefined\b/g, ": null")
+  cleaned = cleaned.replace(/\bundefined\b/g, "null")
+
+  // Fix single-quoted string values → double-quoted (Qwen3.5 uses single quotes when value contains double quotes)
+  cleaned = cleaned.replace(
+    /:\s*'((?:[^'\\]|\\.)*)'(?=\s*[,}\]])/g,
+    (_match, inner) => ': "' + inner.replace(/"/g, '\\"').replace(/\\'/g, "'") + '"'
+  )
+
   // Remove stray trailing commas (common LLM artifact) – minimal, safe pass
   cleaned = cleaned.replace(/,\s*([}\]])/g, "$1")
 
@@ -131,28 +132,40 @@ function coerceJson(raw: string): string | null {
 }
 
 export const runtime = "nodejs"
+export const maxDuration = 300 // 5 minutes for Vercel/serverless
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     const formData = await req.formData()
     const resumeFile = formData.get("resumeFile") as File | null
-    let resumeText = formData.get("resumeText") as string | null
+    const resumeText = formData.get("resumeText") as string | null
     const jobDescription = formData.get("jobDescription") as string | undefined
     const targetRole = formData.get("targetRole") as string | undefined
     const seniority = formData.get("seniority") as "junior" | "mid" | "senior" | "lead" | undefined
 
-    if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
-      return NextResponse.json({ error: "Google API key not configured" }, { status: 500 })
+    if (!process.env.TOGETHER_API_KEY) {
+      return NextResponse.json({ error: "Together AI API key not configured" }, { status: 500 })
     }
 
-    const genAI = new GoogleGenAI({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY || "" });
-
-    const parts: Part[] = [];
+    const messages: Together.Chat.CompletionCreateParams["messages"] = []
 
     if (resumeFile) {
-        parts.push(await fileToGenerativePart(resumeFile));
+      const extractedText = await extractTextFromFile(resumeFile)
+      if (!extractedText || extractedText.length < 10) {
+        return NextResponse.json(
+          { error: "Could not extract text from the uploaded file. The file may be image-based or scanned. Please paste your resume text instead." },
+          { status: 422 }
+        )
+      }
+      messages.push({
+        role: "user",
+        content: `Here is the resume text to evaluate:\n\n"""\n${extractedText}\n"""`
+      })
     } else if (resumeText) {
-        parts.push({ text: `Here is the resume text to evaluate:\n\n"""\n${resumeText}\n"""` });
+      messages.push({
+        role: "user",
+        content: `Here is the resume text to evaluate:\n\n"""\n${resumeText}\n"""`
+      })
     } else {
       return NextResponse.json({ error: "No resume provided." }, { status: 400 })
     }
@@ -269,13 +282,19 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
   }
 }
 `
-    parts.push({ text: promptText })
+    messages.push({ role: "user", content: promptText })
 
-    const result = await genAI.models.generateContent({
-        model: "gemini-3-flash-preview",
-        contents: parts
-    }); 
-    const rawText = result.text ?? "";
+    const result = await together.chat.completions.create({
+      model: EVALUATION_MODEL,
+      messages,
+      temperature: 0.7,
+      max_tokens: 8192,
+      ...REASONING_DISABLED,
+    } as any)
+    // Qwen3.5 thinking models may put output in `reasoning` instead of `content`
+    const rawText = (result as any).choices[0]?.message?.content
+      || (result as any).choices[0]?.message?.reasoning
+      || ""
 
     // Try to coerce JSON
     let jsonString = coerceJson(rawText)
@@ -295,9 +314,7 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
       )
     }
 
-    let parsed: EnhancedEvaluateResumeResponse
-
-    parsed = JSON.parse(jsonString)
+    const parsed: EnhancedEvaluateResumeResponse = JSON.parse(jsonString)
 
     // Compute overall score using weights
     const weightMap = new Map(criteria.map((c) => [c.id, c.weight]))

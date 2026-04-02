@@ -1,7 +1,9 @@
-import { google } from "@ai-sdk/google"
-import { generateText } from "ai"
+import { together, GENERATION_MODEL, REASONING_DISABLED } from "@/lib/together-client"
 import { type NextRequest, NextResponse } from "next/server"
 import type { GenerateDocumentRequest, GenerateDocumentResponse, StyleType, DocumentType } from "@/lib/types"
+
+export const runtime = "nodejs"
+export const maxDuration = 300 // 5 minutes for Vercel/serverless
 
 // Strict, reusable constraints to keep the model output consistent and safe
 const STRICT_OUTPUT_CONSTRAINTS = `
@@ -152,8 +154,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const { type, formData, style, evaluationContext }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
 
     // Validate required environment variable
-    if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
-      return NextResponse.json({ error: "Google API key not configured" }, { status: 500 })
+    if (!process.env.TOGETHER_API_KEY) {
+      return NextResponse.json({ error: "Together AI API key not configured" }, { status: 500 })
     }
 
     const styleInstructions = getStyleInstructions(style, type)
@@ -355,15 +357,21 @@ RENDERING RULES:
 
     console.log(`Generating ${type} - ${style} style`)
 
-    const result = await generateText({
-      model: google("gemini-3-flash-preview"),
-      system: systemPrompt,
-      prompt: prompt,
+    const result = await together.chat.completions.create({
+      model: GENERATION_MODEL,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: prompt },
+      ],
       temperature: 0.7,
-    })
+      max_tokens: 4096,
+      ...REASONING_DISABLED,
+    } as any) as Awaited<ReturnType<typeof together.chat.completions.create>>
 
-    // Clean up the response to ensure it's valid HTML
-    let content = result.text.trim()
+    // Qwen3.5 thinking models may put output in `reasoning` instead of `content`
+    let content = ((result as any).choices[0]?.message?.content
+      || (result as any).choices[0]?.message?.reasoning
+      || "").trim()
 
     // Remove any markdown code blocks or fences
     content = content.replace(/```html\n?/gi, "").replace(/```\n?/g, "")
