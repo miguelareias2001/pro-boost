@@ -105,6 +105,10 @@ for (const type of selectedTypes) {
 
 **Implication:** Always test with `npm run dev` and real API calls, not just successful builds.
 
+## Context7 MCP — Required for Code Implementation
+
+Before writing or modifying code that uses external libraries (Next.js, Stripe, Radix UI, Tailwind, React Hook Form, Zod, jsPDF, etc.), you **MUST** use Context7 MCP to fetch current, version-specific documentation. This ensures API calls, configurations, and patterns are accurate. Never assume library behavior from training data — always verify with Context7 first.
+
 ## Essential Commands
 
 ```bash

@@ -4,6 +4,7 @@
 
 ## General Principles
 
+- **Use Context7 MCP for all external dependencies** — Before writing or modifying code that uses any library or framework, you MUST query Context7 MCP to fetch current, version-specific documentation. Never assume API behavior from training data.
 - **Always read existing code before suggesting changes**
 - Maintain consistency with existing patterns
 - Avoid over-engineering - keep solutions simple

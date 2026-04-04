@@ -181,6 +181,10 @@ NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
 - **Images**: `unoptimized: true`
 - **Security headers**: HSTS, CSP, X-Frame-Options, Referrer-Policy configured
 
+## Context7 MCP — Required for Code Implementation
+
+Before writing or modifying code that uses external libraries (Next.js, Stripe, Radix UI, Tailwind, React Hook Form, Zod, i18next, Sonner, etc.), you **MUST** use Context7 MCP to fetch current, version-specific documentation. This ensures API calls, configurations, and patterns are accurate and up-to-date. Never assume library behavior based on training data alone — always verify with Context7 first.
+
 ## Documentation
 
 The project has extensive documentation in `docs/`:

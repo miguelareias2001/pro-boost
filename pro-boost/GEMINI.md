@@ -61,6 +61,7 @@ npm run start
 
 ## Development Conventions
 
+*   **Context7 MCP Required:** Before writing or modifying code that uses external libraries (Next.js, Stripe, Radix UI, Tailwind, etc.), you MUST use Context7 MCP to fetch current, version-specific documentation. Never assume library behavior from training data — always verify with Context7 first.
 *   The project uses ESLint for linting. Run `npm run lint` to check for linting errors.
 *   TypeScript errors are currently ignored during builds, as are ESLint errors. This is configured in `next.config.mjs`.
 *   Images are unoptimized, as configured in `next.config.mjs`.

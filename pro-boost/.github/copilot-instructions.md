@@ -93,6 +93,10 @@
 2. Add language to `resources` in `app/i18n.ts`
 3. UI auto-updates via i18next (namespace: "common")
 
+## Context7 MCP — Required for Code Implementation
+
+Before writing or modifying code that uses external libraries (Next.js, Stripe, Radix UI, Tailwind, React Hook Form, Zod, i18next, etc.), you **MUST** use Context7 MCP to fetch current, version-specific documentation. Never assume library behavior from training data — always verify with Context7 first.
+
 ## File Organization
 - **`app/`**: Routes, API endpoints, layouts, locales
 - **`components/ui/`**: Radix-based UI primitives (generated/maintained structure)
