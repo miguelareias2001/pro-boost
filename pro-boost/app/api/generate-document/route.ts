@@ -2,8 +2,10 @@ import { together, GENERATION_MODEL, REASONING_DISABLED } from "@/lib/together-c
 import { type NextRequest, NextResponse } from "next/server"
 import type { GenerateDocumentRequest, StyleType } from "@/lib/types"
 import { verifyCreditToken } from "@/lib/credits"
+import { getStripeCreditsUsed } from "@/lib/stripe-credits"
 import sanitizeHtml from "sanitize-html"
 import { SANITIZE_CONFIG } from "@/lib/sanitize-config"
+import { handleApiError } from "@/lib/errors"
 
 export const runtime = "nodejs"
 export const maxDuration = 300 // 5 minutes for Vercel/serverless
@@ -168,6 +170,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
     // Guard: at least one credit must have been consumed (proves evaluation was done)
     if (creditPayload.creditsUsed === 0) {
+      return NextResponse.json(
+        { error: "No evaluation found. Please evaluate a resume first before generating documents." },
+        { status: 403 }
+      )
+    }
+
+    // Stripe cross-check: verify evaluation was actually consumed (prevents JWT replay)
+    const stripeCreditsUsed = await getStripeCreditsUsed(creditPayload.purchaseId)
+    if (stripeCreditsUsed !== null && stripeCreditsUsed === 0) {
       return NextResponse.json(
         { error: "No evaluation found. Please evaluate a resume first before generating documents." },
         { status: 403 }
@@ -338,19 +349,6 @@ RENDERING RULES:
       variation: 1,
     })
   } catch (error) {
-    console.error("Generation error:", error)
-
-    const errorMessage = error instanceof Error ? error.message : "Unknown error"
-
-    // Detect quota errors for better messaging
-    const isQuotaError = errorMessage.includes("quota") || errorMessage.includes("limit")
-
-    // Return error status code instead of fallback content
-    return NextResponse.json({
-      error: isQuotaError
-        ? "API quota exceeded. Please check your billing details or try again later."
-        : `Generation failed: ${errorMessage}`,
-      quotaExceeded: isQuotaError,
-    }, { status: isQuotaError ? 503 : 500 })
+    return handleApiError(error, "Document generation")
   }
 }

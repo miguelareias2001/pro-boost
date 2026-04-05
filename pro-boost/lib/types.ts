@@ -1,7 +1,7 @@
-import type { LucideIcon } from "lucide-react"
+import type { PackId } from "./pricing"
 
 // Shared types for the Pro Boost application
-export type DocumentType = "resume" | "business-card" | "email-signature"
+export type DocumentType = "resume"
 
 export type StyleType = "modern" | "classic" | "creative" | "minimal" | "corporate" | "vibrant"
 
@@ -14,7 +14,7 @@ export interface FormData {
   website: string
   linkedin: string
 
-  // Professional information - for business cards and email signatures
+  // Professional information - used in resume header and evaluation context
   jobTitle: string
   company: string
   department: string
@@ -50,16 +50,6 @@ export interface GeneratedFile {
   size: string
 }
 
-export interface DocumentOption {
-  id: DocumentType
-  title: string
-  description: string
-  price: number
-  icon: LucideIcon // Use proper Lucide icon type instead of any
-  features: string[]
-  format: "pdf" | "html"
-}
-
 export interface ValidationError {
   field: keyof FormData
   message: string
@@ -68,14 +58,6 @@ export interface ValidationError {
 export interface APIError {
   error: string
   details?: string
-}
-
-export interface PaymentIntentRequest {
-  amount: number
-  types: DocumentType[]
-  styles: StyleType[]
-  formData: FormData
-  fromEvaluation?: boolean
 }
 
 export interface GenerateDocumentRequest {
@@ -219,4 +201,31 @@ export interface ExtractedResumeData {
   experience: ExtractedExperienceEntry[]
   education: ExtractedEducationEntry[]
   skills: string[]
+}
+
+// =============================================================================
+// Credit Pack Payment System Types
+// =============================================================================
+
+/** Client request to purchase a credit pack */
+export interface CreditPackRequest {
+  packId: PackId
+  email: string
+  fullName: string
+}
+
+/** Server request body for creating a Stripe PaymentIntent for a credit pack */
+export interface CreditPackPaymentIntentRequest {
+  amount: number
+  packId: PackId
+  email: string
+  fullName: string
+}
+
+/** API response for credit balance queries */
+export interface CreditBalanceResponse {
+  total: number
+  used: number
+  remaining: number
+  packId: PackId
 }

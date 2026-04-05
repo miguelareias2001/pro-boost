@@ -1,68 +1,31 @@
 "use client"
 
-import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
-import { FileText, CreditCard, Mail, Package, Sparkles, Zap } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 import { ThemeToggle } from "@/components/theme-toggle"
-import type { DocumentType, DocumentOption } from "@/lib/types"
-import { PRICING, calculatePrice, formatPrice, getPriceBreakdown } from "@/lib/pricing"
+import { CreditBalance } from "@/components/credit-balance"
+import { CREDIT_PACKS, formatPrice, getPerCreditPrice, type PackId } from "@/lib/pricing"
+import { Sparkles, Check, Zap, ArrowRight, Target, FileText, RotateCcw } from "lucide-react"
+import { useState } from "react"
+import { CreditRecovery } from "@/components/credit-recovery"
 
-const documentOptions: DocumentOption[] = [
-	{
-		id: "resume",
-		title: "Resume",
-		description: "Generate professional versions in PDF format",
-		price: PRICING.individual.resume,
-		icon: FileText,
-		features: ["ATS-friendly formatting", "Professional layouts", "Customizable sections"],
-		format: "pdf",
-	},
-	{
-		id: "business-card",
-		title: "Business Card",
-		description: "Generate stylish versions in HTML format",
-		price: PRICING.individual["business-card"],
-		icon: CreditCard,
-		features: ["Modern designs", "Contact optimization", "Print-ready formats"],
-		format: "html",
-	},
-	{
-		id: "email-signature",
-		title: "Email Signature",
-		description: "Generate professional versions in HTML format",
-		price: PRICING.individual["email-signature"],
-		icon: Mail,
-		features: ["Email client compatible", "Professional branding", "Social media links"],
-		format: "html",
-	},
-]
+const packIcons: Record<PackId, string> = {
+	trial: "🎯",
+	starter: "🚀",
+	standard: "⭐",
+	professional: "💎",
+}
 
 export default function HomePage() {
-	const [selectedTypes, setSelectedTypes] = useState<DocumentType[]>([])
 	const router = useRouter()
-
-	const handleTypeToggle = (type: DocumentType) => {
-		setSelectedTypes((prev) => (prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]))
-	}
-
-	const calculateTotal = () => {
-		return calculatePrice(selectedTypes)
-	}
-
-	const handleContinue = () => {
-		if (selectedTypes.length === 0) return
-
-		const params = new URLSearchParams()
-		selectedTypes.forEach((type) => params.append("types", type))
-		router.push(`/form?${params.toString()}`)
-	}
+	const [showRecovery, setShowRecovery] = useState(false)
 
 	return (
 		<div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
-			<div className="absolute top-4 right-4">
+			<div className="absolute top-4 right-4 flex items-center gap-3">
+				<CreditBalance />
 				<ThemeToggle />
 			</div>
 
@@ -74,143 +37,162 @@ export default function HomePage() {
 						</div>
 					</div>
 					<h1 className="text-5xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent mb-6">
-						AI Document Generator
+						AI Resume Optimizer
 					</h1>
 					<p className="text-xl text-gray-600 dark:text-gray-300 max-w-3xl mx-auto leading-relaxed">
-						Create professional resumes, business cards, and email signatures with the power of artificial intelligence.
-						Choose your documents, customize your style, and get one optimized version per style.
+						Get your resume evaluated by AI and receive an optimized version.
+						Each credit gives you a complete evaluation plus an improved resume.
 					</p>
 					<div className="mt-6 flex items-center justify-center gap-3">
-						<Button variant="outline" onClick={() => router.push("/evaluate")}>Try Resume Evaluator</Button>
+						<Button size="lg" onClick={() => router.push("/evaluate")} className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700">
+							<Target className="h-5 w-5 mr-2" />
+							Evaluate My Resume
+						</Button>
 					</div>
 				</div>
 
-				<div className="max-w-6xl mx-auto">
-					<div className="grid lg:grid-cols-3 gap-8 mb-12">
-						{documentOptions.map((option) => {
-							const Icon = option.icon
-							const isSelected = selectedTypes.includes(option.id)
+				{/* How it Works */}
+				<div className="max-w-4xl mx-auto mb-16">
+					<h2 className="text-2xl font-bold text-center mb-8">How It Works</h2>
+					<div className="grid md:grid-cols-3 gap-6">
+						<Card className="text-center">
+							<CardHeader>
+								<div className="mx-auto bg-blue-100 dark:bg-blue-900/30 p-3 rounded-full mb-2">
+									<span className="text-2xl">1️⃣</span>
+								</div>
+								<CardTitle className="text-lg">Buy Credits</CardTitle>
+							</CardHeader>
+							<CardContent>
+								<p className="text-sm text-gray-600 dark:text-gray-400">
+									Choose a credit pack that fits your needs. Each credit covers a full evaluation and resume generation.
+								</p>
+							</CardContent>
+						</Card>
+						<Card className="text-center">
+							<CardHeader>
+								<div className="mx-auto bg-purple-100 dark:bg-purple-900/30 p-3 rounded-full mb-2">
+									<span className="text-2xl">2️⃣</span>
+								</div>
+								<CardTitle className="text-lg">Get Evaluated</CardTitle>
+							</CardHeader>
+							<CardContent>
+								<p className="text-sm text-gray-600 dark:text-gray-400">
+									Upload your resume and get a detailed AI evaluation with scores, feedback, and actionable insights.
+								</p>
+							</CardContent>
+						</Card>
+						<Card className="text-center">
+							<CardHeader>
+								<div className="mx-auto bg-green-100 dark:bg-green-900/30 p-3 rounded-full mb-2">
+									<span className="text-2xl">3️⃣</span>
+								</div>
+								<CardTitle className="text-lg">Download Resume</CardTitle>
+							</CardHeader>
+							<CardContent>
+								<p className="text-sm text-gray-600 dark:text-gray-400">
+									Receive an AI-optimized resume that addresses all weaknesses identified in the evaluation.
+								</p>
+							</CardContent>
+						</Card>
+					</div>
+				</div>
+
+				{/* Pricing Cards */}
+				<div className="max-w-6xl mx-auto mb-12">
+					<h2 className="text-2xl font-bold text-center mb-8">Choose Your Plan</h2>
+					<div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+						{Object.values(CREDIT_PACKS).map((pack) => {
+							const isPopular = pack.id === "standard"
+							const perCredit = getPerCreditPrice(pack.id)
 
 							return (
 								<Card
-									key={option.id}
-									className={`cursor-pointer transition-all duration-300 hover:shadow-xl hover:-translate-y-1 ${isSelected
-											? "ring-2 ring-blue-500 bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 shadow-lg"
+									key={pack.id}
+									className={`relative cursor-pointer transition-all duration-300 hover:shadow-xl hover:-translate-y-1 ${
+										isPopular
+											? "ring-2 ring-blue-500 shadow-lg bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20"
 											: "hover:shadow-lg"
-										}`}
-									onClick={() => handleTypeToggle(option.id)}
+									}`}
+									onClick={() => router.push(`/checkout?pack=${pack.id}`)}
 								>
-									<CardHeader className="text-center pb-4">
-										<div className="flex justify-center mb-4">
-											<div
-												className={`p-4 rounded-full ${isSelected ? "bg-blue-100 dark:bg-blue-900/30" : "bg-gray-100 dark:bg-gray-800"}`}
-											>
-												<Icon
-													className={`h-8 w-8 ${isSelected ? "text-blue-600" : "text-gray-600 dark:text-gray-400"}`}
-												/>
-											</div>
+									{isPopular && (
+										<div className="absolute -top-3 left-1/2 -translate-x-1/2">
+											<Badge className="bg-gradient-to-r from-blue-600 to-purple-600 text-white px-3 py-1">
+												<Zap className="h-3 w-3 mr-1" />
+												Most Popular
+											</Badge>
 										</div>
-										<CardTitle className="flex items-center justify-center gap-3 text-xl">
-											<Checkbox checked={isSelected} onCheckedChange={() => handleTypeToggle(option.id)} />
-											{option.title}
-										</CardTitle>
-										<CardDescription className="text-base">{option.description}</CardDescription>
+									)}
+
+									{pack.savingsPercent > 0 && !isPopular && (
+										<div className="absolute -top-3 left-1/2 -translate-x-1/2">
+											<Badge variant="secondary" className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+												Save {pack.savingsPercent}%
+											</Badge>
+										</div>
+									)}
+
+									<CardHeader className="text-center pb-2">
+										<div className="text-3xl mb-2">{packIcons[pack.id]}</div>
+										<CardTitle className="text-xl">{pack.label}</CardTitle>
+										<CardDescription>{pack.credits} credit{pack.credits !== 1 ? "s" : ""}</CardDescription>
 									</CardHeader>
+
 									<CardContent className="space-y-4">
 										<div className="text-center">
-											<div className="text-3xl font-bold text-green-600 mb-2">{formatPrice(option.price)}</div>
-											<div className="text-sm text-gray-500">AI-generated per style</div>
+											<div className="text-3xl font-bold text-blue-600 dark:text-blue-400 mb-1">
+												{formatPrice(pack.price)}
+											</div>
+											<div className="text-sm text-gray-500">
+												{formatPrice(perCredit)} / credit
+											</div>
 										</div>
+
 										<div className="space-y-2">
-											{option.features.map((feature, index) => (
-												<div key={index} className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-													<div className="w-1.5 h-1.5 bg-blue-500 rounded-full"></div>
-													{feature}
-												</div>
-											))}
+											<div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+												<Check className="h-4 w-4 text-green-500 shrink-0" />
+												<span>{pack.credits} AI resume evaluation{pack.credits !== 1 ? "s" : ""}</span>
+											</div>
+											<div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+												<Check className="h-4 w-4 text-green-500 shrink-0" />
+												<span>{pack.credits} improved resume{pack.credits !== 1 ? "s" : ""}</span>
+											</div>
+											<div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+												<Check className="h-4 w-4 text-green-500 shrink-0" />
+												<span>ATS optimization</span>
+											</div>
 										</div>
+
+										<Button
+											className={`w-full ${isPopular ? "bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700" : ""}`}
+											onClick={(e) => {
+												e.stopPropagation()
+												router.push(`/checkout?pack=${pack.id}`)
+											}}
+										>
+											Get {pack.label}
+											<ArrowRight className="h-4 w-4 ml-2" />
+										</Button>
 									</CardContent>
 								</Card>
 							)
 						})}
 					</div>
+				</div>
 
-				{selectedTypes.length === 3 && (
-					<Card className="mb-8 bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20 border-green-200 dark:border-green-800">
-						<CardHeader className="text-center">
-							<div className="flex justify-center mb-3">
-								<div className="bg-green-100 dark:bg-green-900/30 p-3 rounded-full">
-									<Zap className="h-6 w-6 text-green-600" />
-								</div>
-							</div>
-							<CardTitle className="text-green-700 dark:text-green-300 text-xl">✨ Complete Professional Package</CardTitle>
-							<CardDescription className="text-green-600 dark:text-green-400">
-								{(() => {
-									const bundleBreakdown = getPriceBreakdown(['resume', 'business-card', 'email-signature'])
-									return `Save ${formatPrice(bundleBreakdown.discount)} (${bundleBreakdown.savings}% off) - Get all three documents together!`
-								})()}
-							</CardDescription>
-						</CardHeader>
-					</Card>
-				)}					{selectedTypes.length > 0 && (
-						<Card className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm shadow-xl">
-							<CardHeader>
-								<CardTitle className="text-xl">Order Summary</CardTitle>
-							</CardHeader>
-							<CardContent className="space-y-6">
-								<div className="space-y-3">
-									{selectedTypes.map((type) => {
-										const option = documentOptions.find((opt) => opt.id === type)
-										const Icon = option?.icon || FileText
-										return (
-											<div key={type} className="flex items-center justify-between py-2">
-												<div className="flex items-center gap-3">
-													<Icon className="h-5 w-5 text-gray-600" />
-													<span className="font-medium">{option?.title}</span>
-													<span className="text-sm text-gray-500">(Per selected style)</span>
-												</div>
-												<span className="font-semibold">{formatPrice(option?.price || 0)}</span>
-											</div>
-										)
-									})}
-									{(() => {
-										const breakdown = getPriceBreakdown(selectedTypes)
-										if (breakdown.discount > 0) {
-											return (
-												<div className="flex items-center justify-between py-2 text-green-600 font-semibold border-t pt-3">
-													<span>Bundle Savings</span>
-													<span>-{formatPrice(breakdown.discount)} ({breakdown.savings}% off)</span>
-												</div>
-											)
-										}
-										return null
-									})()}
-								</div>
-
-								<div className="border-t pt-4">
-									<div className="flex justify-between items-center mb-6">
-										<span className="text-xl font-bold">Total:</span>
-										<span className="text-2xl font-bold text-blue-600">{formatPrice(calculateTotal())}</span>
-									</div>
-
-									<Button onClick={handleContinue} className="w-full" size="lg">
-										Continue to Form →
-									</Button>
-								</div>
-							</CardContent>
-						</Card>
-					)}
-
-					{selectedTypes.length === 0 && (
-						<div className="text-center py-12">
-							<div className="text-gray-400 mb-4">
-								<FileText className="h-16 w-16 mx-auto mb-4 opacity-50" />
-							</div>
-							<p className="text-gray-500 dark:text-gray-400 text-lg">
-								Select one or more document types to get started
-							</p>
-						</div>
-					)}
+				{/* Recovery */}
+				<div className="max-w-md mx-auto">
+					<div className="text-center mb-4">
+						<Button
+							variant="ghost"
+							onClick={() => setShowRecovery(!showRecovery)}
+							className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+						>
+							<RotateCcw className="h-4 w-4 mr-2" />
+							{showRecovery ? "Hide Recovery" : "Already purchased? Recover your credits"}
+						</Button>
+					</div>
+					{showRecovery && <CreditRecovery />}
 				</div>
 			</div>
 		</div>

@@ -3,19 +3,17 @@
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Lightbulb } from "lucide-react";
 import { useState } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { ArrowLeft, ArrowRight, Plus, X, User, Briefcase, GraduationCap, Award, Loader2 } from "lucide-react"
-import type { FormData, ExperienceEntry, EducationEntry, DocumentType } from "@/lib/types"
+import type { FormData, ExperienceEntry, EducationEntry } from "@/lib/types"
 
 export default function FormPage() {
   const router = useRouter()
-  const searchParams = useSearchParams()
-  const selectedTypes = searchParams.getAll("types") as DocumentType[]
 
   const [formData, setFormData] = useState<FormData>({
     fullName: "",
@@ -147,14 +145,10 @@ export default function FormPage() {
     // Save data to localStorage for next step
     localStorage.setItem("formData", JSON.stringify(formData))
 
-    const params = new URLSearchParams()
-    selectedTypes.forEach((type) => params.append("types", type))
-    router.push(`/styles?${params.toString()}`)
+    router.push("/styles")
   }
 
-  const needsResumeFields = selectedTypes.includes("resume")
-  const needsBusinessCardFields = selectedTypes.includes("business-card")
-  const needsEmailSignatureFields = selectedTypes.includes("email-signature")
+  const needsResumeFields = true
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 py-8">
@@ -167,7 +161,7 @@ export default function FormPage() {
           <div>
             <h1 className="text-3xl font-bold">Tell Us About Yourself</h1>
             <p className="text-gray-600 dark:text-gray-400">
-              Fill in your information to create personalized documents
+              Fill in your information to create your optimized resume
             </p>
           </div>
         </div>
@@ -282,49 +276,36 @@ export default function FormPage() {
           </Card>
 
           {/* Professional Information */}
-          {(needsBusinessCardFields || needsEmailSignatureFields) && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Briefcase className="h-5 w-5" />
-                  Professional Information
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div>
-                    <Label htmlFor="jobTitle">Job Title</Label>
-                    <Input
-                      id="jobTitle"
-                      value={formData.jobTitle}
-                      onChange={(e) => handleInputChange("jobTitle", e.target.value)}
-                      placeholder="Senior Software Engineer"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="company">Company</Label>
-                    <Input
-                      id="company"
-                      value={formData.company}
-                      onChange={(e) => handleInputChange("company", e.target.value)}
-                      placeholder="Tech Corp Inc."
-                    />
-                  </div>
-                  {needsEmailSignatureFields && (
-                    <div>
-                      <Label htmlFor="department">Department</Label>
-                      <Input
-                        id="department"
-                        value={formData.department}
-                        onChange={(e) => handleInputChange("department", e.target.value)}
-                        placeholder="Engineering"
-                      />
-                    </div>
-                  )}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Briefcase className="h-5 w-5" />
+                Professional Information
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid md:grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="jobTitle">Job Title</Label>
+                  <Input
+                    id="jobTitle"
+                    value={formData.jobTitle}
+                    onChange={(e) => handleInputChange("jobTitle", e.target.value)}
+                    placeholder="Senior Software Engineer"
+                  />
                 </div>
-              </CardContent>
-            </Card>
-          )}
+                <div>
+                  <Label htmlFor="company">Company</Label>
+                  <Input
+                    id="company"
+                    value={formData.company}
+                    onChange={(e) => handleInputChange("company", e.target.value)}
+                    placeholder="Tech Corp Inc."
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
           {/* Resume-specific fields */}
           {needsResumeFields && (

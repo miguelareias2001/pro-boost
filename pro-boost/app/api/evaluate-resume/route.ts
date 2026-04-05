@@ -3,6 +3,7 @@ import { together, EVALUATION_MODEL, REASONING_DISABLED } from "@/lib/together-c
 import { extractTextFromFile } from "@/lib/extract-text";
 import { verifyCreditToken, useCredit, getReplacementCreditToken, type CreditPayload } from "@/lib/credits"
 import { backupCreditUsage } from "@/lib/stripe-credits"
+import { handleApiError } from "@/lib/errors"
 
 import { type NextRequest, NextResponse } from "next/server"
 import type {
@@ -331,7 +332,7 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
     if (!jsonString) {
       return NextResponse.json(
         {
-          error: "Failed to parse model output as JSON.",
+          error: "Failed to process evaluation results",
           raw: process.env.NODE_ENV !== "production" ? rawText : undefined,
           creditToken,
         },
@@ -391,8 +392,8 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
       const creditResult = await useCredit(creditToken)
       newToken = creditResult.newToken
       creditConsumed = true
-      // Fire-and-forget Stripe backup
-      backupCreditUsage(creditPayload.purchaseId, creditPayload.creditsUsed + 1, creditPayload.packId, creditPayload.creditsTotal, creditPayload.email).catch(console.error)
+      // Await Stripe backup so metadata is authoritative before response
+      await backupCreditUsage(creditPayload.purchaseId, creditPayload.creditsUsed + 1, creditPayload.packId, creditPayload.creditsTotal, creditPayload.email)
     } catch (creditError) {
       // Credit consumption failed (e.g., race condition with concurrent request)
       // The evaluation succeeded — try to recover the replacement token from the winner
@@ -421,15 +422,6 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
 
     return NextResponse.json(response)
   } catch (error) {
-    console.error("Evaluation error:", error)
-    // Return original credit token so the client can retry without credit loss
-    // Credit was NOT consumed since consumption happens after AI work
-    return NextResponse.json(
-      { 
-        error: error instanceof Error ? error.message : "Unknown error",
-        creditToken: creditToken,
-      },
-      { status: 500 }
-    )
+    return handleApiError(error, "Resume evaluation")
   }
 }

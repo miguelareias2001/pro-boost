@@ -1,143 +1,65 @@
 /**
- * Centralized pricing configuration for Pro Boost
- * Updated: 2025-10-19
- * Strategy: Volume-driven with bundle incentives for EU market
+ * Credit pack pricing configuration for Pro Boost
+ *
+ * Each credit = 1 resume evaluation + 1 improved resume generation.
+ * All prices in EUR.
  */
 
-import type { DocumentType } from "./types"
-
-export const PRICING = {
-	// Individual prices in EUR
-	individual: {
-		resume: 4.99,
-		"business-card": 3.99,
-		"email-signature": 3.99,
+export const CREDIT_PACKS = {
+	trial: {
+		id: "trial",
+		credits: 1,
+		price: 2.0,
+		label: "Trial",
+		description: "Try it out — 1 resume evaluation + improved resume",
+		savingsPercent: 0,
 	},
-
-	// Bundle pricing
-	bundles: {
-		all: 8.99, // Complete Professional Package (save €3.98 = 30% off)
-		resumeCard: 7.99, // Resume + Business Card (save €1.99)
-		cardEmail: 6.98, // Business Card + Email Signature (save €1.00)
+	starter: {
+		id: "starter",
+		credits: 3,
+		price: 5.99,
+		label: "Starter",
+		description: "3 resume evaluations + improved resumes",
+		savingsPercent: 0,
 	},
-
-	// Additional services (standalone, no bundles)
-	services: {
-		"resume-evaluation": 3.99, // AI-powered resume evaluation with human-studied criteria
+	standard: {
+		id: "standard",
+		credits: 10,
+		price: 17.99,
+		label: "Standard",
+		description: "10 evaluations + improved resumes — perfect for active job seekers",
+		savingsPercent: 10,
 	},
-
-	// Follow-up discounts (applied after evaluation)
-	followUp: {
-		discount: 0.15, // 15% discount for post-evaluation generation
-		resumeAfterEval: 4.24, // €4.24 after 15% discount (4.99 * 0.85)
+	professional: {
+		id: "professional",
+		credits: 25,
+		price: 39.99,
+		label: "Professional",
+		description: "25 evaluations + improved resumes — ideal for career coaches",
+		savingsPercent: 20,
 	},
-
-	currency: "EUR",
-	symbol: "€",
 } as const
 
-/**
- * Calculate the price for selected document types
- * Automatically applies bundle discounts
- */
-export function calculatePrice(types: DocumentType[]): number {
-	// Remove duplicates and sort for consistent comparison
-	const uniqueTypes = Array.from(new Set(types)).sort()
+export type PackId = keyof typeof CREDIT_PACKS
+export type CreditPack = (typeof CREDIT_PACKS)[PackId]
 
-	// Complete bundle: all 3 documents
-	if (uniqueTypes.length === 3) {
-		return PRICING.bundles.all
-	}
-
-	// Resume + Business Card combo
-	if (uniqueTypes.length === 2) {
-		if (
-			uniqueTypes.includes("resume") &&
-			uniqueTypes.includes("business-card")
-		) {
-			return PRICING.bundles.resumeCard
-		}
-
-		// Business Card + Email Signature combo
-		if (
-			uniqueTypes.includes("business-card") &&
-			uniqueTypes.includes("email-signature")
-		) {
-			return PRICING.bundles.cardEmail
-		}
-	}
-
-	// Individual prices
-	if (uniqueTypes.length === 1) {
-		const type = uniqueTypes[0]
-		return PRICING.individual[type]
-	}
-
-	return 0
-}
-
-/**
- * Convert EUR to cents for Stripe (Stripe requires amounts in cents)
- */
+/** Convert EUR amount to cents for Stripe (Stripe requires integer cents) */
 export function euroToCents(amount: number): number {
 	return Math.round(amount * 100)
 }
 
-/**
- * Get price breakdown for display
- */
-export interface PriceBreakdown {
-	subtotal: number
-	discount: number
-	total: number
-	savings: number
-}
-
-export function getPriceBreakdown(types: DocumentType[]): PriceBreakdown {
-	const uniqueTypes = Array.from(new Set(types))
-	let subtotal = 0
-	let discount = 0
-
-	// Calculate what they would pay individually
-	uniqueTypes.forEach((type) => {
-		subtotal += PRICING.individual[type]
-	})
-
-	// Calculate actual price with bundle
-	const total = calculatePrice(types)
-	discount = subtotal - total
-
-	return {
-		subtotal,
-		discount,
-		total,
-		savings: discount > 0 ? Math.round((discount / subtotal) * 100) : 0,
-	}
-}
-
-/**
- * Format price for display
- */
+/** Format a EUR amount for display (e.g. €2.00, €39.99) */
 export function formatPrice(amount: number): string {
-	return `${PRICING.symbol}${amount.toFixed(2)}`
+	return `€${amount.toFixed(2)}`
 }
 
-/**
- * Get resume generation price after evaluation discount
- */
-export function getResumePriceAfterEval(): number {
-	return PRICING.followUp.resumeAfterEval
+/** Get the price of a pack in Stripe-compatible cents */
+export function getPackPriceInCents(packId: PackId): number {
+	return euroToCents(CREDIT_PACKS[packId].price)
 }
 
-/**
- * Calculate price for a document type with optional evaluation discount
- */
-export function getDocumentPrice(
-	type: DocumentType,
-	hasEvaluationContext: boolean = false
-): number {
-	if (type === "resume" && hasEvaluationContext) {
-		return getResumePriceAfterEval()
-	}
-	return PRICING.individual[type]
+/** Calculate the per-credit price for a given pack */
+export function getPerCreditPrice(packId: PackId): number {
+	const pack = CREDIT_PACKS[packId]
+	return pack.price / pack.credits
 }

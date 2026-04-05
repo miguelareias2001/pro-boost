@@ -46,7 +46,7 @@ const PrivacyPolicyPage: NextPage = () => {
         <ul className="list-disc pl-5 space-y-1">
           <li><strong>Personal details:</strong> Name, email address, phone number (optional)</li>
           <li><strong>Professional information:</strong> Job title, company, work experience, education, skills</li>
-          <li><strong>Document content:</strong> Resume text, business card details, email signature information</li>
+          <li><strong>Document content:</strong> Resume text and information</li>
           <li><strong>Payment information:</strong> Payment processed securely through Stripe (we never see your card details)</li>
         </ul>
 
@@ -74,7 +74,7 @@ const PrivacyPolicyPage: NextPage = () => {
           </thead>
           <tbody>
             <tr className="border-b">
-              <td className="p-2">Generate AI-powered documents (resumes, business cards, email signatures)</td>
+              <td className="p-2">Generate AI-powered resume evaluations and optimized resumes</td>
               <td className="p-2">Art. 6(1)(b) Contract performance</td>
             </tr>
             <tr className="border-b">
@@ -132,7 +132,7 @@ const PrivacyPolicyPage: NextPage = () => {
 
         <p className="font-semibold mb-2">6.2 Google AI (Document Generation)</p>
         <p className="mb-4">
-          We use Google's Gemini API for AI-powered document generation. Your document content is sent
+          We use Google's Gemini API for AI-powered resume evaluation and generation. Your document content is sent
           to Google servers for processing. This may involve data transfer outside the EEA.
         </p>
 

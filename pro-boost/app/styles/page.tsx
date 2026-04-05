@@ -1,8 +1,8 @@
 "use client"
 
 import React, { useEffect, useMemo, useState } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
-import type { DocumentType, StyleType } from "@/lib/types"
+import { useRouter } from "next/navigation"
+import type { StyleType } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -21,7 +21,7 @@ const STYLE_META: Record<StyleType, { name: string; primary: string; secondary: 
 
 const MAX_STYLES = 3
 
-// Mini previews for each document type to make styles feel realistic
+// Mini resume preview to make styles feel realistic
 function ResumePreview({ primary, secondary, accent, bg, serif = false }: { primary: string; secondary: string; accent: string; bg: string; serif?: boolean }) {
   return (
     <div className={cn("rounded-lg border shadow-sm overflow-hidden w-full", serif ? "font-serif" : "font-sans")} style={{ backgroundColor: bg }}>
@@ -47,43 +47,6 @@ function ResumePreview({ primary, secondary, accent, bg, serif = false }: { prim
               <div className="h-2 w-full rounded" style={{ backgroundColor: secondary, opacity: 0.12 }} />
               <div className="h-2 w-10/12 rounded" style={{ backgroundColor: secondary, opacity: 0.12 }} />
             </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function BusinessCardPreview({ primary, secondary, accent, serif = false }: { primary: string; secondary: string; accent: string; serif?: boolean }) {
-  return (
-    <div className={cn("rounded-xl border shadow-sm w-full aspect-[16/9] p-4 flex flex-col justify-between", serif ? "font-serif" : "font-sans")}
-      style={{ background: `linear-gradient(135deg, ${accent}22, #ffffff)` }}>
-      <div className="flex items-center justify-between">
-        <div className="h-2.5 w-24 rounded" style={{ backgroundColor: primary }} />
-        <div className="h-6 w-6 rounded-full" style={{ backgroundColor: secondary, opacity: 0.9 }} />
-      </div>
-      <div className="space-y-1">
-        <div className="h-2 w-1/2 rounded" style={{ backgroundColor: secondary, opacity: 0.7 }} />
-        <div className="h-2 w-1/3 rounded" style={{ backgroundColor: secondary, opacity: 0.5 }} />
-        <div className="flex gap-2 pt-1">
-          <div className="h-2 w-12 rounded" style={{ backgroundColor: primary, opacity: 0.9 }} />
-          <div className="h-2 w-16 rounded" style={{ backgroundColor: secondary, opacity: 0.6 }} />
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function EmailSignaturePreview({ primary, secondary, accent, serif = false }: { primary: string; secondary: string; accent: string; serif?: boolean }) {
-  return (
-    <div className={cn("rounded-lg border shadow-sm w-full p-3 flex items-center", serif ? "font-serif" : "font-sans")}>
-      <div className="h-10 w-10 rounded-full" style={{ background: `radial-gradient(circle at 30% 30%, ${accent}, ${primary})` }} />
-      <div className="flex-1 space-y-1">
-        <div className="h-2.5 w-16 rounded" style={{ backgroundColor: primary }} />
-        <div className="h-2 w-12 rounded" style={{ backgroundColor: secondary, opacity: 0.5 }} />
-        <div className="flex gap-2 pt-1">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-2 w-3 rounded" style={{ backgroundColor: accent, opacity: 0.8 }} />
           ))}
         </div>
       </div>
@@ -117,22 +80,12 @@ function StyleCard({ styleKey, selected, onToggle }: { styleKey: StyleType; sele
             <Badge variant="secondary">Preview</Badge>
           )}
         </div>
-        <CardDescription className="mt-1">Resume, Business Card, and Email Signature</CardDescription>
+        <CardDescription className="mt-1">Resume preview in {meta.name} style</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="grid grid-cols-3 gap-3">
-          <div>
-            <div className="text-[10px] mb-1 text-gray-500">Resume</div>
-            <ResumePreview primary={meta.primary} secondary={meta.secondary} accent={meta.accent} bg={meta.bg} serif={serif} />
-          </div>
-          <div>
-            <div className="text-[10px] mb-1 text-gray-500">Business Card</div>
-            <BusinessCardPreview primary={meta.primary} secondary={meta.secondary} accent={meta.accent} serif={serif} />
-          </div>
-          <div>
-            <div className="text-[10px] mb-1 text-gray-500">Email Signature</div>
-            <EmailSignaturePreview primary={meta.primary} secondary={meta.secondary} accent={meta.accent} serif={serif} />
-          </div>
+        <div>
+          <div className="text-[10px] mb-1 text-gray-500">Resume</div>
+          <ResumePreview primary={meta.primary} secondary={meta.secondary} accent={meta.accent} bg={meta.bg} serif={serif} />
         </div>
       </CardContent>
 
@@ -155,8 +108,6 @@ function StyleCard({ styleKey, selected, onToggle }: { styleKey: StyleType; sele
 
 export default function StylesPage() {
   const router = useRouter()
-  const searchParams = useSearchParams()
-  const selectedTypes = (searchParams.getAll("types") as DocumentType[]) || []
 
   const [selectedStyles, setSelectedStyles] = useState<StyleType[]>([])
 
@@ -192,13 +143,7 @@ export default function StylesPage() {
     localStorage.setItem("selectedStyles", JSON.stringify(selectedStyles))
 
     const params = new URLSearchParams()
-    selectedTypes.forEach((t) => params.append("types", t))
-
-    // Preserve fromEvaluation parameter if present
-    const fromEval = searchParams.get("fromEvaluation")
-    if (fromEval === "true") {
-      params.set("fromEvaluation", "true")
-    }
+    params.set("types", "resume")
 
     router.push(`/checkout?${params.toString()}`)
   }
@@ -233,16 +178,7 @@ export default function StylesPage() {
         {/* Footer info */}
         <div className="mt-8 text-xs text-gray-500 dark:text-gray-400">
           <div className="flex flex-wrap items-center gap-3">
-            <span>Selected documents:</span>
-            {selectedTypes.length > 0 ? (
-              selectedTypes.map((t) => (
-                <Badge key={t} variant="outline" className="text-xs">
-                  {t.replace("-", " ")}
-                </Badge>
-              ))
-            ) : (
-              <span className="italic">None selected</span>
-            )}
+            <span>Generating: AI-optimized resume</span>
           </div>
         </div>
       </div>

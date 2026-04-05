@@ -27,14 +27,12 @@ const TermsPage: NextPage = () => {
       {/* Section 2: Service Description */}
       <LegalSection title="2. Description of Service">
         <p className="mb-4">
-          Pro Boost is an AI-powered document generation service that creates professional documents
-          including:
+          Pro Boost is an AI-powered resume optimization service that creates
+ professional documents through:
         </p>
         <ul className="list-disc pl-5 space-y-1 mb-4">
-          <li>Resumes and CVs</li>
-          <li>Business cards</li>
-          <li>Email signatures</li>
-          <li>Resume evaluation services</li>
+          <li>Resume evaluation and analysis</li>
+          <li>AI-optimized resume generation</li>
         </ul>
         <p>
           The service is provided "as is" and we reserve the right to modify, suspend, or discontinue
@@ -73,6 +71,17 @@ const TermsPage: NextPage = () => {
         <p className="font-semibold mb-2">4.1 Pricing</p>
         <p className="mb-2">
           All prices are displayed in Euros (EUR) and include applicable VAT where required by law.
+        </p>
+        <p className="mb-4">Current pricing:</p>
+        <ul className="list-disc pl-5 space-y-1 mb-4">
+          <li>Credit packs starting from €2.00 (Trial: 1 credit)</li>
+          <li>Starter Pack: €5.99 (3 credits)</li>
+          <li>Standard Pack: €17.99 (10 credits)</li>
+          <li>Professional Pack: €39.99 (25 credits)</li>
+        </ul>
+        <p>
+          Each credit includes a full resume evaluation plus an improved resume generation.
+ See our pricing page for full details.
         </p>
         <p className="mb-4">Current pricing:</p>
         <ul className="list-disc pl-5 space-y-1 mb-4">

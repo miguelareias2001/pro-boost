@@ -66,10 +66,11 @@ export const PRICING = {
   // Refund policy description
   refundPolicy: `
     Due to the nature of AI-generated digital documents, refunds are generally not available
-    once the document has been generated, except in cases of:
+    once the resume has been generated, except in cases of:
     technical failure on our part preventing document delivery,
     duplicate charges for the same service,
     or other exceptional circumstances at our discretion.
+    Credits are non-refundable once consumed as part of a credit pack purchase.
   `,
   // TODO: Customize your refund policy above
 
@@ -123,8 +124,8 @@ export const AUTHORITIES = {
 // ============================================================================
 
 export const LEGAL_DATES = {
-  lastUpdated: "January 2025", // TODO: Update when you make changes
-  effectiveDate: "January 2025",
+  lastUpdated: "April 2026", // TODO: Update when you make changes
+  effectiveDate: "April 2026",
 }
 
 // ============================================================================

@@ -106,6 +106,36 @@ Visit [http://localhost:3000](http://localhost:3000) to access the application.
    - Use live keys (start with `pk_live_` and `sk_live_`)
    - Never commit live keys to version control
 
+### Stripe Webhook Setup
+
+Webhooks enable automatic credit activation when payments succeed — even if the user's browser crashes before confirmation completes.
+
+1. **Get Webhook Signing Secret**
+   - Go to Stripe Dashboard → Developers → Webhooks
+   - Click "Add endpoint"
+   - Set endpoint URL to: `https://your-domain.com/api/webhooks/stripe`
+   - Select event: `payment_intent.succeeded`
+   - Copy the "Signing secret" (starts with `whsec_`)
+
+2. **Add to `.env.local`**
+   ```env
+   STRIPE_WEBHOOK_SECRET=whsec_your_signing_secret_here
+   ```
+
+3. **Local Development** (using Stripe CLI)
+   - Install the [Stripe CLI](https://stripe.com/docs/stripe-cli)
+   - Forward webhook events to your local server:
+     ```bash
+     stripe listen --forward-to localhost:3000/api/webhooks/stripe
+     ```
+   - The CLI outputs a webhook signing secret — add it to `.env.local`
+   - Use `stripe trigger payment_intent.succeeded` to test webhook delivery
+
+4. **Production Setup**
+   - Create the webhook endpoint in Stripe Dashboard with your live domain
+   - Use the live signing secret in your production environment variables
+   - Stripe will retry failed webhooks for up to 3 days
+
 ---
 
 ## Verification

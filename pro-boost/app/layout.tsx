@@ -8,8 +8,8 @@ import CookieConsentBanner from "@/components/cookie-consent"
 import { COMPANY } from "@/lib/legal-constants"
 
 export const metadata: Metadata = {
-  title: "Pro Boost - AI Document Generator",
-  description: "Generate professional resumes, business cards, and email signatures with AI",
+  title: "Pro Boost - AI Resume Optimizer",
+  description: "Evaluate and improve your resume with AI",
   generator: 'Pro Boost v1.0'
 }
 

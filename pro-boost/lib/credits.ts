@@ -12,6 +12,7 @@
 import { SignJWT, jwtVerify } from "jose"
 import type { PackId } from "./pricing"
 import { isConsumed, markConsumed, getConsumedValue, getReplacementToken, cleanup } from "./consumed-tokens"
+import { getStripeCreditsUsed } from "./stripe-credits"
 import { AppError, AuthError, ConfigurationError } from "./errors"
 
 export interface CreditPayload {
@@ -110,10 +111,22 @@ export async function useCredit(
 		)
 	}
 
-	if (payload.creditsUsed >= payload.creditsTotal) {
+	// Stripe cross-check: detect JWT replay when KV state was lost (cold start / outage)
+	// Stripe is the authoritative server-side counter; JWT is the fast client-side cache.
+	let resolvedCreditsUsed = payload.creditsUsed
+	const stripeCreditsUsed = await getStripeCreditsUsed(payload.purchaseId)
+	if (stripeCreditsUsed !== null && stripeCreditsUsed > payload.creditsUsed) {
+		// Replay detected — Stripe knows more credits were used than the JWT claims
+		console.warn(
+			`[credits] Replay detected: Stripe credits_used (${stripeCreditsUsed}) > JWT credits_used (${payload.creditsUsed}) for PI ${payload.purchaseId}`
+		)
+		resolvedCreditsUsed = stripeCreditsUsed
+	}
+
+	if (resolvedCreditsUsed >= payload.creditsTotal) {
 		throw new AppError(
-			`No credits remaining. Pack "${payload.packId}" had ${payload.creditsTotal} credits, all used.`,
-			"No credits remaining for this purchase.",
+			`All credits already consumed for pack "${payload.packId}" (${payload.creditsTotal} total). Stripe confirmed ${resolvedCreditsUsed} used.`,
+			"All credits already consumed for this purchase. Please purchase a new credit pack.",
 		)
 	}
 
@@ -122,7 +135,7 @@ export async function useCredit(
 		email: payload.email,
 		packId: payload.packId,
 		creditsTotal: payload.creditsTotal,
-		creditsUsed: payload.creditsUsed + 1,
+		creditsUsed: resolvedCreditsUsed + 1,
 	}
 
 	const newToken = await mintCreditToken(updatedPayload)

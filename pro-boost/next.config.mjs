@@ -18,6 +18,7 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  outputFileTracingRoot: import.meta.dirname,
   async headers() {
     return [
       {
