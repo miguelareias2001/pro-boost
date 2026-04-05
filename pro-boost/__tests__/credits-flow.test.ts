@@ -81,8 +81,8 @@ describe("Issue #28 — Credit Flow: Balance Exhaustion", () => {
 			() => useCredit(token),
 			(err: any) => {
 				assert.ok(
-					err.message.includes("No credits remaining"),
-					`Error should mention 'No credits remaining', got: ${err.message}`
+					err.publicMessage?.includes("consumed") ?? err.message.includes("No credits remaining"),
+					`Error should mention credits exhaustion, got: ${err.publicMessage ?? err.message}`
 				)
 				return true
 			}
@@ -105,8 +105,8 @@ describe("Issue #28 — Credit Flow: Balance Exhaustion", () => {
 			() => useCredit(result2.newToken),
 			(err: any) => {
 				assert.ok(
-					err.message.includes("No credits remaining"),
-					`Expected 'No credits remaining', got: ${err.message}`
+					err.publicMessage?.includes("consumed") ?? err.message.includes("No credits remaining"),
+					`Expected credits exhaustion message, got: ${err.publicMessage ?? err.message}`
 				)
 				return true
 			}
