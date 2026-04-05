@@ -1,6 +1,9 @@
 import { together, GENERATION_MODEL, REASONING_DISABLED } from "@/lib/together-client"
 import { type NextRequest, NextResponse } from "next/server"
-import type { GenerateDocumentRequest, GenerateDocumentResponse, StyleType, DocumentType } from "@/lib/types"
+import type { GenerateDocumentRequest, StyleType } from "@/lib/types"
+import { verifyCreditToken } from "@/lib/credits"
+import sanitizeHtml from "sanitize-html"
+import { SANITIZE_CONFIG } from "@/lib/sanitize-config"
 
 export const runtime = "nodejs"
 export const maxDuration = 300 // 5 minutes for Vercel/serverless
@@ -22,7 +25,7 @@ OUTPUT REQUIREMENTS:
 `
 
 // Style-specific instructions for better differentiation
-const getStyleInstructions = (style: StyleType, type: DocumentType) => {
+const getStyleInstructions = (style: StyleType) => {
   const instructions = {
     modern: {
       systemPrompt:
@@ -151,6 +154,27 @@ function getResumeStyleTokens(style: StyleType) {
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
+    // --- Credit verification (credit already consumed at evaluation time) ---
+    const authHeader = req.headers.get("Authorization")
+    if (!authHeader?.startsWith("Bearer ")) {
+      return NextResponse.json({ error: "Credit token required." }, { status: 401 })
+    }
+    let creditPayload
+    try {
+      creditPayload = await verifyCreditToken(authHeader.substring(7))
+      // Token is valid — user has an active credit session
+    } catch {
+      return NextResponse.json({ error: "Invalid or expired credit token." }, { status: 401 })
+    }
+    // Guard: at least one credit must have been consumed (proves evaluation was done)
+    if (creditPayload.creditsUsed === 0) {
+      return NextResponse.json(
+        { error: "No evaluation found. Please evaluate a resume first before generating documents." },
+        { status: 403 }
+      )
+    }
+    // --- End credit verification ---
+
     const { type, formData, style, evaluationContext }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
 
     // Validate required environment variable
@@ -158,7 +182,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "Together AI API key not configured" }, { status: 500 })
     }
 
-    const styleInstructions = getStyleInstructions(style, type)
+    const styleInstructions = getStyleInstructions(style)
     let prompt = ""
     let systemPrompt = ""
 
@@ -193,12 +217,10 @@ INSTRUCTIONS:
 `
     }
 
-    // Configure prompts based on document type with detailed, strict, style-specific instructions
-    switch (type) {
-      case "resume": {
-        const tokens = getResumeStyleTokens(style)
+    // Configure prompts for resume generation with detailed, strict, style-specific instructions
+    const tokens = getResumeStyleTokens(style)
 
-        systemPrompt = `You are an expert resume writer and designer. Create an ATS-friendly, ${style} resume that is visually distinct yet professional.
+    systemPrompt = `You are an expert resume writer and designer. Create an ATS-friendly, ${style} resume that is visually distinct yet professional.
 
 CONTEXT STYLE: ${style.toUpperCase()}
 ${styleInstructions.systemPrompt}
@@ -239,11 +261,11 @@ APPLICATION RULES:
 - Do NOT output identical layout across styles; each style must be visually distinct according to tokens.
 `
 
-        const expJson = JSON.stringify(formData.experience || [])
-        const eduJson = JSON.stringify(formData.education || [])
-        const skillsList = (formData.skills || []).join(", ")
+    const expJson = JSON.stringify(formData.experience || [])
+    const eduJson = JSON.stringify(formData.education || [])
+    const skillsList = (formData.skills || []).join(", ")
 
-        prompt = `Produce a complete HTML document for a professional resume.
+    prompt = `Produce a complete HTML document for a professional resume.
 
 DATA:
 - Name: ${formData.fullName || "John Doe"}
@@ -267,95 +289,8 @@ RENDERING RULES:
 - No markdown, no comments, inline CSS only, no <style>, no scripts, no external links or fonts.
 - Title element: "resume - ${style} Style".
 `
-        break
-      }
 
-      case "business-card": {
-        systemPrompt = `You are a professional brand/print designer. Create a ${style} business card layout for on-screen preview (not to-scale print), using inline CSS only.
-
-CONTEXT STYLE: ${style.toUpperCase()}
-${styleInstructions.systemPrompt}
-
-DESIGN ELEMENTS:
-${styleInstructions.designElements}
-
-${STRICT_OUTPUT_CONSTRAINTS}
-
-SIZE & LAYOUT (screen preview):
-- Card container: 1050x600px (approximate 3.5"x2" at 300dpi) within a centered page; use CSS to center with subtle background.
-- Include safe area padding (at least 36px inside the card edge).
-- Prominent name and role; company branding consistent with ${style}.
-- Provide front-face only (single card face), visually balanced.
-- Avoid external assets; use CSS shapes if logos are needed.
-`
-
-        prompt = `Produce a complete HTML document containing a single centered business card preview.
-
-DATA:
-- Name: ${formData.fullName || "John Doe"}
-- Job Title: ${formData.jobTitle || "Professional"}
-- Company: ${formData.company || "Company Inc."}
-- Email: ${formData.email || "john@example.com"}
-- Phone: ${formData.phone || "+1 (555) 123-4567"}
-- Website: ${formData.website || ""}
-- LinkedIn: ${formData.linkedin || ""}
-
-RENDERING RULES:
-- Card size: 1050x600px; rounded corners (e.g., 20px) if suitable for ${style}.
-- Use ${style} palette and typography. All colors as HEX.
-- Lay out name/role hierarchy, contact details, and company name with clear alignment.
-- Provide a subtle page background and shadow under the card for depth.
-- Inline CSS only; no <style>, no scripts, no external fonts.
-- Title element: "business-card - ${style} Style".
-`
-        break
-      }
-
-      case "email-signature": {
-        systemPrompt = `You are an expert in email-compatible signatures. Create a compact, ${style} email signature using only HTML with inline styles.
-
-CONTEXT STYLE: ${style.toUpperCase()}
-${styleInstructions.systemPrompt}
-
-DESIGN ELEMENTS:
-${styleInstructions.designElements}
-
-${STRICT_OUTPUT_CONSTRAINTS}
-
-EMAIL COMPATIBILITY:
-- Use table-based layout for maximum compatibility when necessary.
-- No <style> tags, no scripts, no external fonts, no CSS animations.
-- Width should be <= 600px; support light/dark backgrounds gracefully.
-- All spacing via inline style attributes; use cellpadding/cellspacing if using tables.
-- Avoid background images. Prefer solid colors and borders.
-`
-
-        prompt = `Produce a complete HTML document containing only an email signature block.
-
-DATA:
-- Name: ${formData.fullName || "John Doe"}
-- Job Title: ${formData.jobTitle || "Professional"}
-- Company: ${formData.company || "Company Inc."}
-- Department: ${formData.department || ""}
-- Email: ${formData.email || "john@example.com"}
-- Phone: ${formData.phone || "+1 (555) 123-4567"}
-- Website: ${formData.website || ""}
-- LinkedIn: ${formData.linkedin || ""}
-
-RENDERING RULES:
-- Overall width <= 600px. Use inline styles only. High contrast. All colors as HEX.
-- Clear hierarchy for name, role, company; include contact links as clickable mailto/tel/http.
-- Include minimal separators (borders or subtle lines) consistent with ${style}.
-- Title element: "email-signature - ${style} Style".
-`
-        break
-      }
-
-      default:
-        return NextResponse.json({ error: "Invalid document type" }, { status: 400 })
-    }
-
-    console.log(`Generating ${type} - ${style} style`)
+    console.log(`Generating resume - ${style} style`)
 
     const result = await together.chat.completions.create({
       model: GENERATION_MODEL,
@@ -376,12 +311,8 @@ RENDERING RULES:
     // Remove any markdown code blocks or fences
     content = content.replace(/```html\n?/gi, "").replace(/```\n?/g, "")
 
-    // Strip disallowed tags and externals to enforce constraints
-    content = content
-      .replace(/<script[\s\S]*?<\/script>/gi, "")
-      .replace(/<style[\s\S]*?<\/style>/gi, "")
-      .replace(/<link[^>]*rel=["']?stylesheet["']?[^>]*>/gi, "")
-      .replace(/@import[^;]*;/gi, "")
+    // Sanitize HTML to prevent XSS — allowlist approach blocks event handlers, javascript: URIs, SVG payloads, iframes, data: URIs
+    content = sanitizeHtml(content, SANITIZE_CONFIG)
 
     // Ensure we have a complete HTML document
     if (!content.includes("<!DOCTYPE html>") && !content.match(/<html[\s>]/i)) {
@@ -398,11 +329,11 @@ RENDERING RULES:
 </html>`
     }
 
-    console.log(`Generated ${style} ${type} content length: ${content.length}`)
+    console.log(`Generated ${style} resume content length: ${content.length}`)
 
     return NextResponse.json({
       content,
-      type,
+      type: "resume",
       style,
       variation: 1,
     })
