@@ -20,14 +20,11 @@ export async function isConsumed(jti: string): Promise<boolean> {
  * Returns false if the token was already consumed (race condition detected).
  */
 export async function markConsumed(jti: string, newJti: string, newToken?: string): Promise<boolean> {
-	const set = await persistentKv.setnx(`consumed:${jti}`, newToken ?? newJti)
-	if (!set) return false
-	await persistentKv.expire(`consumed:${jti}`, CONSUMED_TTL)
-	return true
+	return persistentKv.setnxex(`consumed:${jti}`, newToken ?? newJti, CONSUMED_TTL)
 }
 
-/** Get the replacement token's JTI for an already-consumed token */
-export async function getReplacementJti(jti: string): Promise<string | null> {
+/** Get the stored value for an already-consumed token */
+export async function getConsumedValue(jti: string): Promise<string | null> {
 	const value = await persistentKv.get(`consumed:${jti}`)
 	return value
 }

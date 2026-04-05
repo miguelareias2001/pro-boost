@@ -139,11 +139,11 @@ describe("Issue #28 — Credit Flow: Double-Spend Protection", () => {
 		const token = await mintCreditToken(makePayload({ creditsTotal: 5, creditsUsed: 0 }))
 		const payload = await verifyCreditToken(token)
 
-		assert.strictEqual(isConsumed(payload.jti), false, "Should not be consumed yet")
+		assert.strictEqual(await isConsumed(payload.jti), false, "Should not be consumed yet")
 
 		await useCredit(token)
 
-		assert.strictEqual(isConsumed(payload.jti), true, "Should be consumed after useCredit")
+		assert.strictEqual(await isConsumed(payload.jti), true, "Should be consumed after useCredit")
 	})
 })
 

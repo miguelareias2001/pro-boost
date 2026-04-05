@@ -4,6 +4,7 @@ import { mintCreditToken } from "@/lib/credits"
 import { rateLimit } from "@/lib/rate-limit"
 import { acquireMintLock, releaseMintLock } from "@/lib/claim-lock"
 import type { PackId } from "@/lib/pricing"
+import { handleApiError } from "@/lib/errors"
 
 const stripe = process.env.STRIPE_SECRET_KEY
 	? new Stripe(process.env.STRIPE_SECRET_KEY, {
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest) {
 
 		// Rate limit by IP — 10 confirmations per minute
 		const clientIp = getClientIp(req)
-		const { allowed, retryAfterMs } = rateLimit(
+		const { allowed, retryAfterMs } = await rateLimit(
 			`confirm:${clientIp}`,
 			10,
 			60 * 1000
@@ -90,7 +91,7 @@ export async function POST(req: NextRequest) {
 		}
 
 		// Check 2: In-memory lock (catches same-instance races without Stripe calls)
-		if (!acquireMintLock(paymentIntentId)) {
+		if (!(await acquireMintLock(paymentIntentId))) {
 			return NextResponse.json(
 				{ error: "Credit confirmation already in progress. Please wait a moment and try again." },
 				{ status: 409 }
@@ -135,9 +136,9 @@ export async function POST(req: NextRequest) {
 				creditsUsed: 0,
 			})
 
-			// Finalize: mark as minted
+			// Finalize: mark as minted and store token for recovery
 			await stripe.paymentIntents.update(paymentIntentId, {
-				metadata: { token_minted: "true" },
+			metadata: { token_minted: "true", credit_token: creditToken },
 			})
 
 			return NextResponse.json({
@@ -149,12 +150,9 @@ export async function POST(req: NextRequest) {
 				},
 			})
 		} finally {
-			releaseMintLock(paymentIntentId)
+			await releaseMintLock(paymentIntentId)
 		}
 	} catch (error) {
-		console.error("Credit confirmation error:", error)
-
-		const message = error instanceof Error ? error.message : "Credit confirmation failed"
-		return NextResponse.json({ error: message }, { status: 500 })
+		return handleApiError(error, "Credit confirmation")
 	}
 }

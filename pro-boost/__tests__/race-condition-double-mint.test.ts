@@ -40,7 +40,7 @@ async function simulateConfirm(
 	}
 
 	// In-memory lock — catches same-instance races
-	if (!acquireMintLock(paymentIntentId)) {
+	if (!(await acquireMintLock(paymentIntentId))) {
 		return { success: false, error: "lock contention" }
 	}
 
@@ -67,7 +67,7 @@ async function simulateConfirm(
 
 		return { success: true, token }
 	} finally {
-		releaseMintLock(paymentIntentId)
+		await releaseMintLock(paymentIntentId)
 	}
 }
 

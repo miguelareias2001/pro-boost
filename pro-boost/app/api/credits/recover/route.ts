@@ -4,6 +4,7 @@ import { mintCreditToken } from "@/lib/credits"
 import { rateLimit } from "@/lib/rate-limit"
 import { acquireMintLock, releaseMintLock } from "@/lib/claim-lock"
 import type { PackId } from "@/lib/pricing"
+import { handleApiError } from "@/lib/errors"
 
 const stripe = process.env.STRIPE_SECRET_KEY
 	? new Stripe(process.env.STRIPE_SECRET_KEY, {
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
 	try {
 		// Rate limit by IP — 5 recovery attempts per hour
 		const clientIp = getClientIp(req)
-		const { allowed, retryAfterMs } = rateLimit(
+		const { allowed, retryAfterMs } = await rateLimit(
 			`recover:${clientIp}`,
 			5,
 			60 * 60 * 1000
@@ -119,7 +120,7 @@ export async function POST(req: NextRequest) {
 			}
 
 			// Phase 1: In-memory lock (catches same-instance races)
-			if (!acquireMintLock(paymentIntentId)) {
+			if (!(await acquireMintLock(paymentIntentId))) {
 				return NextResponse.json(
 					{ error: "Credit recovery already in progress. Please wait a moment and try again." },
 					{ status: 409 }
@@ -152,7 +153,7 @@ export async function POST(req: NextRequest) {
 				})
 
 				await stripe.paymentIntents.update(paymentIntentId, {
-					metadata: { token_minted: "true" },
+				metadata: { token_minted: "true", credit_token: creditToken },
 				})
 
 				return NextResponse.json({
@@ -164,7 +165,7 @@ export async function POST(req: NextRequest) {
 					},
 				})
 			} finally {
-				releaseMintLock(paymentIntentId)
+				await releaseMintLock(paymentIntentId)
 			}
 		}
 
@@ -181,14 +182,19 @@ export async function POST(req: NextRequest) {
 		}
 
 		const creditToken = await mintCreditToken({
-			purchaseId: paymentIntent.id,
-			email: normalizedEmail,
-			packId,
-			creditsTotal,
-			creditsUsed,
+		purchaseId: paymentIntent.id,
+		email: normalizedEmail,
+		packId,
+		creditsTotal,
+		creditsUsed,
 		})
 
-		return NextResponse.json({
+		// Update Stripe metadata with fresh token for recovery consistency
+        await stripe.paymentIntents.update(paymentIntentId, {
+            metadata: { token_minted: "true", credit_token: creditToken },
+        })
+
+        return NextResponse.json({
 			creditToken,
 			balance: {
 				total: creditsTotal,
@@ -197,9 +203,6 @@ export async function POST(req: NextRequest) {
 			},
 		})
 	} catch (error) {
-		console.error("Credit recovery error:", error)
-
-		const message = error instanceof Error ? error.message : "Credit recovery failed"
-		return NextResponse.json({ error: message }, { status: 500 })
+		return handleApiError(error, "Credit recovery")
 	}
 }

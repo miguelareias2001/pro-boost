@@ -11,7 +11,8 @@
 
 import { SignJWT, jwtVerify } from "jose"
 import type { PackId } from "./pricing"
-import { isConsumed, markConsumed, getReplacementJti, getReplacementToken, cleanup } from "./consumed-tokens"
+import { isConsumed, markConsumed, getConsumedValue, getReplacementToken, cleanup } from "./consumed-tokens"
+import { AppError, AuthError, ConfigurationError } from "./errors"
 
 export interface CreditPayload {
 	/** Stripe PaymentIntent ID — unique per purchase */
@@ -37,7 +38,7 @@ const JWT_EXPIRY = "365d"
 function getSecret(): Uint8Array {
 	const secret = process.env.JWT_SECRET
 	if (!secret) {
-		throw new Error("JWT_SECRET environment variable is not set")
+		throw new ConfigurationError("JWT_SECRET environment variable is not set")
 	}
 	return new TextEncoder().encode(secret)
 }
@@ -68,12 +69,12 @@ export async function verifyCreditToken(
 
 	const purchaseId = payload.sub
 	if (!purchaseId) {
-		throw new Error("Credit token missing purchase ID (subject)")
+		throw new AuthError("Credit token missing purchase ID (subject)")
 	}
 
 	const jti = payload.jti
 	if (!jti) {
-		throw new Error("Credit token missing token ID (jti)")
+		throw new AuthError("Credit token missing token ID (jti)")
 	}
 
 	return {
@@ -102,15 +103,17 @@ export async function useCredit(
 
 	// Guard: check if this specific token has already been consumed (race condition)
 	if (await isConsumed(payload.jti)) {
-		const replacementJti = await getReplacementJti(payload.jti)
-		throw new Error(
-			`This credit has already been consumed.${replacementJti ? ` Replacement token ID: ${replacementJti}` : ""} Please use the latest token.`
+		const replacementJti = await getConsumedValue(payload.jti)
+		throw new AppError(
+			`This credit has already been consumed.${replacementJti ? ` Replacement token ID: ${replacementJti}` : ""} Please use the latest token.`,
+			"This credit has already been consumed. Please use the latest token.",
 		)
 	}
 
 	if (payload.creditsUsed >= payload.creditsTotal) {
-		throw new Error(
-			`No credits remaining. Pack "${payload.packId}" had ${payload.creditsTotal} credits, all used.`
+		throw new AppError(
+			`No credits remaining. Pack "${payload.packId}" had ${payload.creditsTotal} credits, all used.`,
+			"No credits remaining for this purchase.",
 		)
 	}
 
@@ -130,8 +133,9 @@ export async function useCredit(
 	// Guard: mark as consumed — if already consumed by a concurrent request, this fails
 	const marked = await markConsumed(payload.jti, newPayload.jti, newToken)
 	if (!marked) {
-		throw new Error(
-			"Credit was consumed by another request. Please use the latest token."
+		throw new AppError(
+			"Credit was consumed by another request. Please use the latest token.",
+			"Credit was consumed by another request. Please use the latest token.",
 		)
 	}
 

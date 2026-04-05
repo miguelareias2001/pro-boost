@@ -15,7 +15,7 @@ import assert from "node:assert/strict"
 import {
 	isConsumed,
 	markConsumed,
-	getReplacementJti,
+	getConsumedValue,
 	getReplacementToken,
 	cleanup,
 } from "../lib/consumed-tokens"
@@ -27,74 +27,73 @@ function nextJti(): string {
 }
 
 describe("consumed-tokens: markConsumed", () => {
-	it("stores entry and returns true for a new JTI", () => {
+	it("stores entry and returns true for a new JTI", async () => {
 		const jti = nextJti()
 		const newJti = nextJti()
 
-		const result = markConsumed(jti, newJti)
+		const result = await markConsumed(jti, newJti)
 
 		assert.strictEqual(result, true, "markConsumed should return true for a new JTI")
-		assert.strictEqual(isConsumed(jti), true, "JTI should be marked as consumed")
+		assert.strictEqual(await isConsumed(jti), true, "JTI should be marked as consumed")
 	})
 
-	it("returns false for an already-consumed JTI (race condition detection)", () => {
+	it("returns false for an already-consumed JTI (race condition detection)", async () => {
 		const jti = nextJti()
 		const firstNewJti = nextJti()
 		const secondNewJti = nextJti()
 
-		const first = markConsumed(jti, firstNewJti)
-		const second = markConsumed(jti, secondNewJti)
+		const first = await markConsumed(jti, firstNewJti)
+		const second = await markConsumed(jti, secondNewJti)
 
 		assert.strictEqual(first, true, "First call should succeed")
 		assert.strictEqual(second, false, "Second call should fail — race condition detected")
 	})
 
-	it("stores newToken when provided", () => {
+	it("stores newToken when provided", async () => {
 		const jti = nextJti()
 		const newJti = nextJti()
 		const replacementJwt = "eyJhbGciOiJIUzI1NiJ9.replacement-token-payload"
 
-		markConsumed(jti, newJti, replacementJwt)
+		await markConsumed(jti, newJti, replacementJwt)
 
 		assert.strictEqual(
-			getReplacementToken(jti),
+			await getReplacementToken(jti),
 			replacementJwt,
 			"Stored replacement JWT should be retrievable"
 		)
 	})
 
-	it("succeeds without newToken (optional parameter)", () => {
+	it("succeeds without newToken — falls back to newJti as stored value", async () => {
 		const jti = nextJti()
 		const newJti = nextJti()
 
-		const result = markConsumed(jti, newJti)
+		const result = await markConsumed(jti, newJti)
 
 		assert.strictEqual(result, true, "Should succeed without newToken")
-		// getReplacementToken uses ?? null, so it returns null (not undefined)
-		// when no token was stored
+		// Without newToken, the value stored is newJti (via ?? fallback)
 		assert.strictEqual(
-			getReplacementToken(jti),
-			null,
-			"Replacement token should be null when not provided"
+			await getReplacementToken(jti),
+			newJti,
+			"Stored value should be newJti when no token provided"
 		)
 	})
 })
 
-describe("consumed-tokens: getReplacementJti", () => {
-	it("returns the newJti for a consumed token", () => {
+describe("consumed-tokens: getConsumedValue", () => {
+	it("returns the newJti for a consumed token", async () => {
 		const jti = nextJti()
 		const newJti = nextJti()
 
-		markConsumed(jti, newJti)
+		await markConsumed(jti, newJti)
 
-		assert.strictEqual(getReplacementJti(jti), newJti, "Should return the stored newJti")
+		assert.strictEqual(await getConsumedValue(jti), newJti, "Should return the stored newJti")
 	})
 
-	it("returns null for an unknown JTI", () => {
+	it("returns null for an unknown JTI", async () => {
 		const unknownJti = nextJti()
 
 		assert.strictEqual(
-			getReplacementJti(unknownJti),
+			await getConsumedValue(unknownJti),
 			null,
 			"Should return null for unknown JTI"
 		)
@@ -102,55 +101,55 @@ describe("consumed-tokens: getReplacementJti", () => {
 })
 
 describe("consumed-tokens: getReplacementToken", () => {
-	it("returns the stored JWT for a consumed token", () => {
+	it("returns the stored JWT for a consumed token", async () => {
 		const jti = nextJti()
 		const newJti = nextJti()
 		const jwt = "full-jwt-token-value"
 
-		markConsumed(jti, newJti, jwt)
+		await markConsumed(jti, newJti, jwt)
 
 		assert.strictEqual(
-			getReplacementToken(jti),
+			await getReplacementToken(jti),
 			jwt,
 			"Should return the stored replacement JWT"
 		)
 	})
 
-	it("returns null when no token was stored", () => {
+	it("returns newJti when no token was stored", async () => {
 		const jti = nextJti()
 		const newJti = nextJti()
 
-		markConsumed(jti, newJti) // No token provided
+		await markConsumed(jti, newJti) // No token provided
 
-		// getReplacementToken returns undefined from the optional field, which ?? coerces to null
-		const result = getReplacementToken(jti)
-		assert.strictEqual(result, null, "Should return null when no token was stored")
+		// Without newToken, the value stored is newJti (via ?? fallback)
+		const result = await getReplacementToken(jti)
+		assert.strictEqual(result, newJti, "Should return newJti when no token was stored")
 	})
 
-	it("returns null for an unknown JTI", () => {
-		const result = getReplacementToken("totally-unknown-jti")
+	it("returns null for an unknown JTI", async () => {
+		const result = await getReplacementToken("totally-unknown-jti")
 		assert.strictEqual(result, null, "Should return null for unknown JTI")
 	})
 })
 
 describe("consumed-tokens: isConsumed", () => {
-	it("returns false for unconsumed JTI", () => {
-		assert.strictEqual(isConsumed(nextJti()), false, "Unconsumed JTI should return false")
+	it("returns false for unconsumed JTI", async () => {
+		assert.strictEqual(await isConsumed(nextJti()), false, "Unconsumed JTI should return false")
 	})
 
-	it("returns true after markConsumed", () => {
+	it("returns true after markConsumed", async () => {
 		const jti = nextJti()
-		markConsumed(jti, nextJti())
+		await markConsumed(jti, nextJti())
 
-		assert.strictEqual(isConsumed(jti), true, "Should return true after marking consumed")
+		assert.strictEqual(await isConsumed(jti), true, "Should return true after marking consumed")
 	})
 
-	it("stays true after duplicate markConsumed attempt", () => {
+	it("stays true after duplicate markConsumed attempt", async () => {
 		const jti = nextJti()
-		markConsumed(jti, nextJti())
-		markConsumed(jti, nextJti()) // Duplicate — returns false but state unchanged
+		await markConsumed(jti, nextJti())
+		await markConsumed(jti, nextJti()) // Duplicate — returns false but state unchanged
 
-		assert.strictEqual(isConsumed(jti), true, "JTI remains consumed after duplicate attempt")
+		assert.strictEqual(await isConsumed(jti), true, "JTI remains consumed after duplicate attempt")
 	})
 })
 
