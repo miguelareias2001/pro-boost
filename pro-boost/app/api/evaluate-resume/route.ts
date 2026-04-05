@@ -1,6 +1,8 @@
 import Together from "together-ai";
 import { together, EVALUATION_MODEL, REASONING_DISABLED } from "@/lib/together-client";
 import { extractTextFromFile } from "@/lib/extract-text";
+import { verifyCreditToken, useCredit, getReplacementCreditToken, type CreditPayload } from "@/lib/credits"
+import { backupCreditUsage } from "@/lib/stripe-credits"
 
 import { type NextRequest, NextResponse } from "next/server"
 import type {
@@ -135,7 +137,26 @@ export const runtime = "nodejs"
 export const maxDuration = 300 // 5 minutes for Vercel/serverless
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  let creditToken: string | undefined
   try {
+    // --- Credit verification ---
+    const authHeader = req.headers.get("Authorization")
+    if (!authHeader?.startsWith("Bearer ")) {
+      return NextResponse.json({ error: "Credit token required. Please purchase credits to continue." }, { status: 401 })
+    }
+    creditToken = authHeader.substring(7)
+    let creditPayload: CreditPayload
+    try {
+      creditPayload = await verifyCreditToken(creditToken)
+    } catch {
+      return NextResponse.json({ error: "Invalid or expired credit token. Please recover your credits." }, { status: 401 })
+    }
+    if (creditPayload.creditsUsed >= creditPayload.creditsTotal) {
+      return NextResponse.json({ error: "No credits remaining. Please purchase a new credit pack." }, { status: 402 })
+    }
+
+    // --- Credit will be consumed AFTER successful AI work (lines moved below) ---
+
     const formData = await req.formData()
     const resumeFile = formData.get("resumeFile") as File | null
     const resumeText = formData.get("resumeText") as string | null
@@ -309,11 +330,16 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
 
     if (!jsonString) {
       return NextResponse.json(
-        { error: "Failed to parse model output as JSON.", raw: rawText },
+        {
+          error: "Failed to parse model output as JSON.",
+          raw: process.env.NODE_ENV !== "production" ? rawText : undefined,
+          creditToken,
+        },
         { status: 502 }
       )
     }
 
+    // --- Parse AI response BEFORE consuming credit ---
     const parsed: EnhancedEvaluateResumeResponse = JSON.parse(jsonString)
 
     // Compute overall score using weights
@@ -358,11 +384,51 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
       raw: process.env.NODE_ENV !== "production" ? jsonString : undefined,
     }
 
+    // --- Consume credit AFTER AI work + parsing succeed ---
+    let newToken: string = creditToken
+    let creditConsumed = false
+    try {
+      const creditResult = await useCredit(creditToken)
+      newToken = creditResult.newToken
+      creditConsumed = true
+      // Fire-and-forget Stripe backup
+      backupCreditUsage(creditPayload.purchaseId, creditPayload.creditsUsed + 1, creditPayload.packId, creditPayload.creditsTotal, creditPayload.email).catch(console.error)
+    } catch (creditError) {
+      // Credit consumption failed (e.g., race condition with concurrent request)
+      // The evaluation succeeded — try to recover the replacement token from the winner
+      console.error("Credit consumption failed after successful evaluation:", creditError)
+      const replacement = await getReplacementCreditToken(creditToken)
+      if (replacement) {
+        // A concurrent request won — use its already-consumed token
+        newToken = replacement
+        creditConsumed = true
+        console.log("Recovered replacement token from concurrent request")
+      } else {
+        // No replacement found — this is a genuine failure, don't return evaluation
+        // The credit was not consumed, so the user can retry freely
+        return NextResponse.json(
+          {
+            error: "Your evaluation was processed but credit could not be confirmed. Please try again — your credit has not been consumed.",
+            creditToken,
+          },
+          { status: 409 }
+        )
+      }
+    }
+
+    // Attach the credit token (always the consumed version — new or recovered replacement)
+    ;(response as any).creditToken = newToken
+
     return NextResponse.json(response)
   } catch (error) {
     console.error("Evaluation error:", error)
+    // Return original credit token so the client can retry without credit loss
+    // Credit was NOT consumed since consumption happens after AI work
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unknown error" },
+      { 
+        error: error instanceof Error ? error.message : "Unknown error",
+        creditToken: creditToken,
+      },
       { status: 500 }
     )
   }
