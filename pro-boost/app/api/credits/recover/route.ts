@@ -1,7 +1,7 @@
-import { type NextRequest, NextResponse } from "next/server"
+import { type NextRequest, NextResponse, connection } from "next/server"
 import Stripe from "stripe"
 import { mintCreditToken } from "@/lib/credits"
-import { rateLimit } from "@/lib/rate-limit"
+import { rateLimit, getClientIp } from "@/lib/rate-limit"
 import { acquireMintLock, releaseMintLock } from "@/lib/claim-lock"
 import type { PackId } from "@/lib/pricing"
 import { handleApiError } from "@/lib/errors"
@@ -12,19 +12,10 @@ const stripe = process.env.STRIPE_SECRET_KEY
 		})
 	: null
 
-/** Extract client IP from standard proxy headers */
-function getClientIp(req: NextRequest): string {
-	return (
-		req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-		|| req.headers.get("x-real-ip")
-		|| "unknown"
-	)
-}
-
 export async function POST(req: NextRequest) {
 	try {
 		// Rate limit by IP — 5 recovery attempts per hour
-		const clientIp = getClientIp(req)
+		const clientIp = getClientIp(req, { remoteAddress: (connection as any)?.remoteAddress })
 		const { allowed, retryAfterMs } = await rateLimit(
 			`recover:${clientIp}`,
 			5,

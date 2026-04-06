@@ -1,6 +1,7 @@
-import { type NextRequest, NextResponse } from "next/server"
+import { type NextRequest, NextResponse, connection } from "next/server"
 import Stripe from "stripe"
 import { getPackPriceInCents, type PackId, CREDIT_PACKS } from "@/lib/pricing"
+import { rateLimit, getClientIp } from "@/lib/rate-limit"
 import { handleApiError } from "@/lib/errors"
 
 const stripe = process.env.STRIPE_SECRET_KEY
@@ -11,6 +12,25 @@ const stripe = process.env.STRIPE_SECRET_KEY
 
 export async function POST(req: NextRequest) {
 	try {
+		// Rate limit by IP — 5 payment attempts per minute
+		const clientIp = getClientIp(req, { remoteAddress: (connection as any)?.remoteAddress })
+		const { allowed, retryAfterMs } = await rateLimit(
+			`payment-intent:${clientIp}`,
+			5,
+			60 * 1000
+		)
+
+		if (!allowed) {
+			const retryAfterSeconds = Math.ceil(retryAfterMs / 1000)
+			return NextResponse.json(
+				{ error: `Too many payment attempts. Please try again in ${retryAfterSeconds} seconds.` },
+				{
+					status: 429,
+					headers: { "Retry-After": String(retryAfterSeconds) },
+				}
+			)
+		}
+
 		// Guard: Stripe must be configured
 		if (!stripe) {
 			return NextResponse.json(
