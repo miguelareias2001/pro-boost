@@ -3,6 +3,7 @@ import Stripe from "stripe"
 import { getPackPriceInCents, type PackId, CREDIT_PACKS } from "@/lib/pricing"
 import { rateLimit, getClientIp } from "@/lib/rate-limit"
 import { handleApiError } from "@/lib/errors"
+import { verifyTurnstile } from "@/lib/turnstile"
 
 const stripe = process.env.STRIPE_SECRET_KEY
 	? new Stripe(process.env.STRIPE_SECRET_KEY, {
@@ -12,6 +13,20 @@ const stripe = process.env.STRIPE_SECRET_KEY
 
 export async function POST(req: NextRequest) {
 	try {
+		// Verify Turnstile CAPTCHA (skip if not configured — dev mode)
+		const turnstileToken = req.headers.get("x-turnstile-token")
+		const turnstileResult = await verifyTurnstile(
+			turnstileToken || "",
+			getClientIp(req, { remoteAddress: (connection as any)?.remoteAddress })
+		)
+
+		if (!turnstileResult.success) {
+			return NextResponse.json(
+				{ error: turnstileResult.error },
+				{ status: 400 }
+			)
+		}
+
 		// Rate limit by IP — 5 payment attempts per minute
 		const clientIp = getClientIp(req, { remoteAddress: (connection as any)?.remoteAddress })
 		const { allowed, retryAfterMs } = await rateLimit(
@@ -56,6 +71,38 @@ export async function POST(req: NextRequest) {
 			return NextResponse.json(
 				{ error: `Invalid credit pack: "${packId}". Available packs: ${Object.keys(CREDIT_PACKS).join(", ")}` },
 				{ status: 400 }
+			)
+		}
+
+		// Rate limit by email — 3 payment attempts per email per 5 minutes
+		const emailRateLimit = await rateLimit(
+			`payment-intent-email:${email.toLowerCase().trim()}`,
+			3,
+			5 * 60 * 1000
+		)
+
+		if (!emailRateLimit.allowed) {
+			const retryAfterSeconds = Math.ceil(emailRateLimit.retryAfterMs / 1000)
+			return NextResponse.json(
+				{ error: `Too many payment attempts for this email. Please try again in ${retryAfterSeconds} seconds.` },
+				{
+					status: 429,
+					headers: { "Retry-After": String(retryAfterSeconds) },
+				}
+			)
+		}
+
+		// Global rate limit — 100 payment intents per minute across all users
+		const globalRateLimit = await rateLimit(
+			"payment-intent:global",
+			100,
+			60 * 1000
+		)
+
+		if (!globalRateLimit.allowed) {
+			return NextResponse.json(
+				{ error: "Service is experiencing high demand. Please try again in a moment." },
+				{ status: 429 }
 			)
 		}
 

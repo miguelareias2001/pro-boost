@@ -14,6 +14,34 @@ import { Elements, CardElement, useStripe, useElements } from "@stripe/react-str
 import { CREDIT_PACKS, formatPrice, getPerCreditPrice, type PackId } from "@/lib/pricing"
 import { ArrowLeft, Shield, CheckCircle, Loader2 } from "lucide-react"
 
+/** Lazy-load Cloudflare Turnstile script, return ready state */
+function useTurnstile(): { ready: boolean; getToken: () => Promise<string | null> } {
+	const [ready, setReady] = useState(false)
+
+	// Load script on mount
+	if (typeof window !== "undefined" && !document.querySelector('script[src*="turnstile"]')) {
+		const script = document.createElement("script")
+		script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+		script.async = true
+		script.defer = true
+		script.onload = () => setReady(true)
+		document.head.appendChild(script)
+	}
+
+	const getToken = async (): Promise<string | null> => {
+		if (typeof window === "undefined" || !(window as any).turnstile) return null
+		try {
+			const el = document.getElementById("turnstile-container")
+			if (!el) return null
+			return await (window as any).turnstile.getResponse(el) as string | null
+		} catch {
+			return null
+		}
+	}
+
+	return { ready, getToken }
+}
+
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
 
 	function CardPaymentForm(props: {
@@ -26,6 +54,7 @@ const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!
 	const elements = useElements()
 	const [loading, setLoading] = useState(false)
 	const [error, setError] = useState<string | null>(null)
+	const { ready: turnstileReady, getToken: getTurnstileToken } = useTurnstile()
 
 	const handleFormSubmit = async (event: React.FormEvent) => {
 		event.preventDefault()
@@ -35,10 +64,16 @@ const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!
 		setError(null)
 
 		try {
+			// Get Turnstile CAPTCHA token (if available)
+			const turnstileToken = await getTurnstileToken()
+
 			// Step 1: Create PaymentIntent via backend (no JWT yet)
 			const response = await fetch("/api/create-payment-intent", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
+				headers: {
+					"Content-Type": "application/json",
+					...(turnstileToken && { "x-turnstile-token": turnstileToken }),
+				},
 				body: JSON.stringify({
 					packId: props.packId,
 					email: props.customerEmail,
@@ -126,6 +161,16 @@ const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!
 				className="p-3 border rounded-md bg-gray-100 dark:bg-gray-800"
 			/>
 			{error && <p className="text-red-600 text-sm">{error}</p>}
+			{/* Cloudflare Turnstile — invisible CAPTCHA */}
+			{process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (
+				<div
+					id="turnstile-container"
+					className="cf-turnstile"
+					data-sitekey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY}
+					data-callback="onTurnstileSuccess"
+					data-theme="light"
+				/>
+			)}
 			<Button type="submit" className="w-full" size="lg" disabled={loading || !stripe || !elements}>
 				{loading ? (
 					<>

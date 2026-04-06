@@ -1,0 +1,75 @@
+/**
+ * Cloudflare Turnstile CAPTCHA verification
+ *
+ * Verifies that the client is a real browser before processing
+ * sensitive operations like payment intent creation.
+ *
+ * Skips verification when TURNSTILE_SECRET_KEY is not configured
+ * (e.g. local development).
+ */
+
+interface TurnstileVerifyResponse {
+	success: boolean
+	"error-codes"?: string[]
+	challenge_ts?: string
+	hostname?: string
+}
+
+/**
+ * Verify a Turnstile token against Cloudflare's siteverify API.
+ * Returns `true` if the token is valid, `false` otherwise.
+ *
+ * Returns `true` silently if TURNSTILE_SECRET_KEY is not configured
+ * (graceful dev fallback).
+ */
+export async function verifyTurnstile(
+	token: string,
+	remoteip?: string
+): Promise<{ success: boolean; error?: string }> {
+	const secret = process.env.TURNSTILE_SECRET_KEY
+
+	// Graceful fallback: skip verification if not configured
+	if (!secret) {
+		console.warn("[Turnstile] TURNSTILE_SECRET_KEY not configured — skipping verification")
+		return { success: true }
+	}
+
+	if (!token) {
+		return { success: false, error: "Missing Turnstile token" }
+	}
+
+	try {
+		const body = new URLSearchParams({
+			secret,
+			response: token,
+			...(remoteip && { remoteip }),
+		})
+
+		const response = await fetch(
+			"https://challenges.cloudflare.com/turnstile/v0/siteverify",
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/x-www-form-urlencoded" },
+				body: body.toString(),
+			}
+		)
+
+		const result: TurnstileVerifyResponse = await response.json()
+
+		if (!result.success) {
+			console.warn("[Turnstile] Verification failed:", result["error-codes"])
+			return {
+				success: false,
+				error: "CAPTCHA verification failed. Please refresh and try again.",
+			}
+		}
+
+		return { success: true }
+	} catch (error) {
+		console.error("[Turnstile] Verification error:", error)
+		return {
+			success: false,
+			error: "CAPTCHA verification failed. Please try again.",
+		}
+	}
+}
