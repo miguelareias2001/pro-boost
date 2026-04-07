@@ -7,12 +7,18 @@
  *
  * Race condition protection: consumed-token tracking prevents the same JWT
  * from being used in concurrent requests (double-spending).
+ *
+ * Dual-failure edge case: if BOTH Vercel KV and Stripe are simultaneously
+ * unavailable, replay detection is weakened — KV falls back to a per-process
+ * in-memory map (lost on cold starts) and the Stripe cross-check returns null
+ * (fail-open). This is an acceptable tradeoff given the improbability of a
+ * simultaneous outage of two independent providers.
  */
 
 import { SignJWT, jwtVerify } from "jose"
 import type { PackId } from "./pricing"
 import { isConsumed, markConsumed, getConsumedValue, getReplacementToken, cleanup } from "./consumed-tokens"
-import { getStripeCreditsUsed } from "./stripe-credits"
+import { getStripeTokenState } from "./stripe-credits"
 import { AppError, AuthError, ConfigurationError } from "./errors"
 
 export interface CreditPayload {
@@ -96,7 +102,7 @@ export async function verifyCreditToken(
  */
 export async function useCredit(
 	token: string
-): Promise<{ newToken: string; creditsRemaining: number }> {
+): Promise<{ newToken: string; creditsRemaining: number; resolvedCreditsUsed: number }> {
 	// Trigger periodic cleanup of old consumed entries
 	cleanup()
 
@@ -114,13 +120,26 @@ export async function useCredit(
 	// Stripe cross-check: detect JWT replay when KV state was lost (cold start / outage)
 	// Stripe is the authoritative server-side counter; JWT is the fast client-side cache.
 	let resolvedCreditsUsed = payload.creditsUsed
-	const stripeCreditsUsed = await getStripeCreditsUsed(payload.purchaseId)
-	if (stripeCreditsUsed !== null && stripeCreditsUsed > payload.creditsUsed) {
-		// Replay detected — Stripe knows more credits were used than the JWT claims
+	const stripeState = await getStripeTokenState(payload.purchaseId)
+
+	// Exact JTI replay: this specific token was already consumed and backed up to Stripe
+	if (stripeState.lastConsumedJti === payload.jti) {
 		console.warn(
-			`[credits] Replay detected: Stripe credits_used (${stripeCreditsUsed}) > JWT credits_used (${payload.creditsUsed}) for PI ${payload.purchaseId}`
+			`[credits] Exact JTI replay detected: token jti=${payload.jti} was already consumed for PI ${payload.purchaseId}`
 		)
-		resolvedCreditsUsed = stripeCreditsUsed
+		const replacement = await getReplacementToken(payload.jti)
+		throw new AppError(
+			`This credit has already been consumed (Stripe confirmed).${replacement ? ` Replacement token ID: ${await getConsumedValue(payload.jti)}` : ""} Please use the latest token.`,
+			"This credit has already been consumed. Please use the latest token.",
+		)
+	}
+
+	// Credits replay: Stripe knows more credits were used than the JWT claims
+	if (stripeState.creditsUsed !== null && stripeState.creditsUsed > payload.creditsUsed) {
+		console.warn(
+			`[credits] Replay detected: Stripe credits_used (${stripeState.creditsUsed}) > JWT credits_used (${payload.creditsUsed}) for PI ${payload.purchaseId}`
+		)
+		resolvedCreditsUsed = stripeState.creditsUsed
 	}
 
 	if (resolvedCreditsUsed >= payload.creditsTotal) {
@@ -155,6 +174,7 @@ export async function useCredit(
 	return {
 		newToken,
 		creditsRemaining: updatedPayload.creditsTotal - updatedPayload.creditsUsed,
+		resolvedCreditsUsed,
 	}
 }
 
@@ -175,15 +195,31 @@ export async function getReplacementCreditToken(
 	}
 }
 
-/** Read the credit balance without consuming a credit */
+/**
+ * Read the credit balance without consuming a credit.
+ * Cross-checks Stripe metadata to return the authoritative balance.
+ * Falls back to JWT-only if Stripe is unavailable.
+ */
 export async function getCreditBalance(
 	token: string
 ): Promise<{ total: number; used: number; remaining: number }> {
 	const payload = await verifyCreditToken(token)
 
+	let creditsUsed = payload.creditsUsed
+	const creditsTotal = payload.creditsTotal
+
+	// Cross-check with Stripe (authoritative source of truth)
+	const stripeCreditsUsed = await getStripeTokenState(payload.purchaseId)
+	if (stripeCreditsUsed.creditsUsed !== null && stripeCreditsUsed.creditsUsed > creditsUsed) {
+		console.warn(
+			`[credits] getCreditBalance: Stripe credits_used (${stripeCreditsUsed.creditsUsed}) > JWT credits_used (${creditsUsed}) for PI ${payload.purchaseId}. Using Stripe count.`
+		)
+		creditsUsed = stripeCreditsUsed.creditsUsed
+	}
+
 	return {
-		total: payload.creditsTotal,
-		used: payload.creditsUsed,
-		remaining: payload.creditsTotal - payload.creditsUsed,
+		total: creditsTotal,
+		used: creditsUsed,
+		remaining: creditsTotal - creditsUsed,
 	}
 }

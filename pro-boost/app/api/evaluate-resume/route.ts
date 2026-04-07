@@ -3,7 +3,7 @@ import { together, EVALUATION_MODEL, REASONING_DISABLED } from "@/lib/together-c
 import { extractTextFromFile } from "@/lib/extract-text";
 import { verifyCreditToken, useCredit, getReplacementCreditToken, type CreditPayload } from "@/lib/credits"
 import { backupCreditUsage } from "@/lib/stripe-credits"
-import { handleApiError } from "@/lib/errors"
+import { handleApiError, PaymentError } from "@/lib/errors"
 
 import { type NextRequest, NextResponse } from "next/server"
 import type {
@@ -387,13 +387,39 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
 
     // --- Consume credit AFTER AI work + parsing succeed ---
     let newToken: string = creditToken
-    let creditConsumed = false
     try {
       const creditResult = await useCredit(creditToken)
       newToken = creditResult.newToken
-      creditConsumed = true
-      // Await Stripe backup so metadata is authoritative before response
-      await backupCreditUsage(creditPayload.purchaseId, creditPayload.creditsUsed + 1, creditPayload.packId, creditPayload.creditsTotal, creditPayload.email)
+
+      // Await Stripe backup so metadata is authoritative before response.
+      // Uses resolvedCreditsUsed from useCredit() (Stripe cross-checked) to prevent stale writes.
+      try {
+        const newPayload = await verifyCreditToken(newToken)
+        const backupResult = await backupCreditUsage(
+          creditPayload.purchaseId,
+          creditResult.resolvedCreditsUsed + 1,
+          creditPayload.packId,
+          creditPayload.creditsTotal,
+          creditPayload.email,
+          newPayload.jti,
+        )
+        if (!backupResult.ok) {
+          console.warn(`[evaluate-resume] Stripe backup skipped for PI ${creditPayload.purchaseId}`)
+        }
+      } catch (backupError) {
+        // Stripe backup failed — credit WAS consumed, but backup didn't persist.
+        // Log prominently for manual reconciliation; still return the evaluation.
+        if (backupError instanceof PaymentError) {
+          console.error(
+            `[CREDITS] Stripe backup failed for PI ${creditPayload.purchaseId}. Manual reconciliation may be needed.`,
+            backupError
+          )
+        } else {
+          console.error("[CREDITS] Unexpected error during backup:", backupError)
+        }
+        // Intentionally continue — the credit was consumed (newToken is valid),
+        // only the Stripe metadata backup failed.
+      }
     } catch (creditError) {
       // Credit consumption failed (e.g., race condition with concurrent request)
       // The evaluation succeeded — try to recover the replacement token from the winner
@@ -402,7 +428,6 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
       if (replacement) {
         // A concurrent request won — use its already-consumed token
         newToken = replacement
-        creditConsumed = true
         console.log("Recovered replacement token from concurrent request")
       } else {
         // No replacement found — this is a genuine failure, don't return evaluation

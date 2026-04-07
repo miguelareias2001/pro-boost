@@ -1,6 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { getCreditBalance, verifyCreditToken } from "@/lib/credits"
-import { getStripeCreditsUsed } from "@/lib/stripe-credits"
+import { getCreditBalance } from "@/lib/credits"
 import { handleApiError } from "@/lib/errors"
 
 export async function GET(req: NextRequest) {
@@ -16,26 +15,9 @@ export async function GET(req: NextRequest) {
 		}
 
 		const token = authHeader.substring(7)
-		const payload = await verifyCreditToken(token)
+		const balance = await getCreditBalance(token)
 
-		// Read JWT-based balance
-		let creditsUsed = payload.creditsUsed
-		const creditsTotal = payload.creditsTotal
-
-		// Cross-check with Stripe (authoritative source of truth)
-		const stripeCreditsUsed = await getStripeCreditsUsed(payload.purchaseId)
-		if (stripeCreditsUsed !== null && stripeCreditsUsed > creditsUsed) {
-			console.warn(
-				`[balance] Stripe credits_used (${stripeCreditsUsed}) > JWT credits_used (${creditsUsed}) for PI ${payload.purchaseId}. Using Stripe count.`
-			)
-			creditsUsed = stripeCreditsUsed
-		}
-
-		return NextResponse.json({
-			total: creditsTotal,
-			used: creditsUsed,
-			remaining: creditsTotal - creditsUsed,
-		})
+		return NextResponse.json(balance)
 	} catch (error) {
 		return handleApiError(error, "Balance check")
 	}
