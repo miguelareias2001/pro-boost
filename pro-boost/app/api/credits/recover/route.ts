@@ -153,7 +153,7 @@ export async function POST(req: NextRequest) {
 				})
 
 				await stripe.paymentIntents.update(paymentIntentId, {
-				metadata: { token_minted: "true", credit_token: creditToken },
+					metadata: { token_minted: "true", credit_token: creditToken },
 				})
 
 				return NextResponse.json({
@@ -172,7 +172,7 @@ export async function POST(req: NextRequest) {
 		// Token was already minted — recover from metadata
 		const packId = paymentIntent.metadata.pack_id as PackId
 		const creditsTotal = Number(paymentIntent.metadata.credits_total) || 0
-		const creditsUsed = Number(paymentIntent.metadata.credits_used) || 0
+		let creditsUsed = Math.floor(Number(paymentIntent.metadata.credits_used)) || 0
 
 		if (!packId || !creditsTotal) {
 			return NextResponse.json(
@@ -181,20 +181,39 @@ export async function POST(req: NextRequest) {
 			)
 		}
 
+		// Plausibility guard: clamp corrupted metadata to prevent credit inflation
+		if (creditsUsed > creditsTotal) {
+			console.error(
+				`[recover] Corrupted metadata for PI ${paymentIntentId}: credits_used=${creditsUsed} > credits_total=${creditsTotal}. Clamping.`
+			)
+			creditsUsed = creditsTotal
+		}
+
+		if (creditsUsed < 0 || creditsTotal <= 0) {
+			return NextResponse.json(
+				{ error: "Invalid credit metadata. Please contact support." },
+				{ status: 500 }
+			)
+		}
+
 		const creditToken = await mintCreditToken({
-		purchaseId: paymentIntent.id,
-		email: normalizedEmail,
-		packId,
-		creditsTotal,
-		creditsUsed,
+			purchaseId: paymentIntent.id,
+			email: normalizedEmail,
+			packId,
+			creditsTotal,
+			creditsUsed,
 		})
 
 		// Update Stripe metadata with fresh token for recovery consistency
-        await stripe.paymentIntents.update(paymentIntentId, {
-            metadata: { token_minted: "true", credit_token: creditToken },
-        })
+		await stripe.paymentIntents.update(paymentIntentId, {
+			metadata: {
+				...paymentIntent.metadata,
+				token_minted: "true",
+				credit_token: creditToken,
+			},
+		})
 
-        return NextResponse.json({
+		return NextResponse.json({
 			creditToken,
 			balance: {
 				total: creditsTotal,
