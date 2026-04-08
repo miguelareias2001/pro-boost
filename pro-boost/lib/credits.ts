@@ -16,7 +16,8 @@
  */
 
 import { SignJWT, jwtVerify } from "jose"
-import type { PackId } from "./pricing"
+import { z } from "zod"
+import { CREDIT_PACKS, type PackId } from "./pricing"
 import { isConsumed, markConsumed, getConsumedValue, getReplacementToken, cleanup } from "./consumed-tokens"
 import { getStripeTokenState } from "./stripe-credits"
 import { AppError, AuthError, ConfigurationError } from "./errors"
@@ -38,6 +39,24 @@ export interface CreditPayload {
 interface CreditPayloadWithJti extends CreditPayload {
 	jti: string
 }
+
+/** Pack IDs derived from CREDIT_PACKS for Zod enum validation */
+const PACK_IDS = Object.keys(CREDIT_PACKS) as [PackId, ...PackId[]]
+
+/**
+ * Validates the runtime shape of JWT payload claims before casting.
+ * Prevents tampered or malformed tokens from silently passing invalid data.
+ */
+export const CreditTokenPayloadSchema = z
+	.object({
+		email: z.string().min(1, "Email is required"),
+		packId: z.enum(PACK_IDS),
+		creditsTotal: z.number().int().positive("Credits total must be a positive integer"),
+		creditsUsed: z.number().int().nonnegative("Credits used must be a non-negative integer"),
+	})
+	.refine((data) => data.creditsUsed <= data.creditsTotal, {
+		message: "Credits used cannot exceed total credits",
+	})
 
 /** Credits are valid for 1 year from purchase */
 const JWT_EXPIRY = "365d"
@@ -84,13 +103,22 @@ export async function verifyCreditToken(
 		throw new AuthError("Credit token missing token ID (jti)")
 	}
 
+	const result = CreditTokenPayloadSchema.safeParse({
+		email: payload.email,
+		packId: payload.packId,
+		creditsTotal: payload.creditsTotal,
+		creditsUsed: payload.creditsUsed,
+	})
+
+	if (!result.success) {
+		const messages = result.error.issues.map((i) => i.message).join(", ")
+		throw new AuthError(`Credit token payload validation failed: ${messages}`)
+	}
+
 	return {
 		purchaseId,
-		email: payload.email as string,
-		packId: payload.packId as PackId,
-		creditsTotal: payload.creditsTotal as number,
-		creditsUsed: payload.creditsUsed as number,
 		jti,
+		...result.data,
 	}
 }
 
