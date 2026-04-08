@@ -5,8 +5,30 @@ import sanitizeHtml from "sanitize-html"
  * Used by both the API route and regression tests to prevent config drift.
  *
  * Blocks all XSS vectors: event handlers, javascript: URIs, SVG payloads,
- * iframes, data: URIs, and script tags via strict allowlist approach.
+ * iframes, data: URIs, script tags, and CSS url() exfiltration via strict
+ * allowlist approach with post-processing of style attributes.
  */
+
+/**
+ * Strips all `url()` function calls from a CSS style attribute value.
+ *
+ * Prevents exfiltration via `background-image: url(https://evil.com/track)`,
+ * `list-style-image: url(...)`, and similar CSS-based data theft vectors.
+ * Legitimate inline styles (colors, fonts, spacing) are preserved.
+ */
+export function stripCssUrlFunctions(style: string): string {
+  if (!style) return style
+
+  const cleaned = style
+    .replace(/url\s*\(\s*(['"]?)[^)]*\1\s*\)/gi, "")
+    .replace(/\s*;\s*;/g, ";")
+    .replace(/^\s*;\s*/, "")
+    .replace(/\s*;\s*$/, "")
+    .trim()
+
+  return cleaned || ""
+}
+
 export const SANITIZE_CONFIG: sanitizeHtml.IOptions = {
   allowedTags: [
     // Document structure
@@ -36,6 +58,12 @@ export const SANITIZE_CONFIG: sanitizeHtml.IOptions = {
     "html": ["lang"],
   },
   transformTags: {
+    "*": (tagName: string, attribs: sanitizeHtml.Attributes) => {
+      if (attribs.style) {
+        attribs.style = stripCssUrlFunctions(attribs.style)
+      }
+      return { tagName, attribs }
+    },
     "a": sanitizeHtml.simpleTransform("a", {
       target: "_blank",
       rel: "noopener noreferrer",

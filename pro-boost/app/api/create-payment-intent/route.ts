@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
 		// Guard: valid pack
 		if (!(packId in CREDIT_PACKS)) {
 			return NextResponse.json(
-				{ error: `Invalid credit pack: "${packId}". Available packs: ${Object.keys(CREDIT_PACKS).join(", ")}` },
+				{ error: "Invalid credit pack selected. Please choose a valid option." },
 				{ status: 400 }
 			)
 		}

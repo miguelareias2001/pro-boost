@@ -7,10 +7,12 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Mail, Loader2, CheckCircle, ArrowRight, Receipt } from "lucide-react"
+import { Mail, Loader2, CheckCircle, ArrowRight, Receipt, RotateCcw } from "lucide-react"
 
 interface RecoveryResult {
 	balance: { total: number; used: number; remaining: number }
+	/** True if the token was recovered from a stuck "claiming:" state */
+	recovered?: boolean
 }
 
 export function CreditRecovery() {
@@ -48,7 +50,7 @@ export function CreditRecovery() {
 
 			// Store recovered token
 			localStorage.setItem("creditToken", data.creditToken)
-			setResult({ balance: data.balance })
+			setResult({ balance: data.balance, recovered: data.recovered })
 		} catch {
 			setError("Network error. Please check your connection and try again.")
 		} finally {
@@ -63,6 +65,12 @@ export function CreditRecovery() {
 					<div className="flex items-center gap-2 text-green-700 dark:text-green-300">
 						<CheckCircle className="h-5 w-5" />
 						<span className="font-semibold">Credits Recovered!</span>
+						{result.recovered && (
+							<span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+								<RotateCcw className="h-3 w-3" />
+								Recovered from pending state
+							</span>
+						)}
 					</div>
 					<div className="text-sm space-y-1">
 						<p>Total credits: <span className="font-medium">{result.balance.total}</span></p>

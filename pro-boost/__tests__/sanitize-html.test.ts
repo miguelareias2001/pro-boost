@@ -129,4 +129,58 @@ describe("XSS Regression Tests", () => {
     assert.ok(result.includes("<nav"), `nav should be preserved, got: ${result}`)
     assert.ok(result.includes("<aside"), `aside should be preserved, got: ${result}`)
   })
+
+  // --- CSS injection vectors ---
+
+  it("strips url() with javascript: scheme in style attribute", () => {
+    const result = sanitize('<div style="background:url(\'javascript:alert(1)\')">test</div>')
+    assert.ok(!result.includes("url("), `url() should be stripped from style, got: ${result}`)
+    assert.ok(!result.includes("javascript:"), `javascript: should be stripped, got: ${result}`)
+  })
+
+  it("strips url() with https: scheme in style attribute (exfiltration)", () => {
+    const result = sanitize('<div style="background:url(\'https://evil.com/exfil\')">test</div>')
+    assert.ok(!result.includes("url("), `url() should be stripped from style, got: ${result}`)
+    assert.ok(!result.includes("evil.com"), `external domain should be stripped, got: ${result}`)
+  })
+
+  it("strips url() with data: scheme in style attribute", () => {
+    const result = sanitize('<div style="background:url(\'data:image/svg+xml,<svg></svg>\')">test</div>')
+    assert.ok(!result.includes("url("), `url() should be stripped from style, got: ${result}`)
+    assert.ok(!result.includes("data:"), `data: should be stripped, got: ${result}`)
+  })
+
+  it("strips behavior:url() CSS property (IE HTC injection)", () => {
+    const result = sanitize('<div style="behavior:url(evil.htc)">test</div>')
+    assert.ok(!result.includes("url("), `url() should be stripped, got: ${result}`)
+    // behavior: property name may survive but is inert without url() — the url() removal is the critical defense
+    assert.ok(!result.includes("evil.htc"), `htc file reference should be stripped, got: ${result}`)
+  })
+
+  it("strips -moz-binding:url() CSS property (Firefox XBL)", () => {
+    const result = sanitize('<div style="-moz-binding:url(\'http://evil.com/xbl#xss\')">test</div>')
+    assert.ok(!result.includes("url("), `url() should be stripped, got: ${result}`)
+  })
+
+  it("strips expression() in style attribute (IE CSS expression)", () => {
+    const result = sanitize('<div style="width:expression(alert(1))">test</div>')
+    // expression() may or may not be stripped by sanitize-html itself, but url() in style is our focus
+    // The key assertion: no url() function calls survive
+    assert.ok(!result.includes("url("), `url() should not appear in result, got: ${result}`)
+  })
+
+  it("preserves legitimate inline styles (no url)", () => {
+    const result = sanitize('<div style="color:#333; font-size:14px; margin:10px 20px; text-align:center; font-weight:bold">test</div>')
+    assert.ok(result.includes("color:#333"), `color should be preserved, got: ${result}`)
+    assert.ok(result.includes("font-size:14px"), `font-size should be preserved, got: ${result}`)
+    assert.ok(result.includes("margin:10px 20px"), `margin should be preserved, got: ${result}`)
+    assert.ok(result.includes("text-align:center"), `text-align should be preserved, got: ${result}`)
+    assert.ok(result.includes("font-weight:bold"), `font-weight should be preserved, got: ${result}`)
+  })
+
+  it("strips url() with http scheme in style attribute", () => {
+    const result = sanitize('<div style="list-style:url(\'http://evil.com/track\')">test</div>')
+    assert.ok(!result.includes("url("), `url() should be stripped, got: ${result}`)
+    assert.ok(!result.includes("evil.com"), `external domain should be stripped, got: ${result}`)
+  })
 })

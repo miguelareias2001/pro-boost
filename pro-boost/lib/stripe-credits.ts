@@ -8,6 +8,9 @@
 
 import Stripe from "stripe"
 import { PaymentError } from "./errors"
+import { acquireMintLock, releaseMintLock } from "./claim-lock"
+import { mintCreditToken } from "./credits"
+import type { PackId } from "./pricing"
 
 const stripe = process.env.STRIPE_SECRET_KEY
 	? new Stripe(process.env.STRIPE_SECRET_KEY, {
@@ -21,6 +24,8 @@ export interface StripeCreditRecord {
 	packId: string
 	creditsTotal: number
 	creditsUsed: number
+	/** True if this record was recovered from a stuck "claiming:" state */
+	recovered?: boolean
 }
 
 /** State retrieved from Stripe for cross-checking JWT replay */
@@ -116,8 +121,9 @@ export async function backupCreditUsage(
  * Searches PaymentIntents with matching metadata and returns
  * them sorted newest-first.
  *
- * Only returns confirmed purchases (token_minted === "true")
- * to prevent recovery of unconfirmed payments.
+ * Handles both confirmed purchases (token_minted === "true") and
+ * stuck claiming states (token_minted starts with "claiming:").
+ * Stuck records are recovered inline via CAS mint-flow.
  */
 export async function recoverCreditsByEmail(
 	email: string
@@ -129,36 +135,156 @@ export async function recoverCreditsByEmail(
 			limit: 100,
 		})
 
-		const creditRecords: StripeCreditRecord[] = []
+		const finalized: StripeCreditRecord[] = []
+		const stuck: Stripe.PaymentIntent[] = []
 
 		for (const pi of paymentIntents.data) {
-			if (
-				pi.metadata.type === "credit_pack" &&
-				pi.metadata.customer_email === email &&
-				pi.status === "succeeded" &&
-				pi.metadata.token_minted === "true"
-			) {
-				creditRecords.push({
+			const isCreditPack = pi.metadata.type === "credit_pack"
+			const matchesEmail = pi.metadata.customer_email === email
+			const isSucceeded = pi.status === "succeeded"
+
+			if (!isCreditPack || !matchesEmail || !isSucceeded) continue
+
+			if (pi.metadata.token_minted === "true") {
+				finalized.push({
 					paymentIntentId: pi.id,
 					email,
 					packId: pi.metadata.pack_id,
 					creditsTotal: Number(pi.metadata.credits_total) || 0,
 					creditsUsed: Number(pi.metadata.credits_used) || 0,
 				})
+			} else if (pi.metadata.token_minted?.startsWith("claiming:")) {
+				stuck.push(pi)
 			}
 		}
 
-		// Sort newest first (Stripe list returns newest first by default,
-		// but we sort explicitly for clarity)
-		creditRecords.sort((a, b) => b.paymentIntentId.localeCompare(a.paymentIntentId))
+		// Attempt inline CAS recovery for each stuck record
+		const recovered = await recoverStuckRecords(stuck, email)
 
-		return creditRecords
+		// Merge and sort newest-first
+		const allRecords = [...finalized, ...recovered]
+		allRecords.sort((a, b) => b.paymentIntentId.localeCompare(a.paymentIntentId))
+
+		return allRecords
 	} catch (error) {
 		console.error(
 			`[stripe-credits] Failed to recover credits for ${email}:`,
 			error
 		)
 		return []
+	}
+}
+
+/**
+ * Attempt CAS recovery on PaymentIntents stuck in "claiming:" state.
+ * Logs errors but never throws — returns whatever was successfully recovered.
+ */
+async function recoverStuckRecords(
+	stuckIntents: Stripe.PaymentIntent[],
+	email: string
+): Promise<StripeCreditRecord[]> {
+	if (stuckIntents.length === 0) return []
+
+	const recovered: StripeCreditRecord[] = []
+
+	for (const pi of stuckIntents) {
+		try {
+			const record = await attemptClaimingRecovery(pi, email)
+			if (record) recovered.push(record)
+		} catch (error) {
+			console.error(
+				`[stripe-credits] Recovery failed for stuck PI ${pi.id}:`,
+				error
+			)
+		}
+	}
+
+	return recovered
+}
+
+/**
+ * Execute the full CAS mint-flow for a single stuck PaymentIntent.
+ * Returns the recovered record, or null if the claim was lost.
+ */
+async function attemptClaimingRecovery(
+	pi: Stripe.PaymentIntent,
+	email: string
+): Promise<StripeCreditRecord | null> {
+	if (!stripe) return null
+
+	// Step 1: Acquire the mint lock
+	const locked = await acquireMintLock(pi.id)
+	if (!locked) {
+		console.warn(
+			`[stripe-credits] Cannot acquire lock for stuck PI ${pi.id} — another process may be handling it`
+		)
+		return null
+	}
+
+	try {
+		// Step 2: Write our own claimId via CAS
+		const claimId = crypto.randomUUID()
+		await stripe.paymentIntents.update(pi.id, {
+			metadata: { token_minted: `claiming:${claimId}` },
+		})
+
+		// Step 3: Re-read to verify our claimId won the race
+		const claimed = await stripe.paymentIntents.retrieve(pi.id)
+
+		// Another process finalized it while we were writing
+		if (claimed.metadata.token_minted === "true") {
+			return {
+				paymentIntentId: claimed.id,
+				email,
+				packId: claimed.metadata.pack_id,
+				creditsTotal: Number(claimed.metadata.credits_total) || 0,
+				creditsUsed: Number(claimed.metadata.credits_used) || 0,
+			}
+		}
+
+		// Another claimId won — we lost the race
+		if (claimed.metadata.token_minted !== `claiming:${claimId}`) {
+			console.warn(
+				`[stripe-credits] Lost CAS race for stuck PI ${pi.id} — another process claimed it`
+			)
+			return null
+		}
+
+		// Step 4: We won — extract metadata and mint the token
+		const packId = claimed.metadata.pack_id as PackId
+		const creditsTotal = Number(claimed.metadata.credits_total) || 0
+		const customerEmail = claimed.metadata.customer_email
+
+		if (!packId || !customerEmail || !creditsTotal) {
+			console.error(
+				`[stripe-credits] Incomplete metadata on stuck PI ${pi.id} — cannot recover`
+			)
+			return null
+		}
+
+		const creditToken = await mintCreditToken({
+			purchaseId: claimed.id,
+			email: customerEmail,
+			packId,
+			creditsTotal,
+			creditsUsed: 0,
+		})
+
+		// Step 5: Finalize — mark as minted with the new token
+		await stripe.paymentIntents.update(pi.id, {
+			metadata: { token_minted: "true", credit_token: creditToken },
+		})
+
+		return {
+			paymentIntentId: claimed.id,
+			email: customerEmail,
+			packId,
+			creditsTotal,
+			creditsUsed: 0,
+			recovered: true,
+		}
+	} finally {
+		await releaseMintLock(pi.id)
 	}
 }
 

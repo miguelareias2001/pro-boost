@@ -12,7 +12,19 @@ let kvAvailable: boolean | null = null
 let lastCheck = 0
 const CHECK_INTERVAL = 30_000 // re-check every 30s
 
-/** In-memory fallback stores */
+/**
+ * In-memory fallback stores.
+ *
+ * ⚠️ SECURITY TRADE-OFF: When KV is unavailable, the in-memory fallback
+ * is per-process — each serverless instance maintains its own isolated Map.
+ * This means token deduplication (consumed-tokens) and rate limiting are
+ * only effective within a single instance. Cross-instance replay attacks
+ * and rate limit bypasses become possible during KV outages.
+ *
+ * This is an accepted trade-off: graceful degradation (app stays functional)
+ * is preferred over hard failure (all requests rejected). The KV circuit
+ * breaker re-checks availability every 30 seconds and recovers automatically.
+ */
 const memoryFallback = new Map<string, { value: string; expiresAt?: number }>()
 
 async function isKvAvailable(): Promise<boolean> {

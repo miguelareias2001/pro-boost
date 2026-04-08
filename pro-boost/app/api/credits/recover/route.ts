@@ -99,6 +99,7 @@ export async function POST(req: NextRequest) {
 		// If token was never minted (edge case: confirm endpoint wasn't called), mint it now
 		// Uses the same three-phase atomic claim pattern as confirm endpoint
 		const minted = paymentIntent.metadata.token_minted
+		const wasStuck = minted?.startsWith("claiming:")
 		if (minted !== "true") {
 			const packId = paymentIntent.metadata.pack_id as PackId
 			const creditsTotal = Number(paymentIntent.metadata.credits_total) || 0
@@ -154,6 +155,7 @@ export async function POST(req: NextRequest) {
 						used: 0,
 						remaining: creditsTotal,
 					},
+					recovered: wasStuck === true,
 				})
 			} finally {
 				await releaseMintLock(paymentIntentId)
@@ -211,6 +213,7 @@ export async function POST(req: NextRequest) {
 				used: creditsUsed,
 				remaining: creditsTotal - creditsUsed,
 			},
+			recovered: false,
 		})
 	} catch (error) {
 		return handleApiError(error, "Credit recovery")
