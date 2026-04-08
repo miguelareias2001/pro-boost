@@ -12,6 +12,7 @@ import { CreditBalance } from "@/components/credit-balance"
 import { loadStripe } from "@stripe/stripe-js"
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js"
 import { CREDIT_PACKS, formatPrice, getPerCreditPrice, type PackId } from "@/lib/pricing"
+import { validateEmail } from "@/lib/validate-email"
 import { ArrowLeft, Shield, CheckCircle, Loader2 } from "lucide-react"
 
 /** Lazy-load Cloudflare Turnstile script, return ready state */
@@ -235,7 +236,7 @@ function CheckoutPageContent() {
 		)
 	}
 
-	const formReady = customerName.trim().length > 0 && customerEmail.trim().length > 0 && customerEmail.includes("@")
+	const formReady = customerName.trim().length > 0 && validateEmail(customerEmail).valid
 
 	return (
 		<div className="min-h-screen bg-gray-50 dark:bg-gray-900 py-8">

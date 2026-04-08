@@ -4,6 +4,7 @@ import { getPackPriceInCents, type PackId, CREDIT_PACKS } from "@/lib/pricing"
 import { rateLimit, getClientIp } from "@/lib/rate-limit"
 import { handleApiError } from "@/lib/errors"
 import { verifyTurnstile } from "@/lib/turnstile"
+import { validateEmail } from "@/lib/validate-email"
 
 const stripe = process.env.STRIPE_SECRET_KEY
 	? new Stripe(process.env.STRIPE_SECRET_KEY, {
@@ -59,12 +60,22 @@ export async function POST(req: NextRequest) {
 		const { packId, email, fullName } = body as { packId: string; email?: string; fullName?: string }
 
 		// Guard: required fields
-		if (!packId || !email || !fullName) {
+		if (!packId || !fullName) {
 			return NextResponse.json(
-				{ error: "Missing required fields: packId, email, and fullName are required." },
+				{ error: "Missing required fields: packId and fullName are required." },
 				{ status: 400 }
 			)
 		}
+
+		// Guard: valid email format
+		const emailCheck = validateEmail(email)
+		if (!emailCheck.valid) {
+			return NextResponse.json(
+				{ error: emailCheck.error || "Invalid email address." },
+				{ status: 400 }
+			)
+		}
+		const validatedEmail = emailCheck.normalized
 
 		// Guard: valid pack
 		if (!(packId in CREDIT_PACKS)) {
@@ -76,7 +87,7 @@ export async function POST(req: NextRequest) {
 
 		// Rate limit by email — 3 payment attempts per email per 5 minutes
 		const emailRateLimit = await rateLimit(
-			`payment-intent-email:${email.toLowerCase().trim()}`,
+			`payment-intent-email:${validatedEmail}`,
 			3,
 			5 * 60 * 1000
 		)
@@ -120,7 +131,7 @@ export async function POST(req: NextRequest) {
 				pack_id: validPackId,
 				credits_total: String(pack.credits),
 				credits_used: "0",
-				customer_email: email,
+				customer_email: validatedEmail,
 				customer_name: fullName,
 			},
 		})

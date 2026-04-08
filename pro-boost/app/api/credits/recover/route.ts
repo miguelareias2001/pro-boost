@@ -5,6 +5,7 @@ import { rateLimit, getClientIp } from "@/lib/rate-limit"
 import { acquireMintLock, releaseMintLock } from "@/lib/claim-lock"
 import type { PackId } from "@/lib/pricing"
 import { handleApiError } from "@/lib/errors"
+import { validateEmail } from "@/lib/validate-email"
 
 const stripe = process.env.STRIPE_SECRET_KEY
 	? new Stripe(process.env.STRIPE_SECRET_KEY, {
@@ -44,13 +45,15 @@ export async function POST(req: NextRequest) {
 		const body = await req.json()
 		const { email, paymentIntentId } = body as { email?: string; paymentIntentId?: string }
 
-		// Guard: both fields are required
-		if (!email || typeof email !== "string") {
+		// Guard: valid email format (replaces previous weak includes check)
+		const emailCheck = validateEmail(email)
+		if (!emailCheck.valid) {
 			return NextResponse.json(
-				{ error: "Email address is required for credit recovery." },
+				{ error: emailCheck.error || "A valid email address is required." },
 				{ status: 400 }
 			)
 		}
+		const normalizedEmail = emailCheck.normalized
 
 		if (!paymentIntentId || typeof paymentIntentId !== "string") {
 			return NextResponse.json(
@@ -58,16 +61,6 @@ export async function POST(req: NextRequest) {
 				{ status: 400 }
 			)
 		}
-
-		// Guard: basic email format check
-		if (!email.includes("@") || !email.includes(".")) {
-			return NextResponse.json(
-				{ error: "Please provide a valid email address." },
-				{ status: 400 }
-			)
-		}
-
-		const normalizedEmail = email.trim().toLowerCase()
 
 		// Retrieve the specific PaymentIntent from Stripe
 		const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId)
