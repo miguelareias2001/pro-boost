@@ -367,6 +367,7 @@ function EvaluatePageContent() {
 							className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:bg-gray-800 dark:border-gray-700"
 							value={seniority}
 							onChange={(e) => setSeniority(e.target.value as typeof seniority)}
+							aria-label="Select seniority level"
 						>
 							<option value="">Seniority (optional)</option>
 							<option value="junior">Junior</option>

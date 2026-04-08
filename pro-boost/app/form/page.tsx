@@ -525,7 +525,7 @@ export default function FormPage() {
                         className="bg-blue-100 dark:bg-blue-900 px-3 py-1 rounded-full text-sm flex items-center gap-2"
                       >
                         {skill}
-                        <button onClick={() => removeSkill(index)} className="text-red-500 hover:text-red-700 ml-1">
+                        <button onClick={() => removeSkill(index)} className="text-red-500 hover:text-red-700 ml-1" aria-label={`Remove skill: ${skill}`}>
                           <X className="h-3 w-3" />
                         </button>
                       </div>

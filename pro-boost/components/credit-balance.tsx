@@ -60,7 +60,7 @@ export function CreditBalance() {
 	return (
 		<Popover>
 			<PopoverTrigger asChild>
-				<button className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-blue-100 to-purple-100 dark:from-blue-900/30 dark:to-purple-900/30 text-sm font-medium hover:shadow-md transition-shadow cursor-pointer border border-blue-200 dark:border-blue-800">
+				<button aria-label="View credit balance" className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-blue-100 to-purple-100 dark:from-blue-900/30 dark:to-purple-900/30 text-sm font-medium hover:shadow-md transition-shadow cursor-pointer border border-blue-200 dark:border-blue-800">
 					<Target className="h-4 w-4 text-blue-600 dark:text-blue-400" />
 					<span className="text-blue-700 dark:text-blue-300">{balance.remaining} credit{balance.remaining !== 1 ? "s" : ""}</span>
 				</button>

@@ -78,6 +78,18 @@ export function ScoreOverview({ response }: ScoreOverviewProps) {
     return "bg-red-500"
   }
 
+  function getAtsDescription(score: number): string {
+    if (score >= 80) return "Excellent ATS compatibility"
+    if (score >= 60) return "Good ATS compatibility"
+    return "Needs ATS optimization"
+  }
+
+  function getRoleAlignmentDescription(score: number): string {
+    if (score >= 80) return "Excellent match for target role"
+    if (score >= 60) return "Good alignment with target role"
+    return "Consider tailoring for this role"
+  }
+
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
       {/* Overall Score */}
@@ -89,8 +101,15 @@ export function ScoreOverview({ response }: ScoreOverviewProps) {
             <span className="text-sm font-medium text-muted-foreground">Overall Score</span>
           </div>
           <div className="flex items-center justify-center my-6">
-            <div className="relative">
-              <svg className="w-32 h-32 transform -rotate-90">
+            <div
+              className="relative"
+              role="progressbar"
+              aria-valuenow={response.overallScore}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Overall resume score"
+            >
+              <svg className="w-32 h-32 transform -rotate-90" aria-hidden="true">
                 <circle
                   cx="64"
                   cy="64"
@@ -115,11 +134,14 @@ export function ScoreOverview({ response }: ScoreOverviewProps) {
                   }}
                 />
               </svg>
-              <div className="absolute inset-0 flex items-center justify-center">
+              <div className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
                 <span className={`text-3xl font-bold ${getScoreColor(animatedScore)}`}>
                   {animatedScore}
                 </span>
               </div>
+              <span className="sr-only">
+                {response.overallScore} out of 100, {getReadinessLabel(response.readinessLevel)}
+              </span>
             </div>
           </div>
           <div className="text-center">
@@ -139,8 +161,15 @@ export function ScoreOverview({ response }: ScoreOverviewProps) {
             <span className="text-sm font-medium text-muted-foreground">ATS Score</span>
           </div>
           <div className="flex items-center justify-center my-6">
-            <div className="relative">
-              <svg className="w-32 h-32 transform -rotate-90">
+            <div
+              className="relative"
+              role="progressbar"
+              aria-valuenow={response.atsScore}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="ATS compatibility score"
+            >
+              <svg className="w-32 h-32 transform -rotate-90" aria-hidden="true">
                 <circle
                   cx="64"
                   cy="64"
@@ -165,17 +194,20 @@ export function ScoreOverview({ response }: ScoreOverviewProps) {
                   }}
                 />
               </svg>
-              <div className="absolute inset-0 flex items-center justify-center">
+              <div className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
                 <span className="text-3xl font-bold text-green-600 dark:text-green-400">
                   {response.atsScore}
                 </span>
               </div>
+              <span className="sr-only">
+                {response.atsScore} out of 100, {getAtsDescription(response.atsScore)}
+              </span>
             </div>
           </div>
           <div className="text-center">
             <Progress value={response.atsScore} className="h-2" />
             <p className="text-xs text-muted-foreground mt-2">
-              {response.atsScore >= 80 ? "Excellent ATS compatibility" : response.atsScore >= 60 ? "Good ATS compatibility" : "Needs ATS optimization"}
+              {getAtsDescription(response.atsScore)}
             </p>
           </div>
         </div>
@@ -191,8 +223,15 @@ export function ScoreOverview({ response }: ScoreOverviewProps) {
               <span className="text-sm font-medium text-muted-foreground">Role Alignment</span>
             </div>
             <div className="flex items-center justify-center my-6">
-              <div className="relative">
-                <svg className="w-32 h-32 transform -rotate-90">
+              <div
+                className="relative"
+                role="progressbar"
+                aria-valuenow={response.roleAlignment}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Role alignment score"
+              >
+                <svg className="w-32 h-32 transform -rotate-90" aria-hidden="true">
                   <circle
                     cx="64"
                     cy="64"
@@ -217,17 +256,20 @@ export function ScoreOverview({ response }: ScoreOverviewProps) {
                     }}
                   />
                 </svg>
-                <div className="absolute inset-0 flex items-center justify-center">
+                <div className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
                   <span className="text-3xl font-bold text-purple-600 dark:text-purple-400">
                     {response.roleAlignment}
                   </span>
                 </div>
+                <span className="sr-only">
+                  {response.roleAlignment} out of 100, {getRoleAlignmentDescription(response.roleAlignment)}
+                </span>
               </div>
             </div>
             <div className="text-center">
               <Progress value={response.roleAlignment} className="h-2" />
               <p className="text-xs text-muted-foreground mt-2">
-                {response.roleAlignment >= 80 ? "Excellent match for target role" : response.roleAlignment >= 60 ? "Good alignment with target role" : "Consider tailoring for this role"}
+                {getRoleAlignmentDescription(response.roleAlignment)}
               </p>
             </div>
           </div>
