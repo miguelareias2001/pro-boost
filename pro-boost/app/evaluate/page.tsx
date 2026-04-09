@@ -47,6 +47,7 @@ function EvaluatePageContent() {
 	const [evaluationError, setEvaluationError] = useState<string | null>(null)
 	const [isEvalQuotaError, setIsEvalQuotaError] = useState(false)
 	const [fileError, setFileError] = useState<string | null>(null)
+	const [csrfToken, setCsrfToken] = useState<string | null>(null)
 
 	// Load credit token and fetch balance on mount
 	useEffect(() => {
@@ -87,6 +88,12 @@ function EvaluatePageContent() {
 			.finally(() => {
 				setBalanceLoading(false)
 			})
+
+		// Fetch CSRF token for POST requests
+		fetch("/api/csrf-token")
+			.then((res) => res.json())
+			.then((data) => setCsrfToken(data.token))
+			.catch(() => {})
 	}, [])
 
 	const updateCreditToken = (newToken: string) => {
@@ -134,7 +141,10 @@ function EvaluatePageContent() {
 		try {
 			const res = await fetch("/api/evaluate-resume", {
 				method: "POST",
-				headers: { Authorization: `Bearer ${creditToken}` },
+				headers: {
+					Authorization: `Bearer ${creditToken}`,
+					...(csrfToken && { "x-csrf-token": csrfToken }),
+				},
 				body: formData,
 			})
 

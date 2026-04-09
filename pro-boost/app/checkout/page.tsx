@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, Suspense } from "react"
+import { useState, useEffect, Suspense } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -56,6 +56,15 @@ const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!
 	const [loading, setLoading] = useState(false)
 	const [error, setError] = useState<string | null>(null)
 	const { ready: turnstileReady, getToken: getTurnstileToken } = useTurnstile()
+	const [csrfToken, setCsrfToken] = useState<string | null>(null)
+
+	// Fetch CSRF token on mount
+	useEffect(() => {
+		fetch("/api/csrf-token")
+			.then((res) => res.json())
+			.then((data) => setCsrfToken(data.token))
+			.catch(() => {})
+	}, [])
 
 	const handleFormSubmit = async (event: React.FormEvent) => {
 		event.preventDefault()
@@ -74,6 +83,7 @@ const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!
 				headers: {
 					"Content-Type": "application/json",
 					...(turnstileToken && { "x-turnstile-token": turnstileToken }),
+					...(csrfToken && { "x-csrf-token": csrfToken }),
 				},
 				body: JSON.stringify({
 					packId: props.packId,
@@ -119,9 +129,12 @@ const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!
 				try {
 					const confirmResponse = await fetch("/api/credits/confirm", {
 						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({
-							paymentIntentId: paymentResult.paymentIntent.id,
+						headers: {
+						"Content-Type": "application/json",
+						...(csrfToken && { "x-csrf-token": csrfToken }),
+					},
+					body: JSON.stringify({
+						paymentIntentId: paymentResult.paymentIntent.id,
 						}),
 					})
 

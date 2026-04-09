@@ -44,6 +44,7 @@ export default function GeneratePage() {
 	const [quotaError, setQuotaError] = useState(false)
 	const generationStartedRef = useRef(false)
 	const [evaluationContext, setEvaluationContext] = useState<EvaluationSummary | null>(null)
+	const [csrfToken, setCsrfToken] = useState<string | null>(null)
 
 	useEffect(() => {
 		// Guard: credit token required
@@ -81,6 +82,12 @@ export default function GeneratePage() {
 		if (evalSummary) {
 			setEvaluationContext(evalSummary)
 		}
+
+		// Fetch CSRF token for POST requests
+		fetch("/api/csrf-token")
+			.then((res) => res.json())
+			.then((data) => setCsrfToken(data.token))
+			.catch(() => {})
 	}, [router])
 
 	const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -101,6 +108,7 @@ export default function GeneratePage() {
 					headers: {
 						"Content-Type": "application/json",
 						Authorization: `Bearer ${creditToken}`,
+						...(csrfToken && { "x-csrf-token": csrfToken }),
 					},
 					body: JSON.stringify({
 						type: "resume",
@@ -164,7 +172,7 @@ export default function GeneratePage() {
 
 		setCurrentStep("Generation complete!")
 		setIsComplete(true)
-	}, [selectedStyles, formData, evaluationContext, creditToken])
+	}, [selectedStyles, formData, evaluationContext, creditToken, csrfToken])
 
 	useEffect(() => {
 		if (selectedStyles.length > 0 && formData && creditToken && !generationStartedRef.current) {
