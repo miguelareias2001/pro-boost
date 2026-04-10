@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import Stripe from "stripe"
+import { stripe } from "@/lib/stripe"
 
 /**
  * Cron job: Cancel abandoned PaymentIntents
@@ -16,12 +16,6 @@ export async function GET(req: Request) {
 	if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 	}
-
-	const stripe = process.env.STRIPE_SECRET_KEY
-		? new Stripe(process.env.STRIPE_SECRET_KEY, {
-				apiVersion: "2025-08-27.basil",
-			})
-		: null
 
 	if (!stripe) {
 		return NextResponse.json({ error: "Stripe not configured" }, { status: 500 })

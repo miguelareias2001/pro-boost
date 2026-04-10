@@ -16,17 +16,8 @@ export function CreditBalance() {
 	const [loading, setLoading] = useState(true)
 
 	const fetchBalance = useCallback(async () => {
-		const token = localStorage.getItem("creditToken")
-		if (!token) {
-			setBalance(null)
-			setLoading(false)
-			return
-		}
-
 		try {
-			const res = await fetch("/api/credits/balance", {
-				headers: { Authorization: `Bearer ${token}` },
-			})
+			const res = await fetch("/api/credits/balance")
 
 			if (!res.ok) {
 				setBalance(null)

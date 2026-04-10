@@ -1,191 +1,172 @@
-# Pro Boost - AI Document Generator
+# Pro Boost — AI Resume Optimizer
 
-An AI-powered SaaS application that generates professional resumes, business cards, and email signatures using Google's Gemini AI with Stripe payment processing.
+Credit-based resume evaluation and optimization service powered by Together AI. Upload your resume, get an AI-powered evaluation across 10 criteria, then generate an improved version ready for download.
 
-![Next.js](https://img.shields.io/badge/Next.js-15.5.9-black)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue)
-![AI](https://img.shields.io/badge/AI-Google%20Gemini-orange)
-![Railway](https://img.shields.io/badge/Deploy-Railway-0B0D0E)
+![Next.js](https://img.shields.io/badge/Next.js-15.5.14-black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9.3-blue)
+![React](https://img.shields.io/badge/React-18.3.1-61DAFB)
+![AI](https://img.shields.io/badge/AI-Together%20AI%20%7C%20Qwen3.5-9B-purple)
+![Payments](https://img.shields.io/badge/Payments-Stripe-635BFF)
+![Deploy](https://img.shields.io/badge/Deploy-Vercel-000)
 
-## What Pro Boost Does
+## Features
 
-Generates three types of professional documents with AI-powered content:
+- **Credit-based system** — Buy credit packs, spend 1 credit per evaluation + generation cycle
+- **AI resume evaluation** — 10 weighted criteria with radar chart visualization
+- **AI resume generation** — Improved resume from evaluation context, 6 professional styles
+- **PDF upload & download** — Upload PDF resumes for evaluation, download generated resumes as PDF
+- **Stripe payments** — Secure checkout with credit pack pricing in EUR
+- **Dark mode** — System-aware light/dark theme via `next-themes`
+- **Security hardened** — CSRF protection, rate limiting, HTML sanitization, JWT credit tokens
+- **Responsive** — Mobile-friendly UI with shadcn/ui components
 
-| Document | Format | Price | Variations |
-|----------|--------|-------|-----------|
-| **Resume** | PDF | €4.99 | 3 per style |
-| **Business Card** | HTML | €3.99 | 3 per style |
-| **Email Signature** | HTML | €3.99 | 3 per style |
+## 3-Step Workflow
 
-**Features:**
-- 6 professional style templates
-- 3 AI-generated variations per style
-- Real-time document generation using Google Gemini 2.0 Flash
-- Secure Stripe payment processing
-- Dark/light theme support
-- Bonus: Resume evaluation tool (€3.99)
+```
+1. Buy Credits        2. Evaluate Resume       3. Generate Resume
+   ┌─────────┐          ┌──────────────┐         ┌────────────────┐
+   │ Homepage │──────►   │ /evaluate    │──────►  │ /generate      │
+   │ /pricing │          │ Upload PDF   │         │ AI-improved    │
+   │ /checkout│          │ or paste text│         │ PDF download   │
+   └─────────┘          └──────────────┘         └────────────────┘
+   Select pack           AI evaluates across      AI generates improved
+   Stripe payment        10 weighted criteria     resume (no extra credit)
+```
 
----
+1. **Buy Credits** — Choose a credit pack on the homepage or `/pricing`, complete payment via Stripe at `/checkout`
+2. **Evaluate Resume** — Upload a PDF or paste text at `/evaluate`; AI scores it across 10 criteria and returns detailed feedback (consumes 1 credit)
+3. **Generate Resume** — AI generates an improved resume using the evaluation context at `/generate`; download as PDF (no additional credit consumed)
+
+## Credit Pack Pricing
+
+| Pack | Credits | Price (EUR) | Per-Credit | Savings |
+|------|---------|-------------|------------|---------|
+| Trial | 1 | €2.00 | €2.00 | — |
+| Starter | 3 | €5.99 | €2.00 | — |
+| Standard | 10 | €17.99 | €1.80 | 10% |
+| Professional | 25 | €39.99 | €1.60 | 20% |
+
+Each credit = 1 resume evaluation + 1 improved resume generation.
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|------------|
+| **Frontend** | Next.js ^15.5.14, React ^18.3.1, TypeScript ^5.9.3, Tailwind CSS, shadcn/ui |
+| **Backend** | Node.js, Next.js API Routes |
+| **AI** | Together AI (together-ai ^0.39.0) with Qwen/Qwen3.5-9B |
+| **Payments** | Stripe ^22.0.0 (EUR) |
+| **Validation** | Zod ^3.25.76 |
+| **Security** | jose ^6.2.2 (JWT), sanitize-html ^2.17.2, CSRF double-submit |
+| **Rate Limiting** | @vercel/kv ^3.0.0 (Redis-backed) |
+| **Charts** | recharts 2.15.0 |
+| **PDF** | jspdf (client-side generation), unpdf ^1.4.0 (extraction), mammoth ^1.12.0 (DOCX) |
+| **Theming** | next-themes |
+| **Notifications** | sonner ^1.7.4 |
+| **Deployment** | Vercel (primary) |
 
 ## Quick Start
 
-### Setup (5 minutes)
-
 ```bash
-# Clone and navigate
+# Clone the repository
 git clone https://github.com/miguelareias2001/personal-branding-package.git
 cd personal-branding-package/pro-boost
 
 # Install dependencies
 npm install
 
-# Configure environment variables
+# Set up environment variables
 cp .env.example .env.local
-# Edit .env.local with your API keys (see docs/SETUP.md)
+# Edit .env.local — see docs/SETUP.md for all required keys
 
 # Start development server
 npm run dev
 ```
 
-Visit http://localhost:3000 to access to app.
+Visit http://localhost:3000 to access the app.
 
-### Get API Keys
+### Required API Keys
 
-- **Google Gemini:** https://makersuite.google.com/app/apikey
-- **Stripe:** https://dashboard.stripe.com/apikeys (use test keys for development)
+- **Together AI:** https://api.together.ai — for resume evaluation and generation
+- **Stripe:** https://dashboard.stripe.com/apikeys — for payment processing
 
-See [SETUP.md](docs/SETUP.md) for detailed configuration instructions.
-
----
+See [docs/SETUP.md](docs/SETUP.md) for complete configuration instructions.
 
 ## Documentation
 
-### For Getting Started
-- **[SETUP.md](pro-boost/docs/SETUP.md)** - Complete local setup and configuration guide
+| Document | Description |
+|----------|-------------|
+| [docs/SETUP.md](docs/SETUP.md) | Local setup, environment variables, project structure |
+| [docs/API.md](docs/API.md) | Complete API reference for all 9 endpoints |
+| [docs/DEPLOYMENT-RAILWAY.md](docs/DEPLOYMENT-RAILWAY.md) | Vercel and Railway deployment guides |
+| [pro-boost/docs/](pro-boost/docs/) | Feature-specific domain documentation |
 
-### For Using Application
-- **[Workflow Documentation](pro-boost/docs/)** - Step-by-step user workflow with 8 detailed guides
-- **[API.md](docs/API.md)** - API endpoint reference for integrations
-
-### For Deploying
-- **[DEPLOYMENT-RAILWAY.md](pro-boost/docs/DEPLOYMENT-RAILWAY.md)** - Complete Railway deployment guide (recommended)
-
-### For Development
-- **[pro-boost/docs/00-INDEX.md](pro-boost/docs/00-INDEX.md)** - Technical architecture and file structure
-- **[pro-boost/docs/](pro-boost/docs/)** - Feature-specific domain documentation
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|-------|------------|
-| **Frontend** | Next.js 15.5.9, React 18.3.1, TypeScript 5.9.2, Tailwind CSS, shadcn/ui |
-| **Backend** | Node.js, Next.js API Routes |
-| **AI** | Google Gemini 2.0 Flash |
-| **Payments** | Stripe (EUR) |
-| **Utilities** | jsPDF (PDF generation), React Hook Form, Zod (validation) |
-| **Theming** | next-themes (dark/light mode) |
-| **Deployment** | Railway, Vercel, or any Node.js platform |
-
----
-
-## Project Structure
-
-```
-pro-boost/                    # Main application directory
-├── app/
-│   ├── api/
-│   │   ├── generate-document/        # AI document generation
-│   │   └── create-payment-intent/    # Stripe payments
-│   ├── checkout/, form/, styles/     # User flow pages
-│   ├── generate/                     # Document generation & download
-│   ├── layout.tsx                    # Root layout
-│   └── page.tsx                      # Homepage
-├── components/                       # React components
-├── lib/                              # Utilities
-└── docs/                             # Feature documentation
-```
-
-See [pro-boost/docs/00-INDEX.md](pro-boost/docs/00-INDEX.md) for detailed architecture.
-
----
-
-## Development Workflow
+## npm Scripts
 
 ```bash
-# Start development server
-npm run dev          # http://localhost:3000
-
-# Build for production
-npm run build        # ~30 seconds
-
-# Run linting
-npm run lint         # TypeScript & ESLint
-
-# Start production server
-npm start
+npm run dev       # Start development server (localhost:3000)
+npm run build     # Build for production
+npm start         # Start production server
+npm run lint      # Run ESLint
 ```
 
 ## Deployment
 
-Deploy to production on Railway (recommended):
+**Vercel** (recommended) — native support for KV, cron jobs, and edge functions:
 
 ```bash
-# 1. Push to GitHub
-git push origin main
-
-# 2. Railway auto-deploys from GitHub
-# See DEPLOYMENT-RAILWAY.md for step-by-step instructions
+# Push to GitHub, then import in Vercel dashboard
+# See docs/DEPLOYMENT-RAILWAY.md for step-by-step
 ```
 
-Alternative platforms: Vercel, Netlify, DigitalOcean, AWS, GCP, Azure.
+**Railway** (alternative) — note that @vercel/kv features degrade to in-memory fallback.
 
----
+See [docs/DEPLOYMENT-RAILWAY.md](docs/DEPLOYMENT-RAILWAY.md) for detailed deployment instructions for both platforms.
 
-## Key Features
+## Project Structure
 
-### User Workflow
-1. Select document types (Resume, Business Card, Email Signature)
-2. Fill personal/professional information
-3. Choose design styles (1-3 options)
-4. Complete Stripe payment
-5. AI generates documents in real-time
-6. Download generated files
+```
+pro-boost/
+├── app/
+│   ├── page.tsx                    # Home — credit packs + CTA
+│   ├── layout.tsx                  # Root layout (ThemeProvider, ErrorBoundary)
+│   ├── evaluate/page.tsx           # Resume upload + evaluation results
+│   ├── generate/page.tsx           # AI resume generation + PDF download
+│   ├── checkout/page.tsx           # Stripe payment + Turnstile CAPTCHA
+│   ├── pricing/page.tsx            # Standalone pricing page
+│   ├── api/
+│   │   ├── generate-document/      # AI resume generation endpoint
+│   │   ├── evaluate-resume/        # Resume evaluation endpoint
+│   │   ├── create-payment-intent/  # Stripe PaymentIntent creation
+│   │   ├── credits/                # Credit balance, confirm, recover
+│   │   ├── webhooks/stripe/        # Stripe webhook handler
+│   │   ├── csrf-token/             # CSRF token issuance
+│   │   └── cron/                   # Scheduled cleanup jobs
+│   └── privacy-policy/ terms/ cookies/ imprint/  # Legal pages
+├── components/                     # React components (credit-balance, radar chart, etc.)
+├── lib/                            # Core logic (Together AI client, credits, pricing, etc.)
+├── middleware.ts                   # CSRF middleware
+├── next.config.mjs                 # Security headers
+└── vercel.json                     # Cron job configuration
+```
 
-### Bonus: Resume Evaluation
-- Upload PDF/DOC/DOCX resume
-- AI analyzes against 8 criteria
-- Get actionable improvement suggestions
-- Price: €3.99 per evaluation (flat fee)
+## Evaluation Criteria (10 Dimensions)
 
-### Styling System
-- 6 professional templates: Modern, Classic, Creative, Minimal, Corporate, Vibrant
-- Each template generates 3 unique variations
-- Fully customizable via CSS variables
+| Criterion | Weight |
+|-----------|--------|
+| Formatting & Readability | 10% |
+| Structure & Sections | 10% |
+| Achievement Orientation | 12% |
+| Quantification & Metrics | 10% |
+| Skills Relevance & Keywords | 12% |
+| Tailoring to Target Role | 10% |
+| ATS Optimization | 8% |
+| Clarity & Conciseness | 10% |
+| Consistency & Grammar | 9% |
+| Professional Branding | 9% |
 
----
+Scoring: each criterion 0–10, overall 0–100 (weighted). Readiness levels: not-ready (<50), needs-work (50–69), good (70–84), excellent (85+).
 
-## Database & Storage
+## License
 
-Currently stateless (no database required). Documents are:
-- Generated on-demand via AI
-- Temporarily stored in memory
-- Delivered directly to user's browser
-
-If you need to store documents:
-- Add PostgreSQL via Railway or similar
-- Update API endpoints to persist files
-- See [pro-boost/docs/04-AI-DOCUMENT-GENERATION.md](pro-boost/docs/04-AI-DOCUMENT-GENERATION.md)
-
----
-
-## Troubleshooting
-
-**Setup issues?** → See [SETUP.md](pro-boost/docs/SETUP.md#troubleshooting)
-
-**Deployment issues?** → See [DEPLOYMENT-RAILWAY.md](pro-boost/docs/DEPLOYMENT-RAILWAY.md#troubleshooting)
-
-**Development questions?** → See [pro-boost/docs/](pro-boost/docs/)
-
-**API questions?** → See [API.md](docs/API.md)
+Private project. All rights reserved.

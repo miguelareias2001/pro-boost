@@ -2,6 +2,7 @@ import Together from "together-ai";
 import { together, EVALUATION_MODEL, REASONING_DISABLED } from "@/lib/together-client";
 import { extractTextFromFile } from "@/lib/extract-text";
 import { verifyCreditToken, useCredit, getReplacementCreditToken, type CreditPayload } from "@/lib/credits"
+import { setCreditCookie, getCreditCookie, clearCreditCookie } from "@/lib/credit-cookie"
 import { backupCreditUsage } from "@/lib/stripe-credits"
 import { handleApiError, PaymentError } from "@/lib/errors"
 
@@ -11,6 +12,7 @@ import type {
   EnhancedEvaluateResumeResponse,
   EvaluationCriterion,
 } from "@/lib/types"
+import { validateCsrfRequest } from "@/lib/csrf-middleware"
 
 function defaultCriteria(): EvaluationCriterion[] {
   return [
@@ -140,17 +142,31 @@ export const maxDuration = 300 // 5 minutes for Vercel/serverless
 export async function POST(req: NextRequest): Promise<NextResponse> {
   let creditToken: string | undefined
   try {
-    // --- Credit verification ---
-    const authHeader = req.headers.get("Authorization")
-    if (!authHeader?.startsWith("Bearer ")) {
-      return NextResponse.json({ error: "Credit token required. Please purchase credits to continue." }, { status: 401 })
+    // CSRF validation (was previously in Edge middleware)
+    const csrfResult = validateCsrfRequest(req)
+    if (!csrfResult.valid) {
+      return NextResponse.json({ error: csrfResult.error }, { status: 403 })
     }
-    creditToken = authHeader.substring(7)
+
+    // --- Credit verification ---
+    // Read token from HttpOnly cookie (preferred) or Authorization header (fallback for migration)
+    creditToken = getCreditCookie(req) ?? (() => {
+      const authHeader = req.headers.get("Authorization")
+      return authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : undefined
+    })()
+
+    if (!creditToken) {
+      const response = NextResponse.json({ error: "Credit token required. Please purchase credits to continue." }, { status: 401 })
+      clearCreditCookie(response)
+      return response
+    }
     let creditPayload: CreditPayload
     try {
       creditPayload = await verifyCreditToken(creditToken)
     } catch {
-      return NextResponse.json({ error: "Invalid or expired credit token. Please recover your credits." }, { status: 401 })
+      const response = NextResponse.json({ error: "Invalid or expired credit token. Please recover your credits." }, { status: 401 })
+      clearCreditCookie(response)
+      return response
     }
     if (creditPayload.creditsUsed >= creditPayload.creditsTotal) {
       return NextResponse.json({ error: "No credits remaining. Please purchase a new credit pack." }, { status: 402 })
@@ -330,7 +346,7 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
     }
 
     if (!jsonString) {
-      return NextResponse.json(
+      const errResponse = NextResponse.json(
         {
           error: "Failed to process evaluation results",
           raw: process.env.NODE_ENV !== "production" ? rawText : undefined,
@@ -338,6 +354,8 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
         },
         { status: 502 }
       )
+      // Credit was not consumed — keep cookie as-is
+      return errResponse
     }
 
     // --- Parse AI response BEFORE consuming credit ---
@@ -432,20 +450,23 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
       } else {
         // No replacement found — this is a genuine failure, don't return evaluation
         // The credit was not consumed, so the user can retry freely
-        return NextResponse.json(
+        const conflictResponse = NextResponse.json(
           {
             error: "Your evaluation was processed but credit could not be confirmed. Please try again — your credit has not been consumed.",
             creditToken,
           },
           { status: 409 }
         )
+        return conflictResponse
       }
     }
 
     // Attach the credit token (always the consumed version — new or recovered replacement)
     ;(response as any).creditToken = newToken
 
-    return NextResponse.json(response)
+    const nextResponse = NextResponse.json(response)
+    setCreditCookie(nextResponse, newToken)
+    return nextResponse
   } catch (error) {
     return handleApiError(error, "Resume evaluation")
   }

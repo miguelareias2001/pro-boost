@@ -1,487 +1,268 @@
-# Domain 6: Document Download & Generation Results
+# Domain 6: Resume Generation & Download
 
 ## Overview
-The Document Download & Generation Results phase is where users receive their generated documents. After successful payment, the AI generates all selected documents in all chosen styles, and users can view and download each one.
 
-## Files Involved
-- **`app/generate/page.tsx`**: Generation and download UI (738 lines)
-- **`lib/types.ts`**: `GeneratedFile` type definition
+After purchasing credits and completing an evaluation, users can generate optimized resumes. The AI (Together AI, Qwen/Qwen3.5-9B) returns **HTML content** (not PDF). The client-side code then converts this HTML into downloadable PDFs using jsPDF with six visual themes. An HTML preview is available via a sandboxed iframe.
 
-## Data Structures
+**This app only generates resumes.** There is no multi-document type support (no business cards, no email signatures).
 
-### GeneratedFile Interface
-```typescript
-export interface GeneratedFile {
-  id: string                  // Unique ID (e.g., "resume-modern")
-  type: DocumentType          // Document type
-  style: StyleType            // Style variant
-  variation: number           // Always 1 (single per style)
-  filename: string            // For download (e.g., "resume-modern.html")
-  content: string             // Raw HTML or PDF content
-  format: "pdf" | "html"      // File format
-  size: string                // Human-readable size (e.g., "45 KB")
-}
-```
+## Key Files
+
+| File | Purpose |
+|------|---------|
+| `app/generate/page.tsx` | Generation page — triggers AI, previews, converts to PDF, downloads |
+| `app/api/generate-document/route.ts` | AI generation API (Together AI) |
+| `lib/together-client.ts` | Together AI client config, model constants |
+| `lib/types.ts` | `GeneratedFile`, `GenerateDocumentResponse` types |
+| `lib/evaluate/summary.ts` | Loads evaluation context from localStorage |
+
+## AI Provider
+
+- **Provider**: Together AI (`together-ai` SDK)
+- **Model**: `Qwen/Qwen3.5-9B` (configurable via `TOGETHER_MODEL_GENERATION`)
+- **Reasoning disabled**: Qwen3.5 is a hybrid thinking model that puts output in `message.reasoning` instead of `message.content` by default. Structured-output calls set `{ reasoning: { enabled: false } }`.
+- **Timeout**: 180 seconds per attempt, max 1 retry
 
 ## Generation Flow
 
-### Initialization
-```typescript
-useEffect(() => {
-  // Retrieve saved data from previous steps
-  const savedStyles = localStorage.getItem("selectedStyles")
-  const savedFormData = localStorage.getItem("formData")
-  
-  if (savedStyles) setSelectedStyles(JSON.parse(savedStyles))
-  if (savedFormData) setFormData(JSON.parse(savedFormData))
-}, [])
+### Page Initialization (`/generate`)
 
-// Start generation when data is loaded
-useEffect(() => {
-  if (formData && selectedStyles.length > 0 && !generationStartedRef.current) {
-    generationStartedRef.current = true
-    startGeneration()
-  }
-}, [formData, selectedStyles])
+```
+1. Fetch /api/credits/balance → verify valid credits
+   → 401 or failure: redirect to /evaluate
+2. Load selectedStyles from localStorage (fallback: ["modern"])
+3. Load formData from localStorage
+4. Load evaluationContext from localStorage (from prior evaluation)
+5. Fetch CSRF token from /api/csrf-token
+6. Auto-start generation when all data is ready
 ```
 
 ### Generation Loop
+
+The page generates one resume per selected style sequentially:
+
 ```typescript
-const startGeneration = useCallback(async () => {
-  const totalFiles = selectedTypes.length * selectedStyles.length
-  let completedFiles = 0
-  
-  for (const type of selectedTypes) {
-    for (const style of selectedStyles) {
-      // Update UI
-      setCurrentStep(`Generating ${type} - ${style}`)
-      
-      try {
-        // Call generation API
-        const response = await fetch("/api/generate-document", {
-          method: "POST",
-          body: JSON.stringify({ type, formData, style })
-        })
-        
-        const { content, error } = await response.json()
-        
-        if (error) {
-          setError(`Failed to generate ${type} in ${style} style`)
-          continue
-        }
-        
-        // Create file object
-        const file: GeneratedFile = {
-          id: `${type}-${style}`,
-          type,
-          style,
-          variation: 1,
-          filename: `${type}-${style}.${getExtension(type)}`,
-          content,
-          format: type === "resume" ? "pdf" : "html",
-          size: calculateSize(content)
-        }
-        
-        // Store file
-        setGeneratedFiles(prev => [...prev, file])
-        
-        // Update progress
-        completedFiles++
-        setProgress((completedFiles / totalFiles) * 100)
-        
-      } catch (error) {
-        setError(`Error generating ${type}`)
-      }
-    }
-  }
-  
-  // Mark complete
-  setIsComplete(true)
-})
-```
-
-## UI Layout
-
-### Generation Status Section (While Generating)
-
-```tsx
-<Card>
-  <CardHeader>
-    <CardTitle>Generating Your Documents</CardTitle>
-  </CardHeader>
-  <CardContent className="space-y-4">
-    {/* Progress bar */}
-    <Progress value={progress} className="h-2" />
-    
-    {/* Current step description */}
-    <div className="flex items-center gap-2">
-      <Loader2 className="animate-spin" />
-      <span>{currentStep}</span>
-    </div>
-    
-    {/* Progress text */}
-    <p className="text-sm text-gray-600">
-      {completedCount} of {totalCount} documents generated
-    </p>
-  </CardContent>
-</Card>
-```
-
-### Results Section (After Generation)
-
-#### Success View
-```tsx
-<div className="space-y-6">
-  <div className="text-center">
-    <CheckCircle className="h-16 w-16 text-green-600 mx-auto mb-4" />
-    <h1 className="text-3xl font-bold">Documents Ready!</h1>
-    <p className="text-gray-600">All {generatedFiles.length} documents generated successfully</p>
-  </div>
-  
-  {/* File list below */}
-</div>
-```
-
-#### Error View
-```tsx
-{error && (
-  <Alert variant="destructive">
-    <AlertCircle className="h-4 w-4" />
-    <AlertDescription>{error}</AlertDescription>
-  </Alert>
-)}
-```
-
-### Document Cards
-
-Each generated file displayed as a card:
-
-```tsx
-<Card key={file.id} className="hover:shadow-lg transition-shadow">
-  <CardHeader>
-    <div className="flex items-center justify-between">
-      <div className="flex items-center gap-3">
-        {/* Icon based on type */}
-        <FileText className="h-5 w-5" />
-        
-        <div>
-          <CardTitle className="capitalize">
-            {file.type.replace("-", " ")} - {styles[file.style]}
-          </CardTitle>
-          <CardDescription>{file.size}</CardDescription>
-        </div>
-      </div>
-      
-      {/* Download button */}
-      <Button onClick={() => downloadFile(file)}>
-        <Download className="h-4 w-4 mr-2" />
-        Download
-      </Button>
-    </div>
-  </CardHeader>
-</Card>
-```
-
-### Grouping by Document Type
-
-Files organized by category for clarity:
-
-```
-┌─ Resume
-│  ├─ Resume - Modern (45 KB) [Download]
-│  ├─ Resume - Classic (48 KB) [Download]
-│  └─ Resume - Creative (52 KB) [Download]
-│
-├─ Business Card
-│  ├─ Business Card - Modern (8 KB) [Download]
-│  └─ Business Card - Vibrant (9 KB) [Download]
-│
-└─ Email Signature
-   └─ Email Signature - Modern (12 KB) [Download]
-```
-
-## Download Implementation
-
-### Download Function
-```typescript
-const downloadFile = (file: GeneratedFile) => {
-  // Create blob from content
-  const blob = new Blob([file.content], {
-    type: file.format === "pdf" ? "application/pdf" : "text/html"
+for (const style of selectedStyles) {
+  // 1. POST /api/generate-document
+  const response = await fetch("/api/generate-document", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-csrf-token": csrfToken,
+    },
+    body: JSON.stringify({
+      type: "resume",
+      formData,
+      style,
+      evaluationContext,   // Passed so AI addresses weak areas
+    }),
   })
-  
-  // Create download link
-  const url = window.URL.createObjectURL(blob)
+
+  // 2. Handle auth failure (expired JWT)
+  if (response.status === 401) {
+    router.push("/evaluate?reason=expired")
+    return
+  }
+
+  // 3. Parse result
+  const result = await response.json()
+
+  // 4. Create file object (content is HTML from AI)
+  const file: GeneratedFile = {
+    id: `resume-${style}`,
+    type: "resume",
+    style,
+    variation: 1,
+    filename: `resume-${style}.pdf`,
+    content: result.content,     // HTML string from AI
+    format: "pdf",               // Intended final format
+    size: `${Math.round(result.content.length / 1024)} KB`,
+  }
+}
+```
+
+**Key difference from legacy docs**: The AI returns HTML, not PDF. The `format: "pdf"` indicates the intended output format after client-side conversion.
+
+### Evaluation Context Integration
+
+If the user completed an evaluation on `/evaluate`, its summary is loaded from localStorage and passed to the generation API. This allows the AI to:
+- Address specific weak areas identified in the evaluation
+- Add missing keywords flagged during evaluation
+- Focus on the top weaknesses shown in the UI
+
+The evaluation insights card is displayed at the top of the generate page showing the evaluation score, top weaknesses, and missing keywords.
+
+## Client-Side PDF Generation (jsPDF)
+
+When the user clicks **Download**, the HTML content is converted to PDF client-side using jsPDF — not server-side.
+
+### Six Theme Configurations
+
+```typescript
+const themes: Record<StyleType, ThemeConfig> = {
+  modern:     { primary: [59, 130, 246],  font: "helvetica", headingCase: "uppercase", headerFill: true  },
+  classic:    { primary: [31, 41, 55],    font: "times",     headingCase: "title",     headerFill: false },
+  creative:   { primary: [124, 58, 237],  font: "helvetica", headingCase: "uppercase", headerFill: true  },
+  minimal:    { primary: [0, 0, 0],       font: "helvetica", headingCase: "uppercase", headerFill: false },
+  corporate:  { primary: [30, 58, 138],   font: "helvetica", headingCase: "uppercase", headerFill: true  },
+  vibrant:    { primary: [234, 88, 12],   font: "helvetica", headingCase: "uppercase", headerFill: true  },
+}
+```
+
+### PDF Structure
+
+Each theme renders a structured resume from `formData` in localStorage:
+
+1. **Header**: Name (uppercase or title case based on theme), job title, company
+   - `headerFill: true` → colored banner with white text
+   - `headerFill: false` → plain text with underline separator
+2. **Contact**: Email, phone, address
+3. **Professional Summary**: Full text block
+4. **Work Experience**: Company, role, duration, bullet-pointed descriptions
+5. **Education**: Institution, degree, dates
+6. **Skills**: Joined with separator
+
+### Fallback
+
+If `formData` is unavailable, the code falls back to parsing the raw HTML using `DOMParser`, extracting text content line-by-line.
+
+### PDF Download Implementation
+
+```typescript
+const downloadFile = async (file: GeneratedFile) => {
+  const pdf = await generatePDF(file.content, file.filename, file.style)
+  const pdfBlob = pdf.output("blob")
+  const url = URL.createObjectURL(pdfBlob)
   const link = document.createElement("a")
   link.href = url
   link.download = file.filename
-  
-  // Trigger download
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
-  
-  // Cleanup
-  window.URL.revokeObjectURL(url)
+  URL.revokeObjectURL(url)
 }
 ```
 
-### File Formats
+## HTML Preview
 
-| Type | Format | MIME Type | Extension |
-|------|--------|-----------|-----------|
-| Resume | PDF | `application/pdf` | `.pdf` |
-| Business Card | HTML | `text/html` | `.html` |
-| Email Signature | HTML | `text/html` | `.html` |
+Previews open in a new browser tab with a sandboxed iframe:
 
-## Preview Functionality
-
-### Embedded Preview (HTML Files)
-
-For business cards and email signatures, can display inline:
-
-```tsx
-<div className="border rounded-lg p-4 bg-gray-50 dark:bg-gray-900">
-  <iframe
-    srcDoc={file.content}
-    className="w-full h-96 border rounded"
-    title={`Preview: ${file.filename}`}
-  />
-</div>
-```
-
-### Why iframe?
-- Isolates HTML content from main page
-- Prevents styles from affecting page
-- Safe to display untrusted/generated HTML
-
-### PDF Preview
-
-Resumes (PDF format) could use:
-- Download button (users open in PDF reader)
-- Embedded PDF viewer (pdfjs or similar)
-- Simple link to download
-
-## Progress Tracking
-
-### Progress Formula
 ```typescript
-const progress = (completedFiles / totalFiles) * 100
+const previewFile = (file: GeneratedFile) => {
+  const newWindow = window.open("", "_blank")
+  newWindow.document.write(
+    "<!DOCTYPE html><html><head>...</head>" +
+    "<body><iframe sandbox='' srcdoc='" + escaped + "' style='width:100%;height:100vh;border:none'></iframe></body></html>"
+  )
+}
 ```
 
-Example:
-- Selected: Resume + Business Card (2 types)
-- Styles: Modern + Classic + Creative (3 styles)
-- Total generations: 2 × 3 = 6
-- After 3 completed: (3/6) × 100 = 50%
+- The `sandbox` attribute (empty value) applies maximum restrictions
+- `srcdoc` injects the AI-generated HTML directly
+- Content is escaped to prevent attribute injection
 
-### Current Step Display
+## Content Sanitization
+
+The server-side generation API sanitizes AI output:
+- Strips markdown fences: `content.replace(/```html\n?/gi, "").replace(/```\n?/g, "")`
+- Removes `<script>` tags: `/<script[\s\S]*?<\/script>/gi`
+- Removes `<style>` tags: `/<style[\s\S]*?<\/style>/gi`
+- Output must be pure HTML with inline CSS only
+
+## Data Structures
+
+### GeneratedFile
+
 ```typescript
-setCurrentStep(
-  `Generating ${documentOptions[type].title} - ${styles[style]}`
-)
+interface GeneratedFile {
+  id: string              // e.g., "resume-modern"
+  type: "resume"          // Always "resume" — no other types
+  style: StyleType        // "modern" | "classic" | "creative" | "minimal" | "corporate" | "vibrant"
+  variation: number       // Always 1
+  filename: string        // e.g., "resume-modern.pdf"
+  content: string         // Raw HTML from AI
+  format: "pdf"           // Intended final format after jsPDF conversion
+  size: string            // Human-readable size (e.g., "45 KB")
+}
 ```
-
-Displays as:
-- "Generating Resume - Modern"
-- "Generating Business Card - Classic"
-- etc.
 
 ## State Management
 
-### Generation State
 ```typescript
-const [selectedTypes, setSelectedTypes] = useState<DocumentType[]>([])
 const [selectedStyles, setSelectedStyles] = useState<StyleType[]>([])
-const [formData, setFormData] = useState<FormData | null>(null)
-const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([])
+const [formData, setFormData] = useState<Record<string, unknown> | null>(null)
 const [progress, setProgress] = useState(0)
 const [currentStep, setCurrentStep] = useState("")
+const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([])
 const [isComplete, setIsComplete] = useState(false)
 const [error, setError] = useState<string | null>(null)
+const [quotaError, setQuotaError] = useState(false)
+const [evaluationContext, setEvaluationContext] = useState<EvaluationSummary | null>(null)
+const [csrfToken, setCsrfToken] = useState<string | null>(null)
 
-// Prevent duplicate generation attempts
-const generationStartedRef = useRef(false)
+const generationStartedRef = useRef(false)  // Prevents duplicate generation in StrictMode
 ```
 
-## Error Recovery
+### Data Sources
 
-### Partial Failure Handling
-If some generations fail but others succeed:
-- Display success message for completed files
-- Show error alert for failed ones
-- Allow user to:
-  - Retry failed generations
-  - Download successful ones anyway
-  - Go back to modify and try again
+| Data | Source | Key |
+|------|--------|-----|
+| Selected styles | `localStorage` | `"selectedStyles"` |
+| Form data | `localStorage` | `"formData"` |
+| Evaluation context | `localStorage` | Via `loadEvaluationSummary()` |
+| CSRF token | `/api/csrf-token` | Fetched on mount |
+| Credit balance | `/api/credits/balance` | Cookie-based auth |
 
-### Retry Logic
+## Download All
+
+The "Download All Files" button triggers sequential downloads with 1-second delays between each:
+
 ```typescript
-const handleRetry = async () => {
-  // Clear previous error
-  setError(null)
-  
-  // Find files that weren't generated
-  const failedTypes = selectedTypes.filter(
-    type => !generatedFiles.some(f => f.type === type)
-  )
-  
-  // Regenerate failed ones
-  // ...
+const downloadAll = () => {
+  generatedFiles.forEach((file, index) => {
+    setTimeout(() => downloadFile(file), index * 1000)
+  })
 }
 ```
 
-## Navigation Options
+## Post-Generation Navigation
 
-After Generation Complete:
-
-1. **Download All** (Future feature)
-   - Package all files as ZIP
-   - Single download action
-
-2. **Start Over**
-   - Return to home page
-   - Clear localStorage
-   - Start new workflow
-
-3. **Edit & Regenerate**
-   - Go back to form
-   - Modify data
-   - Keep selected styles
-   - Regenerate
-
-## Performance Considerations
-
-### Why Sequential Generation?
-Current implementation generates documents one at a time. Could be parallelized:
-
-```typescript
-// Current: Sequential (safe, predictable)
-for (const type of selectedTypes) {
-  for (const style of selectedStyles) {
-    await generateOne()
-  }
-}
-
-// Potential: Parallel (faster, more resource intensive)
-const promises = selectedTypes.flatMap(type =>
-  selectedStyles.map(style =>
-    generateOne(type, style)
-  )
-)
-await Promise.all(promises)
-```
-
-Current choice: Sequential preserves UX clarity and prevents overwhelming the API.
-
-### File Size Calculation
-```typescript
-const calculateSize = (content: string): string => {
-  const bytes = new Blob([content]).size
-  
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
-```
+After successful generation, users can:
+- **Evaluate Another Resume** → navigates to `/evaluate`
+- **Download All Again** → re-triggers download of all files
+- Individual **Preview** and **Download** buttons per file
 
 ## Important Patterns
 
-### One-Time Generation (useRef)
+### One-Time Generation Guard
+
 ```typescript
 const generationStartedRef = useRef(false)
 
-// In useEffect
-if (!generationStartedRef.current) {
-  generationStartedRef.current = true
-  startGeneration()
+useEffect(() => {
+  if (selectedStyles.length > 0 && formData && csrfToken && !generationStartedRef.current) {
+    generationStartedRef.current = true
+    startGeneration()
+  }
+}, [selectedStyles, formData, csrfToken, startGeneration])
+```
+
+Prevents React StrictMode from triggering duplicate API calls.
+
+### Credit Expiry Redirect
+
+```typescript
+if (response.status === 401) {
+  router.push("/evaluate?reason=expired")
+  return
 }
 ```
 
-**Why?** Prevents React from triggering generation twice in development (StrictMode). Essential for avoiding duplicate API calls.
+If the credit JWT is expired or invalid during generation, the user is redirected to the evaluation page with a reason parameter.
 
-### Automatic Cleanup
-```typescript
-// Cleanup blob URLs
-window.URL.revokeObjectURL(url)
-```
+## Important Notes
 
-**Why?** Prevents memory leaks when many downloads happen.
-
-## Common Tasks
-
-### Adding Bulk Download
-1. Create ZIP file from all generated files:
-```typescript
-import JSZip from 'jszip'
-
-const downloadAll = async () => {
-  const zip = new JSZip()
-  generatedFiles.forEach(file => {
-    zip.file(file.filename, file.content)
-  })
-  const blob = await zip.generateAsync({ type: 'blob' })
-  downloadFile({ filename: 'documents.zip', content: blob })
-}
-```
-
-2. Add button to UI
-3. Test with multiple files
-
-### Modifying File Naming
-```typescript
-// Current
-filename: `${type}-${style}.${ext}`
-// Example: "resume-modern.html"
-
-// Alternative with timestamps
-filename: `${type}-${style}-${Date.now()}.${ext}`
-// Example: "resume-modern-1729165234845.html"
-
-// Alternative with user name
-filename: `${formData.fullName}-${type}-${style}.${ext}`
-// Example: "John-Doe-resume-modern.html"
-```
-
-### Exporting as Different Formats
-Add PDF export for business cards:
-1. Add PDF library (pdfkit, html2pdf)
-2. In generation loop, check type
-3. Convert HTML to PDF if needed
-4. Store as PDF format
-
-## Testing Checklist
-- [ ] Generation starts automatically after payment
-- [ ] Progress bar updates
-- [ ] All documents generate successfully
-- [ ] File sizes calculated correctly
-- [ ] Download button works for each file
-- [ ] Downloaded files have correct extensions
-- [ ] HTML files open correctly in browser
-- [ ] PDF files open correctly in reader
-- [ ] Error messages show if generation fails
-- [ ] Can retry after error
-- [ ] Back to home button works
-- [ ] localStorage cleared appropriately
-- [ ] Mobile layout responsive
-- [ ] Dark mode styling correct
-
-## Important Gotchas
-
-⚠️ **Double Generation**: React StrictMode calls effects twice in dev. Use `useRef` flag to prevent duplicate API calls.
-
-⚠️ **Memory Leaks**: Always revoke blob URLs:
-```typescript
-window.URL.revokeObjectURL(url) // Don't forget this!
-```
-
-⚠️ **File Naming Conflicts**: If user downloads same file twice, browser may append (1) to filename. Consider timestamp or version.
-
-⚠️ **Timeout on Slow Connections**: Generation API might timeout if very slow. Consider increasing timeout or adding progress updates.
-
-⚠️ **localStorage Dependency**: All previous steps' data in localStorage must be valid. Add fallback defaults if missing:
-```typescript
-const formData = localStorage.getItem("formData") 
-  ? JSON.parse(localStorage.getItem("formData")!) 
-  : getDefaultFormData()
-```
+- **Resumes only** — the app does not generate business cards, email signatures, or other document types
+- **AI returns HTML** — PDF conversion happens entirely client-side via jsPDF
+- **Sequential generation** — each style is generated one at a time to preserve UX clarity
+- **Credit consumption** — generation does NOT consume an additional credit. The credit was already consumed during the evaluation step. Generation is included with every evaluation.

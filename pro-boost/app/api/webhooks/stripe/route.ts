@@ -1,14 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
-import Stripe from "stripe"
+import type Stripe from "stripe"
 import { mintCreditToken } from "@/lib/credits"
 import { acquireMintLock, releaseMintLock } from "@/lib/claim-lock"
 import type { PackId } from "@/lib/pricing"
-
-const stripe = process.env.STRIPE_SECRET_KEY
-	? new Stripe(process.env.STRIPE_SECRET_KEY, {
-			apiVersion: "2025-08-27.basil",
-		})
-	: null
+import { stripe } from "@/lib/stripe"
 
 export async function POST(req: NextRequest) {
 	try {

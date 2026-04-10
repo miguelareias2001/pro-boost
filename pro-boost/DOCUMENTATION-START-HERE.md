@@ -1,444 +1,110 @@
-# 📚 PROJECT DOCUMENTATION SUMMARY
+# Pro Boost — AI Resume Optimizer: Documentation
 
-## Mission Accomplished ✅
-
-Complete domain-specific documentation has been created for the Pro Boost project to facilitate developer onboarding and maintain code quality.
+**Last Updated:** April 2026
 
 ---
 
-## 📁 What Was Created
+## What Is Pro Boost?
 
-### 11 Documentation Files
+Pro Boost is a credit-based SaaS application that evaluates and improves resumes using AI. Users purchase credit packs, spend one credit to evaluate their resume against 10 professional criteria, and receive an AI-generated improved version.
 
-```
-pro-boost/docs/
-├── GETTING-STARTED.md            ← START HERE (you are here!)
-├── README.md                      ← Navigation & learning paths
-├── 00-INDEX.md                    ← Complete project overview
-│
-├── 01-DOCUMENT-SELECTION.md       ← Domain 1: Choose documents
-├── 02-FORM-DATA-COLLECTION.md     ← Domain 2: Gather info
-├── 03-STYLE-SELECTION.md          ← Domain 3: Pick designs
-├── 04-AI-DOCUMENT-GENERATION.md   ← Domain 4: Generate docs
-├── 05-PAYMENT-PROCESSING.md       ← Domain 5: Stripe payment
-├── 06-DOCUMENT-DOWNLOAD.md        ← Domain 6: Download files
-├── 07-RESUME-EVALUATION.md        ← Domain 7: Resume analysis
-└── 08-UI-UX-INFRASTRUCTURE.md     ← Domain 8: Theme & components
-```
-
-Plus:
-- **`.github/copilot-instructions.md`** - AI agent guidance (updated)
-- **`DOCUMENTATION-DELIVERED.md`** - Delivery summary
+**AI Provider:** Together AI — Qwen/Qwen3.5-9B
+**Payments:** Stripe (EUR)
+**Only Resumes:** No business cards, no email signatures, no other document types.
 
 ---
 
-## 🎯 What Each Document Contains
-
-### Per-Domain Documents (01-08)
-Each comprehensive guide includes:
+## Quick Architecture Overview
 
 ```
-📖 Overview
-   ↓
-📁 Files Involved
-   ↓
-💡 Key Concepts
-   ↓
-📊 Data Flow Diagram
-   ↓
-⚙️ Implementation Details
-   ↓
-🗂️ State Management
-   ↓
-🧭 Navigation Flows
-   ↓
-✨ Common Tasks (How-To)
-   ↓
-✅ Testing Checklist
-   ↓
-⚠️ Important Gotchas
+USER FLOW (3 steps):
+
+1. Buy Credits ───> Stripe Payment ───> JWT credit token in HttpOnly cookie
+                                              │
+2. Evaluate Resume ─> AI scores 10 criteria ─> consume 1 credit (evaluation half)
+                                              │
+3. Generate Resume ─> AI writes improved version ─> consume credit (generation half)
 ```
+
+**Credit tracking:** JWT tokens (client cache) + Stripe metadata (server backup). Race conditions prevented via Vercel KV JTI tracking.
 
 ---
 
-## 🏗️ Project Architecture Documented
+## Documentation Index
 
-### Core Workflow (5 Steps) → Covered in Domains 1-6
+### Project-Level Files
 
-```
-STEP 1: Document Selection (Domain 1)
-├─ Home page with document options
-├─ Bundle pricing logic
-├─ Query parameter generation
-└─ Navigation to form
+| File | Description |
+|------|-------------|
+| `.env.example` | Environment variable template with all required and optional keys |
+| `CLAUDE.md` | AI coding assistant guide (Claude Code configuration) |
+| `GEMINI.md` | AI coding assistant guide (Google Gemini configuration) |
+| `DOCUMENTATION-START-HERE.md` | This file — documentation entry point |
+| `DOCUMENTATION-DELIVERED.md` | Documentation deliverables checklist and cross-references |
 
-STEP 2: Form Data Collection (Domain 2)
-├─ Multi-step form validation
-├─ Dynamic arrays (experience, education)
-├─ Skills tag input
-└─ localStorage persistence
+### Domain Documentation (`docs/`)
 
-STEP 3: Style Selection (Domain 3)
-├─ 6 style variants (modern, classic, creative, minimal, corporate, vibrant)
-├─ Live preview components
-├─ Max 3 styles constraint
-└─ Cost calculation (docs × styles)
-
-STEP 4: Payment Processing (Domain 5)
-├─ Stripe Elements integration
-├─ Payment intent creation
-├─ Security (PCI compliance)
-└─ EUR currency in cents
-
-STEP 5: Generation & Download (Domain 6)
-├─ Sequential document generation
-├─ Progress tracking UI
-├─ File previews and download
-└─ Results management
-```
-
-### Core Systems → Covered in Domains 4 & 8
-
-```
-SYSTEM 1: AI Document Generation (Domain 4)
-├─ Gemini 2.0 Flash prompting
-├─ Style-specific tokens
-├─ Strict output constraints (inline CSS)
-├─ Document type-specific templates
-└─ Error handling
-
-SYSTEM 2: Resume Evaluation (Domain 7)
-├─ File upload handling
-├─ AI analysis against 8 criteria
-├─ Scoring and feedback generation
-└─ Results display
-
-SYSTEM 3: UI/UX Infrastructure (Domain 8)
-├─ Theme system (dark/light mode)
-├─ CSS variables (HSL format)
-├─ Error boundary
-├─ Form components (Radix UI)
-├─ Workflow progress indicator
-└─ Global error handling
-```
+| File | Domain | Description |
+|------|--------|-------------|
+| `docs/GETTING-STARTED.md` | Onboarding | Developer setup guide and first-time orientation |
+| `docs/README.md` | Navigation | Learning paths, quick reference, and doc navigation guide |
+| `docs/00-INDEX.md` | Overview | Complete project architecture, tech stack, and workflow summary |
+| `docs/01-DOCUMENT-SELECTION.md` | Document Selection | Home page, credit pack display, purchase flow entry |
+| `docs/02-FORM-DATA-COLLECTION.md` | Form Data | Resume text input, file upload, form validation patterns |
+| `docs/03-STYLE-SELECTION.md` | Style Selection | 6 resume style variants, previews, selection constraints |
+| `docs/04-AI-DOCUMENT-GENERATION.md` | AI Generation | Together AI prompts, Qwen model config, HTML output constraints |
+| `docs/05-PAYMENT-PROCESSING.md` | Payment | Stripe integration, EUR pricing, webhook handling, credit packs |
+| `docs/06-DOCUMENT-DOWNLOAD.md` | Download | Resume download, PDF generation (jspdf), file previews |
+| `docs/07-RESUME-EVALUATION.md` | Evaluation | AI scoring against 10 criteria (each 0-10), 0-100 weighted overall scoring, feedback generation |
+| `docs/08-UI-UX-INFRASTRUCTURE.md` | UI Systems | Theme system, CSS variables, component library, error boundary |
 
 ---
 
-## 📊 Documentation Statistics
+## Key Concepts
 
-| Metric | Value |
-|--------|-------|
-| **Documentation Files** | 11 |
-| **Total Lines** | 8,000+ |
-| **Code Examples** | 100+ |
-| **Tables & Diagrams** | 50+ |
-| **Common Tasks** | 30+ |
-| **Test Checkpoints** | 200+ |
-| **Gotchas Listed** | 50+ |
-| **Implementation Patterns** | 20+ |
+### Credits
 
----
+A credit is the atomic unit of value. Each credit entitles the user to one evaluation + one generation cycle. Credits are purchased in packs:
 
-## 🎓 How to Use This Documentation
+| Pack | Credits | Price | Per-Credit |
+|------|---------|-------|------------|
+| Trial | 1 | €2.00 | €2.00 |
+| Starter | 3 | €5.99 | €2.00 |
+| Standard | 10 | €17.99 | €1.80 |
+| Professional | 25 | €39.99 | €1.60 |
 
-### Scenario 1: New Team Member (First Day)
-```
-1. Read: GETTING-STARTED.md (this file)      [5 min]
-2. Read: README.md (navigation)              [10 min]
-3. Read: 00-INDEX.md (full overview)         [20 min]
-4. Read: Relevant domain doc for your role   [30 min]
-   
-Total Time: ~65 minutes → Ready to contribute!
-```
+### JWT Credit Tokens
 
-### Scenario 2: Adding a New Feature (30 min)
-```
-1. Identify domain affected
-2. Open: docs/0X-DOMAIN-NAME.md
-3. Jump to: "Common Tasks" section
-4. Follow: Implementation pattern
-5. Check: "Testing Checklist" section
-```
+Credits are encoded in signed JWTs (HS256, 90-day expiry) stored in `__Host-credit-token` HttpOnly cookies. The JWT tracks `creditsTotal` and `creditsUsed`. Each credit consumption returns a fresh JWT.
 
-### Scenario 3: Fixing a Bug (15 min)
-```
-1. Find domain related to bug
-2. Check: "Important Gotchas" section
-3. Review: "Error Handling" section
-4. Verify: "Testing Checklist" items
-```
+### Stripe Webhooks
 
-### Scenario 4: Code Review (10 min)
-```
-1. Find domain in documentation
-2. Check: Patterns match documented approach
-3. Verify: Against "Testing Checklist"
-4. Reference: Any relevant "Gotchas"
-```
+The `/api/webhooks/stripe` endpoint confirms successful payments and triggers credit token minting. Stripe PaymentIntent metadata stores `credits_used` and `last_consumed_jti` as a server-side backup for recovery scenarios.
+
+### Race Condition Handling
+
+Concurrent credit consumption is prevented by tracking JWT IDs (JTIs) in Vercel KV (`lib/consumed-tokens.ts`). The losing request receives the winning request's replacement token instead of a double-spend.
 
 ---
 
-## 💡 Key Documentation Highlights
+## Getting Started
 
-### Critical Patterns Documented
-- ✅ Inline CSS only (no `<style>` tags)
-- ✅ Currency in cents (€5 = 500)
-- ✅ localStorage for state persistence
-- ✅ Query parameters for URL state
-- ✅ useRef to prevent duplicate API calls
-- ✅ CSS variables instead of hardcoded colors
-- ✅ Ref forwarding for form components
+1. Copy `.env.example` to `.env.local` and fill in the 5 required keys
+2. `npm install`
+3. `npm run dev`
+4. Open `http://localhost:3000`
 
-### Architecture Decisions Explained
-- ✅ Why 6 styles? (visual variety with cost control)
-- ✅ Why max 3 styles? (API cost + UX clarity)
-- ✅ Why sequential generation? (UX clarity)
-- ✅ Why inline CSS? (email/offline compatibility)
-- ✅ Why Gemini 2.0 Flash? (speed + vision capability)
-- ✅ Why localStorage? (state between steps)
-
-### Common Mistakes Documented
-- ✅ External fonts in generated docs
-- ✅ `<style>` tags instead of inline CSS
-- ✅ Forgetting to strip markdown fences from AI
-- ✅ Using hardcoded colors instead of CSS vars
-- ✅ Duplicate API calls (React StrictMode)
-- ✅ Not revoking blob URLs (memory leak)
-- ✅ Amounts not in cents (currency error)
-- ✅ FormData vs JSON for file uploads
+See `docs/GETTING-STARTED.md` for the full setup walkthrough.
 
 ---
 
-## 🚀 Fast Track Options
+## Reading Guide by Role
 
-### For Frontend Developers
-```
-Priority 1: docs/08-UI-UX-INFRASTRUCTURE.md
-Priority 2: docs/01-DOCUMENT-SELECTION.md
-Priority 3: docs/02-FORM-DATA-COLLECTION.md
-Priority 4: docs/03-STYLE-SELECTION.md
-Priority 5: docs/06-DOCUMENT-DOWNLOAD.md
-```
-
-### For Backend Developers  
-```
-Priority 1: docs/04-AI-DOCUMENT-GENERATION.md
-Priority 2: docs/05-PAYMENT-PROCESSING.md
-Priority 3: docs/07-RESUME-EVALUATION.md
-Priority 4: docs/08-UI-UX-INFRASTRUCTURE.md
-Priority 5: docs/00-INDEX.md
-```
-
-### For Full Stack Developers
-```
-Read in order: 01 → 02 → 03 → 04 → 05 → 06 → 07 → 08
-Then review: 00-INDEX.md for architecture
-```
-
-### For Product Managers
-```
-Priority 1: docs/00-INDEX.md (overview)
-Priority 2: docs/01-DOCUMENT-SELECTION.md (features)
-Priority 3: docs/02-FORM-DATA-COLLECTION.md (data)
-Priority 4: docs/05-PAYMENT-PROCESSING.md (pricing)
-Priority 5: docs/07-RESUME-EVALUATION.md (bonus)
-```
+**Frontend Developer:** GETTING-STARTED → 01 → 02 → 03 → 06 → 08
+**Backend Developer:** GETTING-STARTED → 04 → 05 → 07 → lib/credits.ts
+**Full Stack:** GETTING-STARTED → 00-INDEX → all domain docs
+**DevOps:** GETTING-STARTED → .env.example → 05 (webhooks) → cron endpoint
 
 ---
 
-## 📖 Documentation Quality Assurance
-
-Each domain document verified for:
-
-- [x] Clear overview of domain purpose
-- [x] Files and dependencies listed
-- [x] Data flow diagram included
-- [x] Type definitions documented
-- [x] Implementation patterns explained
-- [x] State management detailed
-- [x] Navigation flows described
-- [x] Common tasks with examples
-- [x] Testing checklist provided
-- [x] Important gotchas listed
-- [x] Error handling explained
-- [x] Performance notes included
-- [x] Security considerations noted
-- [x] Code examples provided
-- [x] Cross-references working
-
----
-
-## 🎯 The Complete Picture
-
-### Everything Documented
-```
-✅ Project Overview & Architecture
-✅ All 8 project domains
-✅ All API endpoints
-✅ Type system (interfaces)
-✅ Data flows and state management
-✅ UI system and theming
-✅ Component library (Radix UI)
-✅ Payment processing (Stripe)
-✅ AI generation (Gemini)
-✅ File handling
-✅ Error handling & error boundary
-✅ Form validation patterns
-✅ Navigation flows
-✅ Build & deployment
-✅ Environment variables
-✅ Common tasks (how-tos)
-✅ Testing procedures
-✅ Common pitfalls (gotchas)
-✅ Performance considerations
-✅ Security measures
-✅ Accessibility standards
-```
-
----
-
-## 📋 Quick Navigation
-
-### I want to...
-
-| Goal | Read This |
-|------|-----------|
-| Understand the project | 00-INDEX.md |
-| Learn domain areas | README.md |
-| Add a new document type | 01-DOCUMENT-SELECTION.md + 04-AI-DOCUMENT-GENERATION.md |
-| Modify form fields | 02-FORM-DATA-COLLECTION.md |
-| Add a new style | 03-STYLE-SELECTION.md + 04-AI-DOCUMENT-GENERATION.md |
-| Change AI output | 04-AI-DOCUMENT-GENERATION.md |
-| Modify pricing | 05-PAYMENT-PROCESSING.md + 01-DOCUMENT-SELECTION.md |
-| Improve download UX | 06-DOCUMENT-DOWNLOAD.md |
-| Enhance evaluation feature | 07-RESUME-EVALUATION.md |
-| Change theme colors | 08-UI-UX-INFRASTRUCTURE.md |
-| Find an error | All (check "Important Gotchas") |
-| Test the app | All (check "Testing Checklist") |
-
----
-
-## ✨ Benefits of This Documentation
-
-### For Developers
-- ✅ Fast onboarding (hours instead of days)
-- ✅ Clear patterns to follow
-- ✅ Common mistakes documented
-- ✅ Implementation examples provided
-- ✅ Testing procedures defined
-
-### For the Project
-- ✅ Consistency maintained
-- ✅ Technical debt reduced
-- ✅ Faster feature development
-- ✅ Better code quality
-- ✅ Easier maintenance
-
-### For the Team
-- ✅ Reduced questions
-- ✅ Better knowledge sharing
-- ✅ Faster code reviews
-- ✅ Improved communication
-- ✅ Better onboarding experience
-
----
-
-## 🔄 Next Steps
-
-### This Week
-- [ ] Share documentation with team
-- [ ] Team members read relevant docs
-- [ ] Discuss any questions or clarifications
-- [ ] Update docs if inaccuracies found
-
-### This Month  
-- [ ] Use documentation for next feature
-- [ ] Add more examples if needed
-- [ ] Create troubleshooting FAQ
-- [ ] Gather team feedback
-
-### Ongoing
-- [ ] Keep docs updated with code changes
-- [ ] Add new domains for new features
-- [ ] Update gotchas based on real issues
-- [ ] Review and improve documentation
-
----
-
-## 📊 Before vs After
-
-### Before Documentation
-- New developers: 1-2 weeks to be productive
-- Feature implementation: Trial and error
-- Code review: Hard to verify patterns
-- Debugging: No guide on common issues
-- Maintenance: Difficult to improve code
-
-### After Documentation  
-- New developers: 1-2 days to be productive ✅
-- Feature implementation: Follow documented patterns ✅
-- Code review: Verify against documentation ✅
-- Debugging: Check gotchas section ✅
-- Maintenance: Patterns are documented ✅
-
----
-
-## 🎓 Reading Recommendations
-
-### Essential Reading (Everyone)
-- [ ] GETTING-STARTED.md (this file)
-- [ ] docs/README.md
-- [ ] docs/00-INDEX.md
-
-### Role-Based Reading
-- **Frontend Devs**: + 01, 02, 03, 06, 08
-- **Backend Devs**: + 04, 05, 07, 08
-- **Full Stack**: + 01-08
-- **Product Leads**: + 01, 02, 03, 05, 07
-
-### Deep Dive (Optional)
-- All domain docs with code examples
-- Implementation details sections
-- Common tasks sections
-
----
-
-## 💬 Questions?
-
-Check the documentation:
-
-| Question Type | Check |
-|---|---|
-| How do I...? | "Common Tasks" section |
-| What's the pattern? | "Implementation Details" section |
-| How's it built? | "Architecture" in 00-INDEX.md |
-| What could go wrong? | "Important Gotchas" section |
-| How do I verify? | "Testing Checklist" section |
-| Where's the code? | "Files Involved" section |
-
----
-
-## 🎉 You're All Set!
-
-You now have complete documentation covering:
-
-✅ **8 major project domains**  
-✅ **All workflows and features**  
-✅ **Implementation patterns**  
-✅ **Common tasks and how-tos**  
-✅ **Testing and verification**  
-✅ **Troubleshooting and gotchas**  
-
-### Your Next Action
-
-**👉 Open: `docs/README.md`**
-
-It will guide you to the right documentation based on what you need.
-
----
-
-**Documentation Status**: ✅ COMPLETE  
-**Last Updated**: October 17, 2025  
-**Ready for Team**: YES  
-
-**Happy coding! 🚀**
+*This documentation suite describes the actual Pro Boost codebase. All references to Google Gemini, multi-document generation, and bundle pricing are from a previous version and are no longer accurate.*

@@ -48,8 +48,7 @@ export function CreditRecovery() {
 				return
 			}
 
-			// Store recovered token
-			localStorage.setItem("creditToken", data.creditToken)
+			// Token is stored as HttpOnly cookie by the server — no client-side storage needed
 			setResult({ balance: data.balance, recovered: data.recovered })
 		} catch {
 			setError("Network error. Please check your connection and try again.")

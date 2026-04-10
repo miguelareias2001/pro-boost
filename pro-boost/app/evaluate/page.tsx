@@ -31,7 +31,6 @@ function EvaluatePageContent() {
 	const router = useRouter()
 	const searchParams = useSearchParams()
 
-	const [creditToken, setCreditToken] = useState<string | null>(null)
 	const [balance, setBalance] = useState<CreditBalanceData | null>(null)
 	const [balanceLoading, setBalanceLoading] = useState(true)
 	const [showRecovery, setShowRecovery] = useState(false)
@@ -49,33 +48,20 @@ function EvaluatePageContent() {
 	const [fileError, setFileError] = useState<string | null>(null)
 	const [csrfToken, setCsrfToken] = useState<string | null>(null)
 
-	// Load credit token and fetch balance on mount
+	// Fetch balance and CSRF token on mount
 	useEffect(() => {
 		// If redirected from /generate due to expired token, show recovery immediately
 		if (searchParams.get("reason") === "expired") {
-			localStorage.removeItem("creditToken")
-			setCreditToken(null)
 			setBalance(null)
 			setBalanceLoading(false)
 			setShowRecovery(true)
 			return
 		}
 
-		const token = localStorage.getItem("creditToken")
-		setCreditToken(token)
-
-		if (!token) {
-			setBalanceLoading(false)
-			return
-		}
-
-		fetch("/api/credits/balance", {
-			headers: { Authorization: `Bearer ${token}` },
-		})
+		// Fetch balance — cookie is sent automatically
+		fetch("/api/credits/balance")
 			.then(async (res) => {
 				if (!res.ok) {
-					// Token might be invalid/expired
-					setCreditToken(null)
 					setBalance(null)
 					return
 				}
@@ -96,23 +82,6 @@ function EvaluatePageContent() {
 			.catch(() => {})
 	}, [])
 
-	const updateCreditToken = (newToken: string) => {
-		localStorage.setItem("creditToken", newToken)
-		setCreditToken(newToken)
-
-		// Refresh balance
-		fetch("/api/credits/balance", {
-			headers: { Authorization: `Bearer ${newToken}` },
-		})
-			.then(async (res) => {
-				if (res.ok) {
-					const data = await res.json()
-					setBalance(data)
-				}
-			})
-			.catch(() => {})
-	}
-
 	const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0]
 		if (file && file.type === "application/pdf") {
@@ -125,8 +94,6 @@ function EvaluatePageContent() {
 	}
 
 	const performEvaluation = async () => {
-		if (!creditToken) return
-
 		setLoading(true)
 		setEvaluationError(null)
 		setIsEvalQuotaError(false)
@@ -142,7 +109,6 @@ function EvaluatePageContent() {
 			const res = await fetch("/api/evaluate-resume", {
 				method: "POST",
 				headers: {
-					Authorization: `Bearer ${creditToken}`,
 					...(csrfToken && { "x-csrf-token": csrfToken }),
 				},
 				body: formData,
@@ -150,10 +116,8 @@ function EvaluatePageContent() {
 
 			const data = await res.json()
 
-			// Handle expired/invalid JWT — clear token and show recovery UI
+			// Handle expired/invalid JWT — show recovery UI
 			if (res.status === 401) {
-				localStorage.removeItem("creditToken")
-				setCreditToken(null)
 				setBalance(null)
 				setEvaluationError("Your credit session has expired. Please recover your credits below.")
 				setResult(null)
@@ -164,12 +128,6 @@ function EvaluatePageContent() {
 				const errorMessage = typeof data.error === "string"
 					? data.error
 					: data.error?.message || "Failed to evaluate resume"
-
-				// Preserve the credit token from error responses so the user can retry
-				// The server returns the original (unconsumed) token on failure
-				if (data.creditToken) {
-					updateCreditToken(data.creditToken)
-				}
 
 				const isQuotaOrOverload = errorMessage.toLowerCase().includes("quota") ||
 					errorMessage.toLowerCase().includes("overloaded") ||
@@ -191,10 +149,15 @@ function EvaluatePageContent() {
 			setIsEvalQuotaError(false)
 			setResult(data)
 
-			// Update credit token from response (one credit was consumed)
-			if (data.creditToken) {
-				updateCreditToken(data.creditToken)
-			}
+			// Refresh balance — cookie was rotated by the server
+			fetch("/api/credits/balance")
+				.then(async (res) => {
+					if (res.ok) {
+						const data = await res.json()
+						setBalance(data)
+					}
+				})
+				.catch(() => {})
 
 			// Save extracted data for the generate page
 			if (data.extractedData) {
@@ -232,10 +195,10 @@ function EvaluatePageContent() {
 		router.push("/generate")
 	}
 
-	const isSubmitDisabled = loading || (!resumeFile && resumeText.trim().length < 50) || !creditToken
+	const isSubmitDisabled = loading || (!resumeFile && resumeText.trim().length < 50) || !balance
 
 	// No token state — show access gate
-	if (!balanceLoading && !creditToken) {
+	if (!balanceLoading && !balance) {
 		return (
 			<div className="min-h-screen bg-gray-50 dark:bg-gray-900 py-8">
 				<div className="absolute top-4 right-4">

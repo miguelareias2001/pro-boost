@@ -1,293 +1,240 @@
-# Domain 2: Form Data Collection
+# Domain 2: Resume Evaluation & Upload
 
 ## Overview
-The Form Data Collection phase gathers personal, professional, and resume-specific information from users. This is where users input the content that will be used to generate their documents.
+
+The Evaluate page (`/evaluate`) is where users submit their resume for AI-powered analysis. Users can upload a PDF or paste resume text, optionally specify a target role and job description, and receive a detailed 10-criteria evaluation with an overall score. One credit is consumed per evaluation. The extracted data then flows to the generation step.
 
 ## Files Involved
-- **`app/form/page.tsx`**: Multi-step form component (585 lines)
-- **`lib/types.ts`**: `FormData`, `ExperienceEntry`, `EducationEntry` type definitions
 
-## Key Data Structures
+- **`app/evaluate/page.tsx`**: Evaluation UI — input form, results display, access gate
+- **`app/api/evaluate-resume/route.ts`**: Evaluation API — AI scoring endpoint
+- **`lib/types.ts`**: Type definitions
 
-### FormData Interface
-```typescript
-export interface FormData {
-  // Personal information (always required)
-  fullName: string
-  email: string
-  phone: string
-  address: string
-  website: string
-  linkedin: string
+## Key Concepts
 
-  // Professional information (business cards & email signatures)
-  jobTitle: string
-  company: string
-  department: string
+### Credit Gate
 
-  // Resume-specific fields
-  professionalSummary: string
-  experience: ExperienceEntry[]
-  education: EducationEntry[]
-  skills: string[]
-}
+The evaluate page checks credit balance on mount:
 
-export interface ExperienceEntry {
-  company: string
-  position: string
-  duration: string
-  description: string
-}
-
-export interface EducationEntry {
-  institution: string
-  degree: string
-  year: string
-}
 ```
+GET /api/credits/balance
+  → Reads JWT from HttpOnly cookie
+  → Cross-checks Stripe for payment status
+  → Returns { total: number, used: number, remaining: number }
+```
+
+If no credits are available, the page renders an access gate with:
+- A "Buy Credits" button linking to `/`
+- A credit recovery option
+
+### Input Modes
+
+Two mutually supported input methods:
+
+| Mode | Input | Validation |
+|---|---|---|
+| **PDF Upload** | File input with `accept=".pdf"` | Must be a valid PDF |
+| **Text Paste** | Textarea | Minimum 50 characters |
+
+Either method is acceptable. The form sends `multipart/form-data` with the chosen input.
+
+### Optional Fields
+
+| Field | Type | Description |
+|---|---|---|
+| `targetRole` | string | Desired job title for targeted scoring |
+| `seniority` | select | `junior` \| `mid` \| `senior` \| `lead` |
+| `jobDescription` | textarea | Target job description for alignment scoring |
+
+### CSRF Protection
+
+All form submissions include a CSRF token fetched from `/api/csrf-token`.
 
 ## Data Flow
 
-### Input
-1. **From Home Page**: Query parameters `?types=resume&types=business-card`
-2. **Extracted via**: `useSearchParams()` → `searchParams.getAll("types")`
+### Submission
 
-### Processing
-- Initialize form with empty fields
-- Validate based on selected document types
-- Support dynamic addition/removal of experience & education entries
-- Store skills as tag-like entries
-
-### Output
-- Save to localStorage: `localStorage.setItem("formData", JSON.stringify(formData))`
-- Pass to next step (styles selection) via URL params
-
-## Form Structure
-
-### Personal Information Section
-All fields shown for all document types:
-- **Full Name** (required)
-- **Email** (required, email validation)
-- **Phone** (required, phone format validation)
-- **Address** (optional)
-- **Website** (optional, URL validation)
-- **LinkedIn** (optional)
-
-### Professional Information Section
-Shown when resume OR business card OR email signature selected:
-- **Job Title** (required for business card/email signature)
-- **Company** (required for business card/email signature)
-- **Department** (optional)
-
-### Resume-Specific Sections
-Only shown when resume is in selected types:
-
-#### Professional Summary
-- Rich text area for career overview
-- Required for resumes
-
-#### Experience Entries (Dynamic Array)
-Each entry contains:
-- Company name
-- Job position
-- Duration (e.g., "Jan 2020 - Present")
-- Description (bullets/achievements)
-
-Features:
-- Add button to create new entries
-- Remove (X) button on each entry
-- Must have at least 1 valid entry to proceed
-
-#### Education Entries (Dynamic Array)
-Each entry contains:
-- Institution name
-- Degree/Field
-- Year or graduation date
-
-Features:
-- Add button to create new entries
-- Remove (X) button on each entry
-
-#### Skills (Tag Input)
-- Skill name input field
-- Add button or Enter key to add
-- Display as removable badges
-- Requirement: Minimum 3 skills for resume
-
-## Validation Logic
-
-### Conditional Validation
-```typescript
-const needsResumeFields = selectedTypes.includes("resume")
-const needsProfessionalFields = 
-  selectedTypes.includes("business-card") || 
-  selectedTypes.includes("email-signature")
+```
+User fills form (PDF or text + optional fields)
+  → POST /api/evaluate-resume (multipart/form-data)
+  → Consumes 1 credit via useCredit()
+  → AI: together.chat.completions.create (Qwen/Qwen3.5-9B)
+  → Returns EnhancedEvaluateResumeResponse
 ```
 
-### Validation Rules
+### Request Format
 
-| Field | Rule | Applies To |
-|-------|------|-----------|
-| Full Name | Required, 2+ chars | Always |
-| Email | Required, valid email | Always |
-| Phone | Required, valid format | Always |
-| Professional Summary | Required, 10+ chars | Resume only |
-| Experience | ≥1 entry with company/position/duration | Resume only |
-| Education | Optional, but if filled must be complete | Resume only |
-| Skills | ≥3 items | Resume only |
-| Job Title | Required if professional fields needed | Business card/Email sig |
+```
+Content-Type: multipart/form-data
 
-### Error Handling
-```typescript
-const validateForm = (): boolean => {
-  const newErrors: Partial<Record<keyof FormData, string>> = {}
-  
-  // Validate each field
-  // ...
-  
-  setErrors(newErrors)
-  return Object.keys(newErrors).length === 0
-}
+Fields:
+  resumeFile: File (PDF)        — OR —
+  resumeText: string (min 50 chars)
+  targetRole?: string
+  seniority?: "junior" | "mid" | "senior" | "lead"
+  jobDescription?: string
+  csrfToken: string
 ```
 
-## UI Components
+### Response Format
 
-### Tab Navigation
-- Professional tab (personal + professional info)
-- Resume Details tab (summary, experience, education, skills)
-- Only Resume Details tab shown for business card/email signature
-
-### Form Sections
-Each section uses:
-- **Card** for grouping
-- **Label** + **Input/Textarea** for fields
-- **Alert** with lightbulb icon for helpful tips
-- **Button** for dynamic add/remove actions
-
-### Accordion for Experience/Education
-- Collapsible entries for better readability with many items
-- Icon indicates entry type (Briefcase for experience, GraduationCap for education)
-- Close button (X) to remove entries
-
-## State Management
-
-### Form State
 ```typescript
-const [formData, setFormData] = useState<FormData>({...})
-const [errors, setErrors] = useState<Partial<Record<keyof FormData, string>>>({})
-const [isValidating, setIsValidating] = useState(false)
-```
-
-### Updating Nested Arrays
-```typescript
-// Add experience
-const addExperience = () => {
-  setFormData((prev) => ({
-    ...prev,
-    experience: [...prev.experience, { company: "", position: "", duration: "", description: "" }],
-  }))
-}
-
-// Remove experience
-const removeExperience = (index: number) => {
-  setFormData((prev) => ({
-    ...prev,
-    experience: prev.experience.filter((_, i) => i !== index),
-  }))
-}
-```
-
-### Updating Skills
-```typescript
-// Add skill
-const addSkill = () => {
-  if (skillInput.trim()) {
-    setFormData((prev) => ({
-      ...prev,
-      skills: [...prev.skills, skillInput.trim()],
-    }))
-    setSkillInput("")
+interface EnhancedEvaluateResumeResponse {
+  overallScore: number              // 0-100
+  criteria: {
+    id: string
+    label: string
+    subDimensions: {
+      id: string
+      label: string
+      score: number                 // 0-10
+      feedback: string
+    }[]
+    score: number                   // 0-10
+    feedback: string
+    priority: "high" | "medium" | "low"
+  }[]                               // 10 items, each scored 0-10
+  readinessLevel: string
+  atsScore: number
+  keywordMatch: {
+    matched: string[]               // Keywords found in resume
+    missing: string[]               // Keywords absent from resume
   }
-}
-
-// Remove skill
-const removeSkill = (index: number) => {
-  setFormData((prev) => ({
-    ...prev,
-    skills: prev.skills.filter((_, i) => i !== index),
-  }))
+  roleAlignment: number
+  improvementRoadmap: {
+    phase: "immediate" | "short-term" | "long-term"
+    action: string
+    impact: "high" | "medium" | "low"
+    estimatedTime: string
+  }[]
+  competitiveAdvantage: string[]
+  redFlags: string[]
+  extractedData: Record<string, unknown>  // Parsed resume content
+  creditToken: string               // Rotated JWT
 }
 ```
 
-## Navigation Flow
+### Post-Evaluation Data Flow
 
-### Back Button
-Returns to home page (document selection)
+On successful evaluation, the page:
 
-### Continue Button
-1. Validates entire form
-2. Saves to localStorage: `formData` 
-3. Navigates to `/styles` page
-4. Selected types passed via URL params
+1. Saves `extractedData` to `localStorage` (key: `"formData"`)
+2. Saves evaluation summary to `localStorage` (key: `"evaluationSummary"`)
+3. Displays results with interactive visualizations
+4. Shows CTA: "Generate Improved Resume" → `/generate`
 
-## Important Patterns
+## AI Configuration
 
-### Why localStorage?
-- Preserves user data across page navigation
-- Allows users to go back without losing progress
-- Retrieved in next steps (styles, generate)
+The evaluation endpoint uses Together AI:
 
-### Dynamic Field Visibility
-Use `selectedTypes` to conditionally render sections:
 ```typescript
-{needsResumeFields && <ResumeSections />}
-{needsProfessionalFields && <ProfessionalSection />}
+together.chat.completions.create({
+  model: "Qwen/Qwen3.5-9B",
+  temperature: 0.7,
+  max_tokens: 8192,
+  messages: [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userPrompt }
+  ]
+})
 ```
 
-### Array Handling
-Both `experience` and `education` are initialized with one empty entry to guide users.
+### 10 Evaluation Criteria
+
+| # | Key | Name | Weight | Description |
+|---|---|---|---|---|
+| 1 | `format_readability` | Formatting & Readability | 10% | Visual layout, consistency, readability |
+| 2 | `structure_sections` | Structure & Sections | 10% | Section organization and completeness |
+| 3 | `achievement_impact` | Achievement Orientation | 12% | Action-driven language, results focus |
+| 4 | `quantification_metrics` | Quantification & Metrics | 10% | Numbers, percentages, measurable outcomes |
+| 5 | `skills_relevance` | Skills Relevance & Keywords | 12% | Keyword optimization, skill alignment |
+| 6 | `tailoring` | Tailoring to Target Role | 10% | Role-specific customization |
+| 7 | `ats_optimization` | ATS Optimization | 8% | Applicant tracking system compatibility |
+| 8 | `clarity_conciseness` | Clarity & Conciseness | 10% | Clear, impactful communication |
+| 9 | `consistency_grammar` | Consistency & Grammar | 9% | Grammar, spelling, formatting consistency |
+| 10 | `professional_brand` | Professional Branding | 9% | Overall professional narrative |
+
+Each criterion is scored 0-10. The weighted sum produces the overall score (0-100).
+
+## Results Display
+
+### ScoreOverview
+
+- Animated circular progress indicator showing the overall score (0-100)
+- Color-coded: green (70+), yellow (40-69), red (0-39)
+
+### RadarChart
+
+- Built with `recharts`
+- Spider/radar visualization of all 10 criteria scores
+- Interactive hover tooltips
+
+### Tabbed Analysis
+
+Results are organized into tabs:
+- **Overview** — Overall score and readiness level
+- **Criteria Breakdown** — Individual criterion scores with explanations
+- **Improvement Roadmap** — Prioritized action items
+- **ATS & Keywords** — ATS score, keyword match analysis
+- **Competitive Edge** — Strengths and differentiators
+- **Red Flags** — Critical issues requiring attention
+
+### CTA
+
+After viewing results, users click "Generate Improved Resume" to proceed to `/generate`.
+
+## Credit Consumption
+
+The evaluation endpoint consumes exactly 1 credit via `useCredit()`:
+
+```
+useCredit() (in evaluate-resume/route.ts)
+  → Reads JWT from cookie
+  → Validates credit availability (creditsUsed < creditsTotal)
+  → Cross-checks Stripe payment status
+  → Increments creditsUsed by 1
+  → Rotates JWT (new token, same balance)
+  → Tracks JTI in KV store (24h TTL) for replay prevention
+  → Returns updated creditToken
+```
 
 ## Common Tasks
 
-### Adding a New Form Field
-1. Add property to `FormData` interface in `lib/types.ts`
-2. Add to initial state in `form/page.tsx`
-3. Add input field in appropriate section
-4. Add validation rule in `validateForm()`
-5. Handle in generation step (if needed)
+### Adding an Optional Field
 
-### Changing Validation Rules
-1. Edit corresponding `validateField()` call in `validateForm()`
-2. Add error message to `newErrors` object
-3. Test both valid and invalid inputs
+1. Add the field to the form in `app/evaluate/page.tsx`
+2. Include it in the `multipart/form-data` submission
+3. Extract it from the request in `app/api/evaluate-resume/route.ts`
+4. Incorporate into the AI prompt as context
 
-### Adding Required Experience/Education Fields
-Modify the `ExperienceEntry` or `EducationEntry` interface, then:
-1. Add input fields in accordion items
-2. Update validation logic
-3. Handle in AI generation prompts
+### Modifying Evaluation Criteria
 
-## Common Gotchas
+1. Edit the criteria definitions in `app/api/evaluate-resume/route.ts`
+2. Update the AI system prompt to reflect new criteria
+3. Adjust weight calculations in the response handler
+4. Update the RadarChart and tab display in `app/evaluate/page.tsx`
 
-⚠️ **Experience/Education Not Persisting**: Ensure localStorage is cleared properly during development
-```bash
-localStorage.clear() // In browser console
-```
+### Changing the AI Model
 
-⚠️ **Skills Array Empty**: Initial skill array is `[]` (empty), not with placeholder entries. Add logic to prevent empty submissions.
-
-⚠️ **Email Validation**: Uses basic regex. Consider stricter validation if needed.
-
-⚠️ **Nested State Updates**: Always use functional setState with spreads to avoid mutation issues.
+1. Update the `model` parameter in the `together.chat.completions.create` call
+2. Optionally set `TOGETHER_MODEL_EVALUATION` environment variable for the evaluation model
 
 ## Testing Checklist
-- [ ] All required fields validated
-- [ ] Experience entries can be added/removed
-- [ ] Education entries can be added/removed
-- [ ] Skills can be added/removed (Enter key works)
-- [ ] Form data saved to localStorage on continue
-- [ ] Back button returns to home without losing data
-- [ ] Conditional sections show/hide based on document types
-- [ ] Error messages display correctly
-- [ ] Phone validation works
-- [ ] Email validation works
+
+- [ ] Credit balance checked on page mount
+- [ ] Access gate shown when no credits available
+- [ ] PDF upload accepts `.pdf` files only
+- [ ] Text paste enforces 50-character minimum
+- [ ] Optional fields (targetRole, seniority, jobDescription) submit correctly
+- [ ] CSRF token included in submission
+- [ ] One credit consumed per evaluation
+- [ ] Overall score displayed in animated circular indicator
+- [ ] RadarChart renders all 10 criteria
+- [ ] All tabs display correct data
+- [ ] extractedData saved to localStorage
+- [ ] "Generate Improved Resume" CTA navigates to `/generate`
+- [ ] Error states handled gracefully (network failure, AI error)
+
+---
+
+*Last Updated: April 2026*

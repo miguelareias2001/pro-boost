@@ -1,195 +1,243 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Configuration for Claude Code (claude.ai/code) when working on this repository.
 
 ## Project Overview
 
-**Pro Boost** is a Next.js 15 SaaS application that generates AI-powered professional documents (resumes, business cards, email signatures). It uses Google Gemini 2.5 Pro for document generation and Stripe for payment processing.
+**Pro Boost — AI Resume Optimizer** is a credit-based SaaS application that evaluates and improves resumes using Together AI (Qwen/Qwen3.5-9B). Users purchase credit packs via Stripe, spend one credit per evaluation + generation cycle, and receive scored feedback plus an improved resume. Only resumes — no business cards, no email signatures.
 
-### Tech Stack
-- **Framework**: Next.js 15.2.4 with App Router, TypeScript (strict mode)
-- **AI**: `@ai-sdk/google` (Vercel AI SDK) with Gemini 2.5 Pro
-- **Payment**: Stripe (EUR currency, amounts in cents)
-- **UI**: Radix UI components + Tailwind CSS with `next-themes` for dark mode
-- **i18n**: i18next (EN/DE locales in `app/locales/`)
-- **Forms**: React Hook Form + Zod validation
-- **Toasts**: Sonner
+**AI Provider:** Together AI (`together-ai` SDK), model `Qwen/Qwen3.5-9B`. Not Google Gemini. Not OpenAI.
+
+## Tech Stack
+
+| Layer | Technology | Version |
+|-------|-----------|---------|
+| Framework | Next.js (App Router) | ^15.5.14 |
+| Language | TypeScript (strict) | ^5.9.3 |
+| React | React + React DOM | ^18.3.1 |
+| AI | together-ai | ^0.39.0 |
+| Payments | stripe | ^22.0.0 |
+| JWT | jose | ^6.2.2 |
+| Validation | zod | ^3.25.76 |
+| KV Store | @vercel/kv | ^3.0.0 |
+| HTML Sanitization | sanitize-html | ^2.17.2 |
+| PDF (client) | jspdf | latest |
+| Charts | recharts | 2.15.0 |
+| Toasts | sonner | ^1.7.4 |
+| Forms | react-hook-form | ^7.71.1 |
+| UI | Radix UI + Tailwind CSS | various |
+| i18n | i18next | ^25.8.0 |
+
+## Architecture Overview
+
+### User Workflow (3 Steps)
+
+1. **Buy Credits** — User selects a credit pack, pays via Stripe Elements
+2. **Evaluate Resume** — User uploads/pastes resume text, AI scores it across 10 criteria (each 0-10, overall 0-100 weighted)
+3. **Generate Improved Resume** — AI generates an improved version based on evaluation feedback
+
+Each credit = 1 evaluation + 1 generation.
+
+### Credit System
+
+Credits are tracked via **JWT tokens** stored in `__Host-credit-token` HttpOnly cookies (HS256, 90-day expiry). The JWT is the fast client-side cache; Stripe metadata is the authoritative server-side backup.
+
+**Token lifecycle:**
+1. `mintCreditToken()` — creates JWT after successful Stripe payment
+2. `verifyCreditToken()` — decodes and validates JWT claims with Zod schema
+3. `useCredit()` — consumes one credit, returns fresh JWT with `creditsUsed++`
+4. `getCreditBalance()` — reads balance, cross-checks Stripe metadata
+
+**Race condition protection:** `consumed-tokens.ts` tracks used JWT IDs (JTIs) in Vercel KV to prevent double-spending on concurrent requests. If KV is down, falls back to per-process in-memory map.
+
+**Recovery:** If the JWT cookie is lost, `recoverCreditsByEmail()` reconstructs balance from Stripe PaymentIntent metadata.
+
+### Credit Pack Pricing
+
+| Pack | Credits | Price | Savings | Per-Credit |
+|------|---------|-------|---------|------------|
+| Trial | 1 | €2.00 | 0% | €2.00 |
+| Starter | 3 | €5.99 | 0% | €2.00 |
+| Standard | 10 | €17.99 | 10% | €1.80 |
+| Professional | 25 | €39.99 | 20% | €1.60 |
+
+All prices in EUR. Stripe amounts in cents (`euroToCents()` in `lib/pricing.ts`).
+
+### Key Directories
+
+```
+app/              — Next.js App Router (pages, layouts, API routes)
+app/api/          — Server-side API endpoints (9 routes)
+components/ui/    — Radix UI primitives (shadcn/ui style)
+components/       — App-specific React components
+lib/              — Core logic (types, pricing, credits, AI client, security)
+docs/             — Domain-specific documentation (11 files)
+```
+
+## API Endpoints (9)
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| POST | `/api/generate-document` | Generate improved resume from evaluation + form data |
+| POST | `/api/create-payment-intent` | Create Stripe PaymentIntent for credit pack purchase |
+| POST | `/api/evaluate-resume` | AI evaluation of resume text against 10 criteria |
+| POST | `/api/credits/confirm` | Confirm credit consumption after evaluation/generation |
+| POST | `/api/credits/recover` | Recover credit balance from Stripe metadata by email |
+| GET | `/api/credits/balance` | Read current credit balance from JWT cookie |
+| POST | `/api/webhooks/stripe` | Stripe webhook handler (payment success/failure) |
+| GET | `/api/csrf-token` | Generate CSRF double-submit token |
+| GET | `/api/cron/cleanup-payment-intents` | Cron job to clean stale payment intents (CRON_SECRET protected) |
+
+## Key Lib Files
+
+| File | Purpose |
+|------|---------|
+| `lib/together-client.ts` | Together AI client singleton, `GENERATION_MODEL`, `EVALUATION_MODEL`, `REASONING_DISABLED` |
+| `lib/pricing.ts` | `CREDIT_PACKS` config, `euroToCents()`, `formatPrice()`, `getPackPriceInCents()` |
+| `lib/credits.ts` | `mintCreditToken()`, `verifyCreditToken()`, `useCredit()`, `getCreditBalance()` — JWT credit lifecycle |
+| `lib/credit-cookie.ts` | `__Host-credit-token` cookie: `setCreditCookie()`, `getCreditCookie()`, `clearCreditCookie()` |
+| `lib/stripe-credits.ts` | `backupCreditUsage()`, `recoverCreditsByEmail()`, `getStripeCreditsUsed()` — Stripe metadata backup |
+| `lib/types.ts` | All TypeScript type definitions (`DocumentType`, `FormData`, evaluation types, credit types) |
+| `lib/csrf.ts` | `generateCsrfToken()`, `validateCsrfToken()` — double-submit cookie pattern |
+| `lib/turnstile.ts` | `verifyTurnstile()` — Cloudflare CAPTCHA verification |
+| `lib/rate-limit.ts` | `rateLimit()`, `getClientIp()` — Vercel KV-based rate limiting |
+| `lib/sanitize-config.ts` | `SANITIZE_CONFIG` — allowed tags/attributes for AI HTML output |
+| `lib/errors.ts` | `AppError` hierarchy, `handleApiError()` — structured error handling |
+| `lib/consumed-tokens.ts` | `isConsumed()`, `markConsumed()` — JTI replay prevention |
+| `lib/claim-lock.ts` | `acquireMintLock()`, `releaseMintLock()` — prevents concurrent token minting |
+| `lib/kv.ts` | Vercel KV client with circuit breaker fallback |
+
+## Evaluation Criteria (10)
+
+| Criterion | Weight |
+|-----------|--------|
+| format_readability | 10% |
+| structure_sections | 10% |
+| achievement_impact | 12% |
+| quantification_metrics | 10% |
+| skills_relevance | 12% |
+| tailoring | 10% |
+| ats_optimization | 8% |
+| clarity_conciseness | 10% |
+| consistency_grammar | 9% |
+| professional_brand | 9% |
+
+Each criterion scored 0-10. Overall score 0-100 (weighted average).
+
+## Security Features
+
+- **CSRF:** Double-submit cookie pattern (`lib/csrf.ts` + `middleware.ts`)
+- **CAPTCHA:** Cloudflare Turnstile on checkout (optional, env-configured)
+- **Rate Limiting:** Vercel KV-based, per-IP
+- **HTML Sanitization:** `sanitize-html` with strict config on all AI output
+- **JWT Credit Tokens:** HS256, 90-day expiry, HttpOnly, Secure, SameSite=Strict
+- **Security Headers:** HSTS, X-Frame-Options DENY, X-Content-Type-Options nosniff, Referrer-Policy strict-origin
+- **Race Condition Protection:** JTI replay prevention via Vercel KV
+- **Mint Lock:** `acquireMintLock()` prevents concurrent token creation for same payment
+
+## Type System
+
+```typescript
+// Only "resume" — no other document types
+type DocumentType = "resume"
+
+// 6 style variants for generated resumes
+type StyleType = "modern" | "classic" | "creative" | "minimal" | "corporate" | "vibrant"
+
+// Credit JWT payload
+interface CreditPayload {
+  purchaseId: string   // Stripe PaymentIntent ID
+  email: string
+  packId: PackId       // "trial" | "starter" | "standard" | "professional"
+  creditsTotal: number
+  creditsUsed: number
+}
+```
+
+## Environment Variables
+
+### Required
+- `TOGETHER_API_KEY` — Together AI API key
+- `STRIPE_SECRET_KEY` — Stripe server-side key
+- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — Stripe client-side key
+- `STRIPE_WEBHOOK_SECRET` — Stripe webhook signing secret
+- `JWT_SECRET` — HS256 signing key (32+ chars)
+
+### Optional
+- `TURNSTILE_SECRET_KEY` / `NEXT_PUBLIC_TURNSTILE_SITE_KEY` — CAPTCHA
+- `CRON_SECRET` — Protects cron cleanup endpoint
+- `TOGETHER_MODEL_GENERATION` / `TOGETHER_MODEL_EVALUATION` — Model overrides
+- `NEXT_PUBLIC_APP_URL` — Public URL for redirects
+- `NODE_ENV` — development | production | test
+- `ENABLE_DEBUG_LOGGING` — Verbose logs
+- `LOG_LEVEL` — error | warn | info | debug
 
 ## Development Commands
 
 ```bash
-npm run dev       # Start development server
-npm run build     # Production build
-npm start         # Run production server
-npm run lint      # Run ESLint
+npm install        # Install dependencies
+npm run dev        # Start development server (http://localhost:3000)
+npm run build      # Production build
+npm start          # Run production server
+npm run lint       # Run ESLint
+npm test           # Run test suite (__tests__/*.test.ts via tsx)
 ```
 
-**Note**: Build ignores TypeScript and ESLint errors (see `next.config.mjs`). Fix errors anyway for better DX.
+**Note:** Build ignores TypeScript and ESLint errors (`ignoreBuildErrors: true` in `next.config.mjs`). Fix them anyway.
 
-## E2E Testing
+## Important Patterns and Conventions
 
-### Test-Evaluation-Workflow Skill
+### Error Handling
+- Use `AppError` hierarchy from `lib/errors.ts` (`AuthError`, `ConfigurationError`, `PaymentError`, etc.)
+- API routes use `handleApiError()` for consistent error responses
+- Never catch and swallow errors silently — fail fast and loud
 
-The project includes a custom skill (`test-evaluation-workflow`) for end-to-end testing of the resume evaluation → generation workflow using Claude in Chrome browser automation.
+### KV Fallback
+- Vercel KV operations go through `lib/kv.ts` which has a circuit breaker
+- If KV is unavailable, the system degrades gracefully (in-memory maps, Stripe cross-check)
 
-**Usage:**
-```
-/test-evaluation-workflow
-```
+### AI Model Calls
+- Use `REASONING_DISABLED` option when calling Qwen for structured JSON/HTML output
+- Qwen3.5 is a hybrid reasoning model — without disabling reasoning, output goes to `message.reasoning` instead of `message.content`
+- Always sanitize AI HTML output through `sanitize-html` with `SANITIZE_CONFIG`
 
-**What it tests:**
-1. Resume evaluation form submission and payment (€3.99)
-2. Evaluation results display (score, criteria, feedback)
-3. "Generate for €4.24" upsell flow
-4. Style selection (3 random styles)
-5. Post-evaluation checkout with 15% discount
-6. Document generation and download
+### Stripe Integration
+- All amounts in EUR cents (€5.99 = 599)
+- Use `euroToCents()` from `lib/pricing.ts` — never hardcode cent values
+- Stripe metadata stores `credits_used` and `last_consumed_jti` as backup
 
-**Test Card Details:**
-- Card Number: 4242 4242 4242 4242
-- Expiry: 04/36
-- CVC: 234
+### Credit Token Pattern
+- After consuming a credit, the API returns a fresh JWT in a `Set-Cookie` header
+- The frontend does not need to manage token state — cookies are automatic
+- Balance queries cross-check Stripe metadata for authoritativeness
 
-**Location:** `.claude/skills/test-evaluation-workflow/SKILL.md`
-
-## Architecture
-
-### Core User Workflow (5-step linear process)
-1. **Document Selection** (`app/page.tsx`) - Choose document types → Query params `?types=resume&types=business-card`
-2. **Form Data Collection** (`app/form/page.tsx`) - Multi-step form with localStorage persistence
-3. **Style Selection** (`app/styles/page.tsx`) - Choose up to 3 visual styles
-4. **Checkout** (`app/checkout/page.tsx`) - Stripe payment via Elements
-5. **Generation & Download** (`app/generate/page.tsx`) - AI generates and serves files
-
-### Bonus Feature
-- **Resume Evaluation** (`app/evaluate/page.tsx`) - Standalone resume analysis at €3.99
-
-### State Management
-- **Query parameters**: Document selection flow via `?types=` params
-- **localStorage**: Form data and styles persist between steps
-- **React state**: UI interactions only
-
-### Key Directories
-- `app/` - Next.js App Router (pages, API routes, layouts, i18n)
-- `app/api/` - Server-side API endpoints (generate-document, create-payment-intent, evaluate-resume)
-- `components/ui/` - Radix UI primitives (shadcn/ui style)
-- `lib/` - Types, pricing logic, utilities
-- `docs/` - Comprehensive feature documentation (8 domain documents)
-
-## Critical Constraints
-
-### AI Document Generation (`app/api/generate-document/route.ts`)
-
-**STRICT OUTPUT REQUIREMENTS** - Generated documents must be:
-- **Pure HTML only** - No markdown, no code fences, no explanations
-- **Inline CSS only** - No `<style>` tags, no external stylesheets, no `<script>` tags
-- **Self-contained** - No external fonts, images, or assets (use CSS shapes for visuals)
-- **Web-safe fonts** - Arial, Helvetica, Times New Roman, Georgia only
-- **HEX colors** - No color names, explicit hex values for WCAG AA contrast
-- **Mobile-friendly** - Width 100%, readable on small screens
-
-The AI response is cleaned server-side to strip:
-- Markdown fences: `content.replace(/```html\n?/gi, "").replace(/```\n?/g, "")`
-- Script/style tags: `/<script[\s\S]*?<\/script>/gi`, `/<style[\s\S]*?<\/style>/gi`
-
-### Style System
-Each style (modern, classic, creative, minimal, corporate, vibrant) has explicit design tokens defined in `getResumeStyleTokens()`:
-- `fontStack`, `headerBg`, `headerText`, `text`, `accent`, `subtle`, `separator`, `cornerRadius`, `sectionTitleCase`
-
-Styles must be visually distinct - do not output identical layouts across styles.
-
-### Payment Processing
-- **Currency**: EUR only
-- **Amounts**: Always in cents (€5.00 = 500, €0.40 = 40)
-- **Bundle pricing**: Automatic discount calculation in `lib/pricing.ts`
-  - All 3 documents: €8.99 (save €3.98)
-  - Resume + Business Card: €7.99 (save €1.99)
-  - Business Card + Email Signature: €6.98 (save €1.00)
-
-### Styling Patterns
-- **Dark mode**: Use CSS variables via `hsl(var(--name))` format, not hardcoded colors
-- **Utility merging**: Use `cn()` function from `lib/utils.ts` (clsx + twMerge)
-- **Component refs**: Form components must forward refs for React Hook Form
-
-### i18n Pattern
-- Resources in `app/locales/{en,de}/common.json`
-- Initialized once at startup in `app/i18n.ts`
-- Use `useTranslation()` hook with namespace "common"
-
-## Type System (`lib/types.ts`)
-
-```typescript
-// Document types
-type DocumentType = "resume" | "business-card" | "email-signature"
-
-// Style types (6 variants)
-type StyleType = "modern" | "classic" | "creative" | "minimal" | "corporate" | "vibrant"
-
-// Main form data structure
-interface FormData {
-  fullName, email, phone, address, website, linkedin,
-  jobTitle, company, department,
-  professionalSummary,
-  experience: ExperienceEntry[],
-  education: EducationEntry[],
-  skills: string[]
-}
-```
-
-## Common Development Tasks
-
-### Adding a New Document Type
-1. Add to `DocumentType` union in `lib/types.ts`
-2. Create `DocumentOption` in `app/page.tsx` with icon, price, features
-3. Add style instructions in `getStyleInstructions()` in `app/api/generate-document/route.ts`
-4. Add form validation in `app/form/page.tsx` if new fields needed
-5. Update pricing in `lib/pricing.ts`
-
-### Modifying Document Styles
-- Edit style tokens in `getResumeStyleTokens()` for resumes
-- Edit prompts in `app/api/generate-document/route.ts` (color hex, font, layout description)
-- Ensure STRICT_OUTPUT_CONSTRAINTS requirements are met
-
-### Adding Languages
-1. Create `app/locales/{lang}/common.json` with all translation keys
-2. Add language to `resources` in `app/i18n.ts`
-3. UI auto-updates via i18next
-
-## Environment Variables
-
-```bash
-# Required
-GOOGLE_GENERATIVE_AI_API_KEY=your_google_api_key
-STRIPE_SECRET_KEY=sk_test_...
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
-```
+### CSS and Styling
+- Use `cn()` from `lib/utils.ts` (clsx + twMerge) for class merging
+- Use CSS variables via `hsl(var(--name))` for theming, not hardcoded colors
 
 ## Key Gotchas
 
-1. **Stripe amounts in cents**: €5.00 = 500 (use `euroToCents()` from `lib/pricing.ts`)
-2. **AI output cleaning**: Gemini may wrap HTML in markdown fences - always strip ` ```html ` and ````
-3. **One-time generation**: Use `useRef` flag to prevent duplicate generation in React StrictMode
-4. **Dark mode CSS**: Use `bg-background text-foreground` classes with CSS variables, not `bg-white dark:bg-gray-900`
-5. **localStorage**: Must handle missing data gracefully on page load
-6. **Query params**: Use `useSearchParams()` in client components, not URL object directly
-7. **Form refs**: Components must forward refs: `forwardRef<HTMLInputElement, Props>(({...props}, ref) => ...)`
+1. **Qwen reasoning mode:** Always pass `REASONING_DISABLED` for structured output — otherwise response lands in `message.reasoning`, not `message.content`
+2. **Stripe amounts in cents:** €5.99 = 599 (use `euroToCents()`)
+3. **JWT race conditions:** Two concurrent requests with the same JWT → `useCredit()` detects JTI replay and returns the winning request's replacement token
+4. **KV cold starts:** Vercel KV may be empty after cold start; `getStripeTokenState()` cross-checks Stripe metadata as fallback
+5. **One document type:** `DocumentType = "resume"` only — do not add business cards or email signatures
+6. **Cookie prefix:** `__Host-` prefix requires `Secure`, `Path=/`, no `Domain` attribute — these are enforced by the browser
+7. **One-time generation:** Use `useRef` flag to prevent duplicate API calls in React StrictMode
 
 ## Build Configuration
 
-- **TypeScript**: Strict mode enabled, `ignoreBuildErrors: true` in next.config.mjs
-- **ESLint**: `ignoreDuringBuilds: true` (fix errors anyway)
-- **Images**: `unoptimized: true`
-- **Security headers**: HSTS, CSP, X-Frame-Options, Referrer-Policy configured
-
-## Context7 MCP — Required for Code Implementation
-
-Before writing or modifying code that uses external libraries (Next.js, Stripe, Radix UI, Tailwind, React Hook Form, Zod, i18next, Sonner, etc.), you **MUST** use Context7 MCP to fetch current, version-specific documentation. This ensures API calls, configurations, and patterns are accurate and up-to-date. Never assume library behavior based on training data alone — always verify with Context7 first.
+- **TypeScript:** Strict mode, `ignoreBuildErrors: true` in `next.config.mjs`
+- **ESLint:** `ignoreDuringBuilds: true` (fix errors regardless)
+- **Images:** `unoptimized: true`
+- **Security headers:** Configured in `next.config.mjs` headers array
 
 ## Documentation
 
-The project has extensive documentation in `docs/`:
-- `00-INDEX.md` - Complete project overview
-- `01-DOCUMENT-SELECTION.md` through `07-RESUME-EVALUATION.md` - Domain-specific docs
-- `08-UI-UX-INFRASTRUCTURE.md` - Foundational systems
+Project documentation lives in `docs/`:
+- `docs/README.md` — Navigation and learning paths
+- `docs/GETTING-STARTED.md` — Onboarding guide
+- `docs/00-INDEX.md` — Complete project overview
+- `docs/01-DOCUMENT-SELECTION.md` through `docs/08-UI-UX-INFRASTRUCTURE.md` — Domain-specific docs
 
 Refer to these for detailed implementation guidance on specific features.

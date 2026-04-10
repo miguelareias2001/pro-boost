@@ -140,9 +140,8 @@ const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!
 
 					const confirmData = await confirmResponse.json()
 
-					if (confirmResponse.ok && confirmData.creditToken) {
-						localStorage.setItem("creditToken", confirmData.creditToken)
-						props.onPaymentSuccess()
+					if (confirmResponse.ok) {
+					props.onPaymentSuccess()
 					} else {
 						// Payment succeeded but credit confirmation failed
 						// User paid but didn't get their token — show recovery message

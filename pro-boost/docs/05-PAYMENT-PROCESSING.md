@@ -1,422 +1,394 @@
-# Domain 5: Payment Processing
+# Domain 5: Payment Processing & Credit System
 
 ## Overview
-Payment Processing handles the financial transactions using Stripe. This domain bridges the gap between document generation and checkout, collecting payment for the selected documents and styles.
 
-## Files Involved
-- **`app/api/create-payment-intent/route.ts`**: Stripe payment intent creation
-- **`app/checkout/page.tsx`**: Checkout UI with Stripe Elements (319 lines)
-- **`lib/types.ts`**: `PaymentIntentRequest` type
+Pro Boost uses a **credit-pack** pricing model. Users purchase credit packs (not individual documents). Each credit entitles the user to one resume evaluation plus one improved resume generation. Payment is processed via Stripe using PaymentIntents, and credits are tracked in signed JWTs stored as HttpOnly cookies.
 
-## Stripe Integration
+## Key Files
 
-### Configuration
+| File | Purpose |
+|------|---------|
+| `lib/pricing.ts` | Credit pack definitions, price conversion helpers |
+| `app/api/create-payment-intent/route.ts` | Creates Stripe PaymentIntent with CAPTCHA + rate limiting |
+| `app/api/credits/confirm/route.ts` | 3-phase atomic credit claim, JWT minting |
+| `app/api/credits/balance/route.ts` | Read credit balance (cross-checks Stripe) |
+| `app/api/credits/recover/route.ts` | Recover lost credits via email + PaymentIntentId |
+| `app/api/webhooks/stripe/route.ts` | Stripe webhook auto-mints on `payment_intent.succeeded` |
+| `app/api/cron/cleanup-payment-intents/route.ts` | Hourly cron to cancel abandoned PaymentIntents |
+| `lib/credits.ts` | JWT mint/verify/use, race-condition protection, balance check |
+| `lib/credit-cookie.ts` | HttpOnly cookie helpers (`__Host-credit-token`) |
+| `lib/consumed-tokens.ts` | KV-backed consumed-token tracking (24h TTL) |
+| `lib/claim-lock.ts` | Distributed mint-lock (30s TTL) |
+| `lib/stripe-credits.ts` | Stripe metadata backup, CAS writes, recovery |
+| `lib/turnstile.ts` | Cloudflare Turnstile CAPTCHA verification |
+| `lib/rate-limit.ts` | Vercel KV-backed fixed-window rate limiter |
+| `lib/errors.ts` | `AppError` hierarchy, `handleApiError()` |
 
-```typescript
-// App-wide Stripe setup
-const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
+## Credit Packs
 
-// Payment intent creation uses Secret Key
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-  apiVersion: "2025-08-27.basil",
-})
-```
+Defined in `lib/pricing.ts`:
 
-### Environment Variables Required
-- **Public**: `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (frontend)
-- **Secret**: `STRIPE_SECRET_KEY` (backend only)
+| Pack | Credits | Price | Per-Credit | Savings |
+|------|---------|-------|------------|---------|
+| Trial | 1 | €2.00 | €2.00 | — |
+| Starter | 3 | €5.99 | €2.00 | — |
+| Standard | 10 | €17.99 | €1.80 | 10% |
+| Professional | 25 | €39.99 | €1.60 | 20% |
+
+All prices are in EUR. Stripe receives amounts in cents via `euroToCents()`.
 
 ## Payment Flow
 
 ```
-User selects documents & styles
+User selects pack on / or /pricing
     ↓
-/checkout page loads with Stripe Elements
+Navigates to /checkout?pack=ID
     ↓
-User enters card details
+Checkout page: name + email + Stripe Elements CardElement + Turnstile CAPTCHA
     ↓
-POST /api/create-payment-intent
+POST /api/create-payment-intent { packId, email, fullName }
     ↓
-Stripe creates PaymentIntent
+Turnstile verification → Rate limit checks → Stripe PaymentIntent created
     ↓
-Returns clientSecret
+Returns { clientSecret, paymentIntentId }
     ↓
-stripe.confirmCardPayment(clientSecret)
+Client-side stripe.confirmCardPayment(clientSecret)
     ↓
-Stripe processes payment
+On success: POST /api/credits/confirm { paymentIntentId }
     ↓
-Success: Redirect to /generate
+3-phase atomic claim → JWT minted → HttpOnly cookie set
     ↓
-Error: Show error message
+User redirected to /evaluate with valid credits
 ```
 
-## API Endpoint: POST /api/create-payment-intent
+**Parallel path**: Stripe webhook (`POST /api/webhooks/stripe`) also auto-mints on `payment_intent.succeeded`.
 
-### Request Interface
+## API: POST /api/create-payment-intent
+
+### Request
+
 ```typescript
-interface PaymentIntentRequest {
-  amount: number              // In cents (500 = €5.00)
-  types: DocumentType[]       // Selected documents
-  styles: StyleType[]         // Selected styles
-  formData: FormData           // Customer info
+{
+  packId: string      // "trial" | "starter" | "standard" | "professional"
+  email: string       // Customer email
+  fullName: string    // Customer name
 }
 ```
 
-### Implementation
+### Turnstile CAPTCHA Verification
+
+Before any payment logic, the `x-turnstile-token` header is verified via Cloudflare's siteverify API (`lib/turnstile.ts`):
+- If `TURNSTILE_SECRET_KEY` is not configured → verification is **skipped** (dev mode)
+- If token is missing or invalid → `400` with error message
+
+### Rate Limits (3 tiers)
+
+| Tier | Key | Limit | Window |
+|------|-----|-------|--------|
+| IP | `payment-intent:{ip}` | 5 requests | 60 seconds |
+| Email | `payment-intent-email:{email}` | 3 requests | 300 seconds |
+| Global | `payment-intent:global` | 100 requests | 60 seconds |
+
+All rate limiting uses Vercel KV-backed fixed-window algorithm (`lib/rate-limit.ts`).
+
+### Response (success)
+
 ```typescript
-export async function POST(req: NextRequest) {
-  // 1. Validate Stripe is configured
-  if (!stripe) {
-    return NextResponse.json(
-      { error: "Stripe API key not configured..." },
-      { status: 500 }
-    )
-  }
-
-  // 2. Parse request
-  const { amount, types, styles, formData }: PaymentIntentRequest = await req.json()
-
-  // 3. Validate parameters
-  if (!amount || !types || !formData) {
-    return NextResponse.json(
-      { error: "Missing required parameters..." },
-      { status: 400 }
-    )
-  }
-
-  // 4. Create PaymentIntent
-  const paymentIntent = await stripe.paymentIntents.create({
-    amount,                    // In cents
-    currency: "eur",           // Always EUR
-    metadata: {
-      types: JSON.stringify(types),
-      styles: JSON.stringify(styles),
-      customerName: formData.fullName,
-      customerEmail: formData.email,
-    },
-  })
-
-  // 5. Return client secret
-  return NextResponse.json({
-    clientSecret: paymentIntent.client_secret,
-  })
+{
+  clientSecret: string       // For client-side payment confirmation
+  paymentIntentId: string    // Stripe PI ID (e.g., "pi_xxx")
 }
 ```
 
-## Currency & Amounts
+### Stripe Metadata Written
 
-### EUR Currency (Always)
-All amounts are in EUR and stored as **cents**:
-
-| Amount | Display | Cents |
-|--------|---------|-------|
-| €5.00 | €5 | 500 |
-| €2.00 | €2 | 200 |
-| €7.00 (Bundle) | €7 | 700 |
-
-### Price Calculation
-```typescript
-// In checkout page
-const calculateTotal = (): number => {
-  let total = 0
-  
-  documentOptions.forEach(option => {
-    if (selectedTypes.includes(option.id)) {
-      total += option.price
-    }
-  })
-  
-  // Multiply by number of styles
-  total *= selectedStyles.length
-  
-  // Convert to cents for Stripe
-  return total * 100
-}
-```
-
-## Checkout Page Structure
-
-### Order Summary Section
-Displays:
-- Selected documents with icons and prices
-- Selected styles with color previews
-- Cost breakdown: subtotal, taxes (if applicable), total
-- Real-time total calculation
-
-### Payment Form Section
-
-#### Stripe Elements (Card Input)
-```tsx
-<CardElement 
-  options={{ hidePostalCode: true }}
-  className="p-3 border rounded-lg"
-/>
-```
-
-Features:
-- Secure card field (PCI compliant)
-- Real-time validation
-- Automatic card type detection
-- Mobile-friendly
-
-#### Form Submission
-```typescript
-const handleSubmit = async (e: React.FormEvent) => {
-  e.preventDefault()
-  setLoading(true)
-  
-  // 1. Create payment intent
-  const res = await fetch("/api/create-payment-intent", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ amount, types, styles, formData }),
-  })
-  const { clientSecret } = await res.json()
-  
-  // 2. Get card element
-  const cardElement = elements?.getElement(CardElement)
-  
-  // 3. Confirm payment
-  const result = await stripe?.confirmCardPayment(clientSecret, {
-    payment_method: {
-      card: cardElement,
-      billing_details: {
-        name: formData?.fullName,
-        email: formData?.email,
-      },
-    },
-  })
-  
-  // 4. Handle result
-  if (result?.error) {
-    setError(result.error.message)
-  } else if (result?.paymentIntent?.status === "succeeded") {
-    // Redirect to generation
-    window.location.href = `/generate?types=${types.join("&types=")}`
-  }
-}
-```
-
-## State Management
-
-### Form State
-```typescript
-const [loading, setLoading] = useState(false)
-const [error, setError] = useState<string | null>(null)
-const [success, setSuccess] = useState(false)
-```
-
-### Data Retrieval
-```typescript
-// From URL params
-const searchParams = useSearchParams()
-const selectedTypes = searchParams.getAll("types") as DocumentType[]
-const selectedStyles = searchParams.getAll("styles") as StyleType[]
-
-// From localStorage
-const formData = JSON.parse(localStorage.getItem("formData") || "{}")
-```
-
-## Error Handling
-
-### Common Errors
-
-| Error | Cause | Solution |
-|-------|-------|----------|
-| "Stripe API key not configured" | `STRIPE_SECRET_KEY` missing | Add to `.env.local` |
-| "Card number is incomplete" | User didn't finish card input | Wait for validation, then retry |
-| "Card declined" | Payment processor rejected | Try different card or check funds |
-| "Missing required parameters" | Request data incomplete | Verify formData sent correctly |
-
-### Error Display
-```typescript
-{error && (
-  <Alert variant="destructive">
-    <AlertCircle className="h-4 w-4" />
-    <AlertDescription>{error}</AlertDescription>
-  </Alert>
-)}
-```
-
-## Success Flow
-
-After successful payment:
-1. Set `success = true` to show success UI
-2. Small delay (2 seconds) to let user see success message
-3. Redirect to `/generate?types=resume&types=business-card`
-4. Generation starts automatically
+The PaymentIntent is created with this metadata:
 
 ```typescript
-if (result?.paymentIntent?.status === "succeeded") {
-  setSuccess(true)
-  setTimeout(() => {
-    window.location.href = `/generate?${params.toString()}`
-  }, 2000)
-}
-```
-
-## Security Considerations
-
-### PCI Compliance
-- **Stripe Elements**: PCI DSS Level 1 compliant
-- **No raw card data**: Card details never touch your server
-- **Secure transmission**: All data encrypted in transit
-
-### HTTPS Requirement
-- **Production**: Must use HTTPS for Stripe to work
-- **Development**: `http://localhost:3000` allowed
-
-### Secret Key Protection
-- **Never expose** `STRIPE_SECRET_KEY` to frontend
-- **Environment variable only**: Set in `.env.local` (gitignored)
-- **Backend API calls**: Payment intent created server-side
-
-### Metadata Security
-```typescript
-// Safe to store in metadata (not sensitive)
 metadata: {
-  types: JSON.stringify(types),           // Document types
-  styles: JSON.stringify(styles),         // Styles
-  customerName: formData.fullName,        // Just name
-  customerEmail: formData.email,          // Just email
+  type: "credit_pack",
+  pack_id: "standard",
+  credits_total: "10",
+  credits_used: "0",
+  customer_email: "user@example.com",
+  customer_name: "Jane Doe",
 }
-
-// Should NOT be in metadata:
-// - Card information
-// - Banking details
-// - Personal ID numbers
 ```
 
-## UI Components
+**No JWT is minted at this stage** — the token is minted only after payment confirmation.
 
-### Document Summary
-```tsx
-<Card>
-  <CardHeader>
-    <CardTitle>Order Summary</CardTitle>
-  </CardHeader>
-  <CardContent>
-    {/* List of selected documents with prices */}
-    {/* List of selected styles */}
-    <Separator />
-    <div className="text-lg font-bold">Total: €{total}</div>
-  </CardContent>
-</Card>
-```
+## API: POST /api/credits/confirm
 
-### Payment Form
-```tsx
-<form onSubmit={handleSubmit}>
-  <CardElement options={{ hidePostalCode: true }} />
-  <Button type="submit" disabled={loading}>
-    {loading ? <Loader2 className="animate-spin" /> : "Pay Now"}
-  </Button>
-</form>
-```
+### Request
 
-### Trust Badges
-- Lock icon (Shield) indicating secure payment
-- Stripe branding
-- "Secure checkout" message
-- Processing time estimate
-
-## Important Patterns
-
-### Why "confirmCardPayment"?
-This older API is used instead of `confirmPayment()` for compatibility. Modern code might use:
 ```typescript
-await stripe.confirmPayment({
-  elements,
-  clientSecret,
-  confirmParams: {
-    return_url: `${window.location.origin}/generate`,
-  }
+{ paymentIntentId: string }
+```
+
+### 3-Phase Atomic Claim
+
+This prevents double-claiming when the client confirm endpoint and Stripe webhook race:
+
+**Phase 1 — Fast path check:**
+```
+if metadata.token_minted === "true" → already claimed → 409
+```
+
+**Phase 2 — In-memory lock:**
+```
+acquireMintLock(paymentIntentId)  // KV SETNX with 30s TTL
+if lock not acquired → 409
+```
+
+**Phase 3 — Stripe CAS (Compare-And-Swap):**
+```
+write metadata.token_minted = "claiming:{randomUUID()}"
+re-read PaymentIntent
+if our claimId lost the race → 409
+```
+
+Only the race winner proceeds to mint the JWT.
+
+### JWT Minting
+
+After winning the CAS race:
+
+```typescript
+const creditToken = await mintCreditToken({
+  purchaseId: paymentIntentId,
+  email,
+  packId,
+  creditsTotal,
+  creditsUsed: 0,
 })
 ```
 
-### Idempotency
-Stripe automatically prevents duplicate charges within 24 hours using idempotency keys. Retrying failed payments is safe.
-
-### Test Cards
-For development, use Stripe test cards:
-- **Success**: `4242 4242 4242 4242`
-- **Decline**: `4000 0000 0000 0002`
-- **CVC**: Any 3 digits
-- **Date**: Any future date
-
-## Common Tasks
-
-### Changing Prices
-Edit `DocumentOption.price` in `app/page.tsx`:
+Then finalized in Stripe:
 ```typescript
-const documentOptions: DocumentOption[] = [
-  {
-    id: "resume",
-    price: 5,      // Change from 5 to new amount (in euros)
-    // ...
+await stripe.paymentIntents.update(paymentIntentId, {
+  metadata: { token_minted: "true", credit_token: creditToken },
+})
+```
+
+Lock is released in `finally` block.
+
+### Response (success)
+
+```typescript
+{
+  creditToken: string,
+  balance: {
+    total: 10,
+    used: 0,
+    remaining: 10,
   }
-]
+}
 ```
 
-Price will automatically flow through:
-1. Home page display
-2. Cost calculation
-3. Checkout summary
-4. Payment intent creation
+The JWT is also set as an HttpOnly cookie (`__Host-credit-token`).
 
-### Changing Currency
-⚠️ **Not recommended mid-project**, but if needed:
-1. Change `currency: "eur"` to `currency: "usd"` in payment intent creation
-2. Update all display labels (€ to $)
-3. Update documentation
-4. Notify users about currency change
-5. Test with Stripe test account in new currency
+## Credit JWT System (`lib/credits.ts`)
 
-### Adding Discounts/Coupons
-1. Add discount calculation logic before `calculateTotal()`
-2. Pass discount to payment intent as `metadata`
-3. Display discount in order summary
-4. Consider using Stripe Coupon API for persistent discounts
+### Token Structure
 
-### Handling Failed Payments
+| Field | Type | Description |
+|-------|------|-------------|
+| `purchaseId` | string | Stripe PaymentIntent ID (JWT subject) |
+| `email` | string | Buyer email |
+| `packId` | string | Credit pack ID |
+| `creditsTotal` | number | Total credits in pack |
+| `creditsUsed` | number | Credits consumed so far |
+| `jti` | string | Unique token ID (for replay tracking) |
 
-User experience:
-1. Error message displayed
-2. Card remains in form for correction
-3. User can retry without re-entering data
-4. No multiple charges (Stripe prevents this)
+### Properties
 
-## Testing Checklist
-- [ ] Stripe keys configured in `.env.local`
-- [ ] Card element displays and validates
-- [ ] Test payment succeeds with `4242...` card
-- [ ] Test payment fails with `4000...` card
-- [ ] Error messages display correctly
-- [ ] Success message shows before redirect
-- [ ] Correct total calculated (docs × styles)
-- [ ] EUR currency symbol displays
-- [ ] Mobile layout responsive
-- [ ] Dark mode styling correct
-- [ ] Order summary accurate
-- [ ] Can go back to previous steps
+- **Algorithm**: HS256 (using `jose` library)
+- **Expiry**: 90 days
+- **Secret**: `JWT_SECRET` environment variable
+- **Validation**: Zod schema (`CreditTokenPayloadSchema`) validates payload shape + enforces `creditsUsed <= creditsTotal`
 
-## Important Gotchas
+### Cookie Storage (`lib/credit-cookie.ts`)
 
-⚠️ **Missing Environment Variables**: 
-- Missing `STRIPE_SECRET_KEY`: 500 error on payment attempt
-- Missing `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`: Stripe not initialized on client
+| Property | Value |
+|----------|-------|
+| Name | `__Host-credit-token` |
+| HttpOnly | `true` |
+| Secure | `true` |
+| SameSite | `Strict` |
+| Path | `/` |
+| Max-Age | 90 days |
 
-⚠️ **Card Validation**: CardElement has built-in validation but you must call `getElement()` to verify data exists before submission.
+### Dual Token Read
 
-⚠️ **Amount in Cents**: Easy mistake to forget:
+Token is read from two sources (cookie preferred):
+
 ```typescript
-// ✅ Correct: €5 = 500 cents
-amount: 5 * 100
-
-// ❌ Wrong: Will charge €500
-amount: 5
+const token = getCreditCookie(req) ?? (() => {
+  const authHeader = req.headers.get("Authorization")
+  return authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null
+})()
 ```
 
-⚠️ **Redirect Timing**: If redirect happens too fast, success message doesn't show. Use `setTimeout()` for UX.
+### Consuming Credits (`useCredit()`)
 
-⚠️ **Test Mode**: Stripe has separate test and live keys. Ensure you're using test keys during development.
+1. Verify and decode the JWT
+2. Check if this JTI was already consumed (KV lookup) → reject if replay
+3. Cross-check Stripe metadata for `lastConsumedJti` and `creditsUsed`
+4. If Stripe shows more credits used than JWT → use Stripe count (replay detection)
+5. Increment `creditsUsed`, mint new JWT with new JTI
+6. Mark old JTI as consumed in KV (`markConsumed` with 24h TTL)
+7. Return new token + remaining count
+
+## Race Condition Protection
+
+### Consumed Tokens (`lib/consumed-tokens.ts`)
+
+- Backend: Vercel KV
+- Key: `consumed:{jti}`
+- TTL: 24 hours
+- Uses `SETNX` (set-if-not-exists) for atomicity
+- Stores replacement JWT for race-condition recovery
+
+### Claim Lock (`lib/claim-lock.ts`)
+
+- Key: `lock:{paymentIntentId}`
+- TTL: 30 seconds
+- Catches same-instance races before Stripe CAS
+- Always released in `finally` block
+
+### Stripe Cross-Check (`lib/stripe-credits.ts`)
+
+- `getStripeTokenState()`: returns `{ creditsUsed, lastConsumedJti }` from Stripe metadata
+- `backupCreditUsage()`: CAS write — only writes if proposed `creditsUsed > current`
+- Retry with exponential backoff (3 attempts, 100ms base delay)
+- Stripe is the **authoritative** server-side counter; JWT is the fast client-side cache
+
+## API: POST /api/webhooks/stripe
+
+### Signature Verification
+
+```
+stripe.webhooks.constructEvent(body, signature, STRIPE_WEBHOOK_SECRET)
+```
+
+The raw body is read (not parsed JSON) to preserve signature integrity. Requires `STRIPE_WEBHOOK_SECRET` env var.
+
+### Event Handling
+
+Only `payment_intent.succeeded` with `metadata.type === "credit_pack"` is processed. All other events are acknowledged with `{ received: true }`.
+
+### Auto-Minting
+
+Same 3-phase atomic claim as `/api/credits/confirm`:
+1. Fast path: check `token_minted === "true"`
+2. Lock: `acquireMintLock()`
+3. CAS: write claimId, re-read, verify won
+
+On success, mints JWT and stores in Stripe metadata. Note: the webhook **does not** set the HttpOnly cookie (that's the confirm endpoint's job for browser clients). It stores the token in Stripe metadata for server-side recovery.
+
+## API: POST /api/credits/recover
+
+### Request
+
+```typescript
+{
+  email: string
+  paymentIntentId: string   // From Stripe receipt email, starts with "pi_"
+}
+```
+
+### Rate Limit
+
+5 requests per IP per hour.
+
+### Recovery Logic
+
+**Case 1 — Token never minted** (`token_minted !== "true"`):
+Runs the full 3-phase atomic claim + mint (same as confirm). Handles stuck `claiming:` states.
+
+**Case 2 — Token already minted** (`token_minted === "true"`):
+Re-mints from Stripe metadata, preserving `credits_used`. Clamps corrupted values (`credits_used > credits_total`).
+
+Both cases set the HttpOnly cookie and return:
+
+```typescript
+{
+  creditToken: string,
+  balance: { total, used, remaining },
+  recovered: boolean   // true if recovered from stuck "claiming:" state
+}
+```
+
+### Validation
+
+- Email must match `metadata.customer_email` (normalized comparison)
+- PaymentIntent must have `status: "succeeded"` and `type: "credit_pack"`
+
+## API: GET /api/credits/balance
+
+### Authentication
+
+Reads token from `__Host-credit-token` cookie, falling back to `Authorization: Bearer` header.
+
+### Response
+
+```typescript
+{
+  total: number,
+  used: number,
+  remaining: number
+}
+```
+
+Cross-checks Stripe metadata — if Stripe reports more `credits_used` than the JWT, the Stripe count is used.
+
+## Cron: GET /api/cron/cleanup-payment-intents
+
+- **Trigger**: Hourly via `vercel.json` cron schedule
+- **Auth**: `Authorization: Bearer {CRON_SECRET}`
+- **Behavior**: Cancels PaymentIntents in `requires_payment_method` state older than 1 hour
+- **Response**: `{ success: true, cancelled: number }`
+
+## Error Handling (`lib/errors.ts`)
+
+### Error Hierarchy
+
+| Class | Status | Public Message |
+|-------|--------|---------------|
+| `AuthError` | 401 | "Invalid or expired credit token. Please recover your credits." |
+| `PaymentError` | 500 | "Payment processing error. Please try again later." |
+| `QuotaError` | 503 | "API quota exceeded." |
+| `ConfigurationError` | 500 | "Service configuration error." |
+
+### `handleApiError()` Auto-Classification
+
+1. If `AppError` → reuse its `internalId` and `publicMessage`
+2. If Stripe SDK error → payment message (500)
+3. If JWT error (`ERR_JWT*` codes) → auth message (401)
+4. If quota/rate-limit keywords → quota message (503)
+5. Otherwise → generic 500
+
+**Internal details** (Stripe IDs, JTI values, pack IDs) are **never** sent to the client. Each error gets a unique `internalId` for log correlation.
+
+## Environment Variables
+
+| Variable | Context | Purpose |
+|----------|---------|---------|
+| `STRIPE_SECRET_KEY` | Server | Stripe API access |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Client | Stripe Elements |
+| `STRIPE_WEBHOOK_SECRET` | Server | Webhook signature verification |
+| `JWT_SECRET` | Server | HS256 signing key for credit tokens |
+| `TURNSTILE_SECRET_KEY` | Server | CAPTCHA verification (optional for dev) |
+| `CRON_SECRET` | Server | Cron endpoint authentication |
+| `KV_REST_API_URL` | Server | Vercel KV for rate limiting + consumed tokens |
+| `KV_REST_API_TOKEN` | Server | Vercel KV auth |
+
+## Security Considerations
+
+- **No raw card data**: Stripe Elements handles PCI compliance
+- **Turnstile CAPTCHA**: Prevents automated payment abuse
+- **3-phase atomic claim**: Prevents double-credit minting across concurrent requests
+- **CSRF protection**: Double-submit cookie on all mutating API requests (excluded: webhooks, cron)
+- **Rate limiting**: Multi-tier (IP, email, global) via Vercel KV
+- **HttpOnly + Secure + SameSite=Strict cookies**: Prevents XSS and CSRF token theft
+- **Race condition protection**: KV consumed-tokens + claim locks + Stripe CAS

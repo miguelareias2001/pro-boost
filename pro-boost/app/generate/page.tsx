@@ -33,7 +33,6 @@ const styles = {
 export default function GeneratePage() {
 	const router = useRouter()
 
-	const [creditToken, setCreditToken] = useState<string | null>(null)
 	const [selectedStyles, setSelectedStyles] = useState<StyleType[]>([])
 	const [formData, setFormData] = useState<Record<string, unknown> | null>(null)
 	const [progress, setProgress] = useState(0)
@@ -47,13 +46,22 @@ export default function GeneratePage() {
 	const [csrfToken, setCsrfToken] = useState<string | null>(null)
 
 	useEffect(() => {
-		// Guard: credit token required
-		const token = localStorage.getItem("creditToken")
-		if (!token) {
-			router.push("/evaluate")
-			return
-		}
-		setCreditToken(token)
+		// Check if user has credits by fetching balance (cookie sent automatically)
+		fetch("/api/credits/balance")
+			.then(async (res) => {
+				if (!res.ok || res.status === 401) {
+					router.push("/evaluate")
+					return null
+				}
+				return res.json()
+			})
+			.then((data) => {
+				if (!data) return
+				// Verified: user has valid credits
+			})
+			.catch(() => {
+				router.push("/evaluate")
+			})
 
 		// Load saved data
 		const savedStyles = localStorage.getItem("selectedStyles")
@@ -93,7 +101,7 @@ export default function GeneratePage() {
 	const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 	const startGeneration = useCallback(async () => {
-		if (!creditToken) return
+		if (!formData) return
 
 		const totalFiles = selectedStyles.length
 		let completedFiles = 0
@@ -107,7 +115,6 @@ export default function GeneratePage() {
 					method: "POST",
 					headers: {
 						"Content-Type": "application/json",
-						Authorization: `Bearer ${creditToken}`,
 						...(csrfToken && { "x-csrf-token": csrfToken }),
 					},
 					body: JSON.stringify({
@@ -120,7 +127,6 @@ export default function GeneratePage() {
 
 				// Handle expired/invalid JWT — redirect to evaluate with message
 				if (response.status === 401) {
-					localStorage.removeItem("creditToken")
 					router.push("/evaluate?reason=expired")
 					return
 				}
@@ -172,14 +178,14 @@ export default function GeneratePage() {
 
 		setCurrentStep("Generation complete!")
 		setIsComplete(true)
-	}, [selectedStyles, formData, evaluationContext, creditToken, csrfToken])
+	}, [selectedStyles, formData, evaluationContext, csrfToken])
 
 	useEffect(() => {
-		if (selectedStyles.length > 0 && formData && creditToken && !generationStartedRef.current) {
+		if (selectedStyles.length > 0 && formData && csrfToken && !generationStartedRef.current) {
 			generationStartedRef.current = true
 			startGeneration()
 		}
-	}, [selectedStyles, formData, creditToken, startGeneration])
+	}, [selectedStyles, formData, csrfToken, startGeneration])
 
 	const generatePDF = async (htmlContent: string, filename: string, style: StyleType) => {
 		const { jsPDF } = await import("jspdf")

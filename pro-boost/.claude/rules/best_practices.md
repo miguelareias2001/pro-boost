@@ -82,7 +82,7 @@ pro-boost/
 │   ├── ui/               # Radix UI primitives (shadcn/ui style)
 │   ├── error-boundary.tsx
 │   ├── theme-toggle.tsx
-│   └── cookie-consent.ts
+│   └── cookie-consent.tsx
 ├── lib/                  # Shared utilities and types
 │   ├── types.ts         # TypeScript interfaces and types
 │   ├── pricing.ts       # Pricing logic and calculations
@@ -159,7 +159,7 @@ useEffect(() => {
 
 ```typescript
 // Union types for fixed values
-type DocumentType = "resume" | "business-card" | "email-signature"
+type DocumentType = "resume"  // ONLY resume — no business-card, no email-signature
 type StyleType = "modern" | "classic" | "creative" | "minimal" | "corporate" | "vibrant"
 
 // Interfaces for API contracts
@@ -480,9 +480,9 @@ const validateField = (field: keyof FormData, value: string): string | null => {
   }
 }
 
-// Conditional validation based on document types
+// Conditional validation based on document type
+// Note: DocumentType is always "resume" — no business-card or email-signature
 const needsResumeFields = selectedTypes.includes("resume")
-const needsBusinessCardFields = selectedTypes.includes("business-card")
 
 // Save to localStorage on change
 useEffect(() => {
@@ -540,26 +540,17 @@ const Component = ({ className, ...props }) => (
 
 ### Type-Based UI Decisions
 
-Conditional rendering based on selected document types:
+Conditional rendering based on selected document types (always "resume"):
 
 ```tsx
-// Determine which fields are needed
+// All document handling is resume-only
 const needsResumeFields = selectedTypes.includes("resume")
-const needsBusinessCardFields = selectedTypes.includes("business-card")
-const needsEmailSignatureFields = selectedTypes.includes("email-signature")
 
 // Conditionally render sections
 {needsResumeFields && (
   <Card>
     <h3>Work Experience</h3>
     {/* Resume-specific fields */}
-  </Card>
-)}
-
-{needsBusinessCardFields && (
-  <Card>
-    <h3>Company Details</h3>
-    {/* Business card-specific fields */}
   </Card>
 )}
 ```
@@ -572,11 +563,11 @@ Dynamic content based on user state (e.g., after resume evaluation):
 // Check for evaluation context in localStorage
 const hasEvalContext = !!localStorage.getItem("evalContext")
 
-// Show discount banner if user has evaluation
+// Show evaluation insights banner if user has evaluation results
 {hasEvalContext && (
   <div className="bg-green-50 dark:bg-green-900/20 p-3 rounded-lg border border-green-200 dark:border-green-800">
     <p className="text-green-800 dark:text-green-200">
-      You have a 15% discount available!
+      Your evaluation insights are available for improved generation.
     </p>
   </div>
 )}
@@ -691,120 +682,87 @@ export default function RootLayout({ children }) {
 - Strict-Transport-Security
 - X-Content-Type-Options: nosniff
 - X-Frame-Options: DENY
-- Content-Security-Policy
+- Referrer-Policy: strict-origin
 
 ### Environment Variables
 
 ```bash
-GOOGLE_GENERATIVE_AI_API_KEY=xxx
+TOGETHER_API_KEY=xxx                          # Together AI (NOT Google)
 STRIPE_SECRET_KEY=sk_test_...
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+JWT_SECRET=your-random-secret-min-32-chars
 ```
 
 ---
 
 ## Business Logic Patterns
 
-### 5-Step User Workflow
+### 3-Step Credit-Based Workflow
 
-The application follows a linear 5-step process with state preservation:
+The application follows a 3-step process: buy credits → evaluate resume → generate improved resume.
 
-#### Step 1: Document Selection
+#### Step 1: Buy Credits
 ```tsx
-// Query parameter handling for selected types
-const searchParams = useSearchParams()
-const selectedTypes = searchParams.getAll("types") as DocumentType[]
+// Home page: user selects a credit pack
+// 4 packs: Trial (1cr/€2), Starter (3cr/€5.99), Standard (10cr/€17.99), Professional (25cr/€39.99)
 
-// Navigate to form with selected types
-const params = new URLSearchParams()
-selectedTypes.forEach((type) => params.append("types", type))
-router.push(`/form?${params.toString()}`)
-```
-
-#### Step 2: Form Data Collection
-```tsx
-// localStorage persistence with key naming conventions
-useEffect(() => {
-  localStorage.setItem("formData", JSON.stringify(formData))
-}, [formData])
-
-// Restore saved data on mount
-useEffect(() => {
-  const savedData = localStorage.getItem("formData")
-  if (savedData) setFormData(JSON.parse(savedData))
-}, [])
-
-// Clear saved data after completion
-const clearSavedData = () => {
-  localStorage.removeItem("formData")
-  localStorage.removeItem("selectedStyles")
-}
-```
-
-#### Step 3: Style Selection
-```tsx
-// Max 3 styles per document type
-const maxStyles = 3
-const canSelectMore = selectedStyles.length < maxStyles
-
-// Save selected styles
-useEffect(() => {
-  localStorage.setItem("selectedStyles", JSON.stringify(selectedStyles))
-}, [selectedStyles])
-```
-
-#### Step 4: Checkout
-```tsx
-// Calculate final price with bundle discounts and evaluation discount
-const evalContext = JSON.parse(localStorage.getItem("evalContext") || "null")
-const basePrice = calculatePrice(selectedTypes)
-const finalPrice = evalContext ? applyDiscount(basePrice, 0.15) : basePrice
-
-// Stripe payment intent
+// Checkout page: Stripe Elements payment
 const { clientSecret } = await createPaymentIntent({
-  amount: euroToCents(finalPrice),
+  amount: getPackPriceInCents(selectedPack),  // e.g., 599 for Starter
   currency: "eur",
-  metadata: { types: selectedTypes.join(",") }
+  metadata: { packId: selectedPack.id }
 })
+
+// On success: POST /api/credits/confirm → mint JWT credit token
+// JWT stored in __Host-credit-token HttpOnly cookie (HS256, 90-day expiry)
 ```
 
-#### Step 5: Generation & Download
+#### Step 2: Evaluate Resume
 ```tsx
-// Generate all documents in parallel
-const results = await Promise.allSettled(
-  selectedTypes.map((type) =>
-    generateDocument({
-      type,
-      formData,
-      style: selectedStyles[0],
-      evalContext
-    })
-  )
-)
-
-// Download generated files
-results.forEach((result, index) => {
-  if (result.status === "fulfilled") {
-    downloadFile(result.value.content, `${selectedTypes[index]}.html`)
-  }
+// Evaluate page: upload PDF or paste resume text
+const result = await fetch("/api/evaluate-resume", {
+  method: "POST",
+  body: JSON.stringify({ resumeText, style: selectedStyle }),
 })
 
-// Clear all saved data
-clearSavedData()
+// API consumes 1 credit via useCredit():
+// 1. Reads JWT from cookie
+// 2. Validates balance (creditsUsed < creditsTotal)
+// 3. Cross-checks Stripe for payment status
+// 4. Increments creditsUsed, returns fresh JWT
+// 5. Tracks JTI in KV store (24h TTL) to prevent replay
+
+// Returns: 10 criteria scores (0-10 each), overall score (0-100 weighted), feedback
+```
+
+#### Step 3: Generate Improved Resume
+```tsx
+// Generate page: AI creates optimized resume based on evaluation feedback
+const result = await fetch("/api/generate-document", {
+  method: "POST",
+  body: JSON.stringify({ formData, style, evaluationSummary }),
+})
+
+// No credit consumption for generation — credit was consumed during evaluation
+// Returns: styled HTML resume
+// Client converts to PDF via jsPDF for download
 ```
 
 ### Pricing Logic
 
 - EUR currency only
-- Amounts in cents (use `euroToCents` utility)
-- Bundle pricing with automatic discounts
-- Post-evaluation 15% discount for resume generation
+- Credit pack pricing (not per-document): Trial €2 (1cr), Starter €5.99 (3cr), Standard €17.99 (10cr, 10% off), Professional €39.99 (25cr, 20% off)
+- Amounts in cents (use `euroToCents` from `lib/pricing.ts`)
+- Backend always validates amount matches `getPackPriceInCents(packId)`
 
 ### AI Generation Constraints
 
 - **Output**: Pure HTML only with inline CSS
 - **No external dependencies**: All styling must be inline
-- **Strict output format**: Enforced via prompts
+- **Strict output format**: Enforced via prompts + sanitize-html
+- **Reasoning disabled**: Always pass `{ reasoning: { enabled: false } }` for Qwen structured output
+- **Together AI SDK**: Use `together-ai` package, NOT `@ai-sdk/google` or Vercel AI SDK
 
 ---
 
@@ -836,7 +794,7 @@ clearSavedData()
 | `lib/types.ts` | TypeScript interface patterns |
 | `app/api/generate-document/route.ts` | API route pattern + error handling |
 | `components/error-boundary.tsx` | Error boundary pattern |
-| `app/form/page.tsx` | Native form state management pattern |
+| `app/evaluate/page.tsx` | Native form state management pattern |
 | `app/page.tsx` | Query parameter handling for document selection |
 | `components/theme-toggle.tsx` | Theme toggle with hydration safety |
 | `hooks/use-mobile.ts` | Custom hook pattern (responsive detection) |

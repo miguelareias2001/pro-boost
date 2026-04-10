@@ -52,10 +52,10 @@ export const BUSINESS = {
   activityEN: "Technology and software development services.",
 
   // Hosting provider
-  hostingProvider: "Railway", // TODO: Update if using a different host
+  hostingProvider: "Vercel", // TODO: Update if using a different host
 
   // Hosting provider privacy policy URL
-  hostingPrivacyPolicy: "https://railway.app/privacy",
+  hostingPrivacyPolicy: "https://vercel.com/privacy",
 }
 
 // ============================================================================
@@ -90,9 +90,9 @@ export const SUB_PROCESSORS = [
     privacyPolicy: "https://stripe.com/privacy",
   },
   {
-    name: "Google LLC",
-    purpose: "AI content generation/evaluation (Gemini API)",
-    privacyPolicy: "https://policies.google.com/privacy",
+    name: "Together Computer, Inc.",
+    purpose: "AI content generation/evaluation (Together AI API)",
+    privacyPolicy: "https://www.together.ai/privacy",
   },
   {
     name: BUSINESS.hostingProvider,

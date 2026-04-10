@@ -34,8 +34,6 @@ const DPA: NextPage = () => {
         </p>
         <ul className="list-disc pl-5 space-y-1">
           <li>Resume and CV generation</li>
-          <li>Business card generation</li>
-          <li>Email signature generation</li>
           <li>Resume evaluation services</li>
         </ul>
       </LegalSection>

@@ -1,20 +1,22 @@
 import { type NextRequest, NextResponse, connection } from "next/server"
-import Stripe from "stripe"
 import { mintCreditToken } from "@/lib/credits"
 import { rateLimit, getClientIp } from "@/lib/rate-limit"
 import { acquireMintLock, releaseMintLock } from "@/lib/claim-lock"
 import type { PackId } from "@/lib/pricing"
 import { handleApiError } from "@/lib/errors"
 import { validateEmail } from "@/lib/validate-email"
-
-const stripe = process.env.STRIPE_SECRET_KEY
-	? new Stripe(process.env.STRIPE_SECRET_KEY, {
-			apiVersion: "2025-08-27.basil",
-		})
-	: null
+import { stripe } from "@/lib/stripe"
+import { setCreditCookie } from "@/lib/credit-cookie"
+import { validateCsrfRequest } from "@/lib/csrf-middleware"
 
 export async function POST(req: NextRequest) {
 	try {
+		// CSRF validation (was previously in Edge middleware)
+		const csrfResult = validateCsrfRequest(req)
+		if (!csrfResult.valid) {
+			return NextResponse.json({ error: csrfResult.error }, { status: 403 })
+		}
+
 		// Rate limit by IP — 5 recovery attempts per hour
 		const clientIp = getClientIp(req, { remoteAddress: (connection as any)?.remoteAddress })
 		const { allowed, retryAfterMs } = await rateLimit(
@@ -141,7 +143,7 @@ export async function POST(req: NextRequest) {
 					metadata: { token_minted: "true", credit_token: creditToken },
 				})
 
-				return NextResponse.json({
+				const response = NextResponse.json({
 					creditToken,
 					balance: {
 						total: creditsTotal,
@@ -150,6 +152,8 @@ export async function POST(req: NextRequest) {
 					},
 					recovered: wasStuck === true,
 				})
+				setCreditCookie(response, creditToken)
+				return response
 			} finally {
 				await releaseMintLock(paymentIntentId)
 			}
@@ -199,7 +203,7 @@ export async function POST(req: NextRequest) {
 			},
 		})
 
-		return NextResponse.json({
+		const response = NextResponse.json({
 			creditToken,
 			balance: {
 				total: creditsTotal,
@@ -208,6 +212,8 @@ export async function POST(req: NextRequest) {
 			},
 			recovered: false,
 		})
+		setCreditCookie(response, creditToken)
+		return response
 	} catch (error) {
 		return handleApiError(error, "Credit recovery")
 	}

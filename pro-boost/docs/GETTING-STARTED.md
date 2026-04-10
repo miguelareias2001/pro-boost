@@ -1,213 +1,237 @@
-# Getting Started with Pro Boost Documentation
+# Getting Started with Pro Boost
 
-Welcome back to Pro Boost! You've been away, so let's get you up to speed quickly.
+**Pro Boost** is a credit-based AI Resume Optimizer. Users buy credits, submit resumes for AI-powered evaluation (10 criteria (each 0-10, overall 0-100)), and generate optimized resume PDFs in 6 visual styles.
 
-## 🎯 You Are Here
+## Prerequisites
 
-**Goal**: Pick up where you left off and continue development on Pro Boost  
-**Status**: Complete domain-specific documentation now available  
-**Time to Productivity**: 15-60 minutes depending on what you're doing
+- **Node.js** 18+ (LTS recommended)
+- **Together AI** account with API key ([together.ai](https://together.ai))
+- **Stripe** account in EUR ([stripe.com](https://stripe.com))
 
----
+## Quick Start
 
-## ⚡ Quick Orientation (5 minutes)
-
-### What is Pro Boost?
-A Next.js SaaS app that generates AI-powered professional documents (resumes, business cards, email signatures) using Google Gemini AI and Stripe for payments.
-
-### The Main Workflow (5 Steps)
-```
-1. Select Documents (home page)
-   ↓
-2. Fill Form (personal/professional info)
-   ↓
-3. Choose Styles (pick 1-3 visual designs)
-   ↓
-4. Pay with Stripe (€2-€7)
-   ↓
-5. Download Generated Documents
-```
-
-Plus a bonus: **Resume Evaluation** (pay €3.99, upload resume, get AI analysis)
-
-### Tech Stack
-- **Frontend**: Next.js 15, React 18, TypeScript, Tailwind CSS, shadcn/ui, Radix UI
-- **Backend**: Next.js API routes, Node.js
-- **AI**: Google Gemini 2.0 Flash
-- **Payments**: Stripe (EUR currency)
-- **Theming**: next-themes (dark/light mode)
-
----
-
-## 📚 Documentation Available
-
-You now have **10 comprehensive documents** covering every aspect of the project:
-
-### Core User Workflow (Steps 1-6)
-Users follow this linear workflow to generate documents:
-
-| # | Feature | Link | Purpose |
-|---|---------|------|---------|
-| 1 | Document Selection | [01-DOCUMENT-SELECTION.md](01-DOCUMENT-SELECTION.md) | Choose which documents to generate (resume, business card, email signature) |
-| 2 | Form Data | [02-FORM-DATA-COLLECTION.md](02-FORM-DATA-COLLECTION.md) | Gather personal and professional information from user |
-| 3 | Style Selection | [03-STYLE-SELECTION.md](03-STYLE-SELECTION.md) | Choose 1-3 visual design styles for documents |
-| 4 | AI Document Generation | [04-AI-DOCUMENT-GENERATION.md](04-AI-DOCUMENT-GENERATION.md) | Google Gemini AI generates custom documents |
-| 5 | Payment | [05-PAYMENT-PROCESSING.md](05-PAYMENT-PROCESSING.md) | Stripe integration for secure payments |
-| 6 | Document Download | [06-DOCUMENT-DOWNLOAD.md](06-DOCUMENT-DOWNLOAD.md) | Delivery and download of generated files |
-
-### Additional Features & Infrastructure
-
-| # | Feature | Link | Purpose |
-|---|---------|------|---------|
-| 7 | Resume Evaluation | [07-RESUME-EVALUATION.md](07-RESUME-EVALUATION.md) | Standalone tool: upload resume, get AI-powered feedback |
-| 8 | UI/UX Infrastructure | [08-UI-UX-INFRASTRUCTURE.md](08-UI-UX-INFRASTRUCTURE.md) | Theme system, components, error handling, accessibility |
-
----
-
-## 🎯 How to Use This Documentation
-
-### I'm a Frontend Developer
-Focus on these docs:
-1. [01-DOCUMENT-SELECTION.md](01-DOCUMENT-SELECTION.md) - UI components, state management
-2. [03-STYLE-SELECTION.md](03-STYLE-SELECTION.md) - Style picker interface
-3. [02-FORM-DATA-COLLECTION.md](02-FORM-DATA-COLLECTION.md) - Form validation and submission
-4. [06-DOCUMENT-DOWNLOAD.md](06-DOCUMENT-DOWNLOAD.md) - File download handling
-5. [08-UI-UX-INFRASTRUCTURE.md](08-UI-UX-INFRASTRUCTURE.md) - Theme system, components
-
-### I'm a Backend Developer
-Focus on these docs:
-1. [04-AI-DOCUMENT-GENERATION.md](04-AI-DOCUMENT-GENERATION.md) - AI integration, prompts, output
-2. [05-PAYMENT-PROCESSING.md](05-PAYMENT-PROCESSING.md) - Stripe integration, webhooks
-3. [07-RESUME-EVALUATION.md](07-RESUME-EVALUATION.md) - File upload, analysis engine
-4. [00-INDEX.md](00-INDEX.md) - Data models, API contracts
-
-### For New Team Members
-1. Read root [README.md](../../README.md) (5 min)
-2. Read [00-INDEX.md](00-INDEX.md) (10 min)
-3. Skim relevant feature docs for your role (15 min)
-4. Deep-dive into feature docs as needed for your tasks
-
-### For Feature Development
-1. Find your domain in the docs
-2. Check "Common Tasks" section
-3. Reference type definitions and implementation patterns
-4. Review "Important Gotchas" before coding
-
-### For Troubleshooting
-1. Check "Important Gotchas" in relevant domain doc
-2. Search domain docs for error messages
-3. Review error handling sections
-4. Check test checklists for common issues
-
----
-
-## 📋 Documentation Format
-
-Each domain document includes:
-
-- **Overview**: What this domain does
-- **Files Involved**: Which code files are part of this domain
-- **Key Concepts**: Core ideas and patterns
-- **Data Flow**: How data moves through the domain
-- **Implementation Details**: Code examples and explanations
-- **Common Tasks**: How to add features or modify behavior
-- **Testing Checklist**: Verify the domain works correctly
-- **Important Gotchas**: Common mistakes and how to avoid them
-
----
-
-## 🔗 Related Documentation
-
-### Project Files
-- [`.github/copilot-instructions.md`](../../.github/copilot-instructions.md) - AI agent guidance (reference for Copilot/Claude)
-- [`package.json`](../../package.json) - Dependencies and build scripts
-- [`next.config.mjs`](../../next.config.mjs) - Next.js configuration
-- [`tsconfig.json`](../../tsconfig.json) - TypeScript configuration
-- [`tailwind.config.ts`](../../tailwind.config.ts) - Tailwind CSS configuration
-
-### Type Definitions
-- [`lib/types.ts`](../lib/types.ts) - All TypeScript interfaces and types
-
-### Main Code
-- [`app/`](../app/) - All routes and pages (organized by workflow step)
-- [`components/`](../components/) - UI components and infrastructure
-
----
-
-## 💡 Key Concepts (Quicklinks)
-
-### Pricing & Currency
-- **Currency**: Always EUR (€)
-- **Amounts**: Stored in cents (€5 = 500)
-- **Pricing Model**:
-  - Individual documents: Resume (€4.99), Business Card (€3.99), Email Signature (€3.99)
-  - Bundle deals: All 3 (€7.99), Resume + Business Card (€7.99), Business Card + Email (€7.99)
-  - Resume Evaluation: €3.99 flat fee (AI-powered resume analysis)
-  - No per-evaluation pricing - flat fee per evaluation
-
-### Data Persistence
-- **localStorage**: Used for form data and selections between steps
-- **URL Params**: Document types passed via query strings
-- **Stripe Metadata**: Customer info stored in payment intent
-
-### AI Generation
-- **Model**: Google Gemini 2.0 Flash
-- **Output Constraint**: Inline CSS only (no external assets)
-- **Document Formats**: Resume (PDF), Business Card (HTML), Email Signature (HTML)
-- **Style Variants**: Modern, Classic, Creative, Minimal, Corporate, Vibrant
-
-### UI System
-- **Theme**: Dark/light via `next-themes` and CSS variables (HSL format)
-- **Components**: Radix UI + Tailwind CSS
-- **Accessibility**: WCAG AA contrast, semantic HTML
-
----
-
-## 🚀 Getting Started with Development
-
-### First Time Setup
 ```bash
-# 1. Install dependencies
+# 1. Clone the repository
+git clone <repo-url>
+cd pro-boost
+
+# 2. Install dependencies
 npm install
 
-# 2. Set up environment variables
+# 3. Configure environment variables
 cp .env.example .env.local
-# Edit .env.local and add your API keys:
-# - NEXT_PUBLIC_GEMINI_API_KEY (Google Gemini 2.0 Flash API key)
-# - STRIPE_SECRET_KEY (Stripe secret key - EUR account)
-# - NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY (Stripe publishable key)
+# Edit .env.local (see Environment Variables below)
 
-# 3. Start development server
+# 4. Start development server
 npm run dev
 
-# 4. Open http://localhost:3000
+# 5. Open http://localhost:3000
 ```
 
-### Making Changes
-1. Identify which domain your change affects
-2. Read relevant domain documentation
-3. Check existing patterns in that domain
+## Environment Variables
+
+### Required
+
+```bash
+# Together AI — powers resume evaluation and generation
+TOGETHER_API_KEY=your_together_api_key
+
+# Stripe — payment processing (EUR account)
+STRIPE_SECRET_KEY=sk_test_...
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+
+# JWT — credit token signing
+JWT_SECRET=your-random-secret-min-32-chars
+```
+
+### Optional
+
+```bash
+# Cloudflare Turnstile — bot protection on checkout
+TURNSTILE_SECRET_KEY=0x4AAAAAAA...
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=0x4AAAAAAA...
+
+# Cron job authentication
+CRON_SECRET=your-cron-secret
+
+# AI model overrides (default: Qwen/Qwen3.5-9B)
+TOGETHER_MODEL_GENERATION=Qwen/Qwen3.5-9B
+TOGETHER_MODEL_EVALUATION=Qwen/Qwen3.5-9B
+
+# App URL (for OAuth callbacks, webhooks)
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+## npm Scripts
+
+```bash
+npm run dev       # Start development server (http://localhost:3000)
+npm run build     # Production build
+npm start         # Run production server
+npm run lint      # Run ESLint
+```
+
+**Note**: Build ignores TypeScript and ESLint errors (`ignoreBuildErrors: true` in `next.config.mjs`). Fix errors anyway for better development experience.
+
+## 3-Step Workflow
+
+```
+Step 1: Buy Credits
+  Home page (/) → Select credit pack → /checkout → Stripe payment → Credits confirmed
+  Credits: 1 (€2.00) | 3 (€5.99) | 10 (€17.99) | 25 (€39.99)
+
+Step 2: Evaluate Resume
+  /evaluate → Upload PDF or paste text → AI scores 10 criteria → Overall score (0-100)
+
+Step 3: Generate Resume
+  /generate → AI generates styled HTML → jsPDF converts to PDF → Download
+  6 styles: modern | classic | creative | minimal | corporate | vibrant
+```
+
+## Architecture Overview
+
+```
+┌──────────────────────────────────────────────────┐
+│            Pro Boost — AI Resume Optimizer        │
+├──────────────────────────────────────────────────┤
+│  Frontend: Next.js 15 App Router + TypeScript    │
+│  UI: Radix UI + Tailwind CSS + shadcn/ui         │
+│  Theme: next-themes (dark/light)                  │
+├──────────────────────────────────────────────────┤
+│  API Routes                                       │
+│  • /api/evaluate-resume    (evaluation + credit)  │
+│  • /api/generate-document  (generation, no cost)  │
+│  • /api/create-payment-intent                     │
+│  • /api/credits/confirm                           │
+│  • /api/credits/balance                           │
+│  • /api/credits/recover                           │
+│  • /api/webhooks/stripe                           │
+├──────────────────────────────────────────────────┤
+│  External Services                                │
+│  • Together AI (Qwen/Qwen3.5-9B)                 │
+│  • Stripe (EUR payments)                          │
+└──────────────────────────────────────────────────┘
+```
+
+## Key Directories
+
+```
+pro-boost/
+├── app/
+│   ├── page.tsx              # Home — credit packs, hero
+│   ├── evaluate/page.tsx     # Resume evaluation form + results
+│   ├── generate/page.tsx     # Resume generation + PDF download
+│   ├── checkout/page.tsx     # Stripe checkout
+│   └── api/
+│       ├── evaluate-resume/route.ts   # AI evaluation endpoint
+│       ├── generate-document/route.ts # AI generation endpoint
+│       ├── create-payment-intent/route.ts
+│       ├── credits/
+│       │   ├── confirm/route.ts       # 3-phase credit claim
+│       │   ├── balance/route.ts       # Read credit balance
+│       │   └── recover/route.ts       # Recover lost credits
+│       └── webhooks/stripe/route.ts
+├── components/ui/            # Radix UI primitives
+├── lib/
+│   ├── pricing.ts            # CREDIT_PACKS definitions
+│   ├── types.ts              # TypeScript types
+│   └── utils.ts              # Utility functions (cn, etc.)
+└── docs/                     # This documentation
+```
+
+## Development Tips
+
+### Credit Token System
+
+Credits are tracked via JWT tokens stored in HttpOnly cookies:
+
+- **Cookie name**: `__Host-credit-token`
+- **Algorithm**: HS256
+- **Expiry**: 90 days
+- **Payload**: `{ purchaseId, email, packId, creditsTotal, creditsUsed }`
+
+The `useCredit()` function in the evaluation endpoint:
+1. Reads JWT from cookie
+2. Validates balance (`creditsUsed < creditsTotal`)
+3. Cross-checks Stripe for payment status
+4. Increments `creditsUsed` by 1
+5. Rotates the JWT (new token, updated balance)
+6. Tracks JTI in KV store (24h TTL) to prevent replay
+
+### localStorage Keys
+
+The app uses these localStorage keys for client-side state:
+
+| Key | Set By | Read By | Content |
+|---|---|---|---|
+| `"formData"` | `/evaluate` (post-evaluation) | `/generate` | Parsed resume data |
+| `"selectedStyles"` | `/styles` (legacy) or default | `/generate` | Array of style names |
+| `"evaluationSummary"` | `/evaluate` | `/generate` | Evaluation context summary |
+
+### AI Configuration
+
+Both evaluation and generation use Together AI with the same model:
+
+```typescript
+model: "Qwen/Qwen3.5-9B"
+temperature: 0.7
+```
+
+Differences:
+- **Evaluation**: `max_tokens: 8192` (detailed analysis)
+- **Generation**: `max_tokens: 4096` (HTML output), `reasoning: { enabled: false }`
+
+### Dark Mode
+
+Use CSS variables in `hsl(var(--name))` format, not hardcoded colors:
+
+```tsx
+// Correct
+<div className="bg-background text-foreground">
+
+// Avoid
+<div className="bg-white dark:bg-gray-900">
+```
+
+### One-Time Generation Guard
+
+Use `useRef` to prevent duplicate API calls in React StrictMode:
+
+```typescript
+const hasStarted = useRef(false)
+
+useEffect(() => {
+  if (hasStarted.current) return
+  hasStarted.current = true
+  // Start generation
+}, [])
+```
+
+## Deployment
+
+### Vercel (Recommended)
+
+```bash
+npm run build        # Verify build succeeds
+# Push to GitHub → Vercel auto-deploys
+```
+
+### Environment Variables for Production
+
+Set all required variables in your deployment platform. Additionally:
+
+1. **Stripe Webhook**: Configure endpoint pointing to `/api/webhooks/stripe`
+2. **Stripe Webhook Secret**: Update `STRIPE_WEBHOOK_SECRET` with production value
+3. **NEXT_PUBLIC_APP_URL**: Set to production domain
+
+### Stripe Setup
+
+1. Create a Stripe account set to EUR currency
+2. Create products/prices matching the 4 credit packs
+3. Set up webhook endpoint for `payment_intent.succeeded` events
+4. Use test keys during development, live keys for production
 
 ---
 
-## 🎯 Where to Go From Here
-
-### Read Documentation
-```bash
-# Option 1: Web view
-open docs/README.md
-
-# Option 2: Terminal view
-cat docs/README.md | less
-```
-
-### Start Development
-```bash
-npm run dev          # http://localhost:3000
-npm run build        # Production build (~30 seconds)
-npm run lint         # TypeScript + ESLint
-```
-
----
-
-*Last Updated: 2026-01-27 to fix pricing documentation discrepancies*
+*Last Updated: April 2026*

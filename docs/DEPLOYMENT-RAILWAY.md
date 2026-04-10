@@ -1,334 +1,239 @@
-# Railway Deployment Guide
+# Deployment Guide
 
-Complete guide for deploying Pro Boost to [Railway](https://railway.app/).
-
-## Why Railway?
-
-Railway is ideal for Pro Boost because:
-- ✅ Simple GitHub integration with automatic deployments
-- ✅ Built-in environment variable management
-- ✅ Supports Node.js/Next.js natively
-- ✅ Affordable pay-as-you-go pricing
-- ✅ No need to manage containers or infrastructure
-- ✅ Automatic HTTPS/SSL certificates
+Complete guide for deploying Pro Boost — AI Resume Optimizer to production. Covers **Vercel** (recommended) and **Railway** (alternative).
 
 ---
 
-## Prerequisites
+## Vercel (Recommended)
 
-- Active GitHub repository with Pro Boost code
-- Railway account ([Sign up free](https://railway.app/))
-- Live Stripe API keys (not test keys)
-- Active Google Gemini API key with billing enabled
+Vercel is the primary deployment target because the app uses `@vercel/kv` for Redis-backed rate limiting, distributed locks, and Vercel Cron for scheduled cleanup.
+
+### Why Vercel?
+
+- ✅ Native `@vercel/kv` integration (Redis for rate limiting, token dedup, distributed locks)
+- ✅ Built-in cron jobs via `vercel.json` (hourly payment cleanup)
+- ✅ Zero-config Next.js deployment
+- ✅ Edge network with automatic HTTPS
+- ✅ Preview deployments on every PR
+
+### Prerequisites
+
+- Active GitHub repository
+- Vercel account ([vercel.com](https://vercel.com))
+- Live Stripe API keys
+- Active Together AI API key
+
+### Step 1: Create KV Store
+
+1. Go to [vercel.com/dashboard](https://vercel.com/dashboard)
+2. Open your project → **Storage** tab
+3. Create a new **KV (Redis)** store
+4. Link it to your project
+5. Vercel automatically injects `KV_REST_API_URL` and `KV_REST_API_TOKEN` environment variables
+
+### Step 2: Import Project
+
+1. Go to [vercel.com/new](https://vercel.com/new)
+2. Import your GitHub repository
+3. Set **Root Directory** to `pro-boost`
+4. Framework Preset: **Next.js** (auto-detected)
+5. Click **Deploy**
+
+### Step 3: Configure Environment Variables
+
+In your Vercel project → **Settings → Environment Variables**, add:
+
+```env
+# Required
+TOGETHER_API_KEY=your_together_ai_key
+STRIPE_SECRET_KEY=sk_live_your_live_key
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_live_your_live_key
+STRIPE_WEBHOOK_SECRET=whsec_your_webhook_secret
+JWT_SECRET=your_32_char_random_string
+
+# Recommended
+NEXT_PUBLIC_APP_URL=https://your-domain.vercel.app
+CRON_SECRET=your_random_cron_secret
+
+# Optional (enable CAPTCHA)
+TURNSTILE_SECRET_KEY=your_turnstile_secret
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=your_turnstile_site_key
+```
+
+⚠️ **Use live Stripe keys** (`sk_live_` / `pk_live_`) for production.
+
+### Step 4: Configure Stripe Webhook
+
+1. Go to [Stripe Dashboard → Webhooks](https://dashboard.stripe.com/webhooks)
+2. Click **Add endpoint**
+3. Set URL to: `https://your-domain.vercel.app/api/webhooks/stripe`
+4. Select event: `payment_intent.succeeded`
+5. Copy the signing secret (`whsec_...`) and add as `STRIPE_WEBHOOK_SECRET`
+
+### Step 5: Verify Cron Job
+
+The `vercel.json` already defines the hourly cleanup cron:
+
+```json
+{
+  "crons": [{
+    "path": "/api/cron/cleanup-payment-intents",
+    "schedule": "0 * * * *"
+  }]
+}
+```
+
+Ensure `CRON_SECRET` is set so the endpoint can authenticate the request.
+
+### Step 6: Verify Deployment
+
+1. Visit your Vercel URL
+2. Test the complete workflow:
+   - Purchase a credit pack
+   - Evaluate a resume at `/evaluate`
+   - Generate an improved resume at `/generate`
+   - Download the PDF
 
 ---
 
-## Deployment Steps
+## Railway (Alternative)
 
-### Step 1: Connect GitHub Repository
+Railway is a viable alternative, but **note**: `@vercel/kv` features degrade to an in-memory fallback. Rate limiting still works but resets on server restart and is not shared across instances.
 
-1. Go to [railway.app](https://railway.app/)
-2. Sign in with your GitHub account
-3. Click **"New Project"** → **"Deploy from GitHub"**
-4. Select your `personal-branding-package` repository
-5. Click **"Deploy Now"**
+### Prerequisites
 
-Railway will automatically detect that this is a Node.js/Next.js project and configure build settings.
+- Active GitHub repository
+- Railway account ([railway.app](https://railway.app))
+- Live Stripe API keys
+- Active Together AI API key
+
+### Step 1: Connect Repository
+
+1. Go to [railway.app](https://railway.app) and sign in with GitHub
+2. Click **New Project → Deploy from GitHub**
+3. Select your `personal-branding-package` repository
 
 ### Step 2: Configure Root Directory
 
-Since your app is in the `pro-boost/` subdirectory, configure this in Railway:
-
-1. In Railway dashboard, open your project
-2. Go to **Settings** → **Root Directory**
+1. Open your project in Railway dashboard
+2. Go to **Settings → Root Directory**
 3. Enter: `pro-boost`
-4. Save changes
-
-This tells Railway to build from the correct directory.
+4. Save
 
 ### Step 3: Add Environment Variables
 
-1. In Railway dashboard, open your project
-2. Click the **"Variables"** tab (or click your service and find Variables)
-3. Add the following production environment variables:
+In Railway → **Variables** tab, add:
 
 ```env
-GOOGLE_GENERATIVE_AI_API_KEY=your_live_google_ai_key
-STRIPE_SECRET_KEY=sk_live_your_live_stripe_key
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_live_your_live_stripe_key
-NEXT_PUBLIC_APP_URL=https://your-app-domain.railway.app
-```
+# Required
+TOGETHER_API_KEY=your_together_ai_key
+STRIPE_SECRET_KEY=sk_live_your_live_key
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_live_your_live_key
+STRIPE_WEBHOOK_SECRET=whsec_your_webhook_secret
+JWT_SECRET=your_32_char_random_string
 
-⚠️ **Important:** Use **live Stripe keys**, not test keys. Test keys will fail in production.
+# Recommended
+NEXT_PUBLIC_APP_URL=https://your-app.railway.app
+CRON_SECRET=your_random_cron_secret
+```
 
 ### Step 4: Verify Build Configuration
 
-Railway should auto-detect these settings. Verify:
+Railway auto-detects Next.js. Verify:
 
-1. **Build Command:** Should be `npm run build` or auto-detected
-2. **Start Command:** Should be `npm start` or `node server.js`
-3. **Node Version:** Should be 18+ (check `package.json`)
+- **Build Command:** `npm run build` (auto-detected)
+- **Start Command:** `npm start` (auto-detected)
+- **Node Version:** 18+
 
-If you need to set these manually:
-- Go to **Settings** → **Build** section
-- Adjust as needed
+### Step 5: Deploy
 
-### Step 5: Enable Automatic Deployments
+Railway deploys automatically when you push to your main branch:
 
-By default, Railway deploys automatically when you push to your main branch.
-
-To configure:
-1. Go to **Settings** → **Deployments**
-2. Enable/disable automatic deployments as needed
-3. Choose which branches trigger deployments (typically `main` or `development`)
-
-### Step 6: Deploy
-
-Either:
-- **Automatic:** Push code to your GitHub repository
-  ```bash
-  git push origin main
-  ```
-- **Manual:** Click **Deploy** button in Railway dashboard
-
-Railway will:
-1. Pull your code from GitHub
-2. Run `npm install`
-3. Run `npm run build`
-4. Start the production server
-
-Deployment typically takes 2-3 minutes.
-
-### Step 7: Verify Deployment
-
-Once deployment completes:
-
-1. Railway provides a URL like: `https://your-app-name.railway.app`
-2. Visit the URL to confirm the app loads
-3. Test the complete workflow:
-   - Select document types
-   - Fill out the form
-   - Try payment (use Stripe test card in dev, real cards in production)
-   - Verify document generation works
-
----
-
-## Custom Domain (Optional)
-
-To use a custom domain instead of Railway's default domain:
-
-1. In Railway dashboard, open your project
-2. Go to **Settings** → **Domains**
-3. Click **"Add Custom Domain"**
-4. Enter your domain (e.g., `pro-boost.example.com`)
-5. Copy the provided CNAME record
-6. Add CNAME record to your DNS provider's settings
-7. Wait for DNS propagation (5-30 minutes)
-
-Then update `.env` variables if your domain changes.
-
----
-
-## Environment Variables Reference
-
-### Required for Production
-
-```env
-# Google Gemini AI - Must have billing enabled
-GOOGLE_GENERATIVE_AI_API_KEY=sk-...
-
-# Stripe - Use LIVE keys for production
-STRIPE_SECRET_KEY=sk_live_...
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_live_...
-
-# App URL - Used for redirects and links
-NEXT_PUBLIC_APP_URL=https://your-domain.railway.app
-```
-
-### Where to Get Live Keys
-
-**Google Gemini AI:**
-1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Create/select project
-3. Enable Gemini API
-4. Create API key
-5. Enable billing on the project
-
-**Stripe Live Keys:**
-1. Go to [Stripe Dashboard](https://dashboard.stripe.com/)
-2. Make sure you're in **Live Mode** (toggle in top-left)
-3. Go to Developers → API keys
-4. Copy your live Secret and Publishable keys
-5. Ensure your Stripe account is fully verified
-
----
-
-## Monitoring & Logs
-
-### View Deployment Logs
-
-1. In Railway dashboard, open your project
-2. Click the service
-3. Click **Logs** tab
-4. See real-time build and runtime logs
-
-### Monitor Performance
-
-1. Go to **Metrics** tab to see:
-   - CPU usage
-   - Memory usage
-   - Network traffic
-   - Response times
-
-### Common Issues in Logs
-
-**`GOOGLE_GENERATIVE_AI_API_KEY not found`**
-- Verify environment variable is set in Railway Variables
-- Restart the deployment
-
-**`stripe.errors.StripeError`**
-- Check that you're using LIVE keys, not test keys
-- Verify API keys are not expired or revoked
-
-**`out of memory`**
-- Railway's free tier has 512MB RAM
-- Consider upgrading to paid plan or optimizing code
-
----
-
-## Redeployment
-
-### Automatic (Recommended)
-- Push code to GitHub: `git push origin main`
-- Railway automatically redeploys
-
-### Manual
-1. In Railway dashboard, click **Deploy** button
-2. Or click **Redeploy Latest** in deployment history
-
-### Rollback to Previous Deployment
-1. Go to **Deployments** tab
-2. Find the previous working deployment
-3. Click the three dots (⋯) → **Redeploy**
-
----
-
-## Database & Storage (Optional)
-
-Currently, Pro Boost doesn't use a database. If you add one later:
-
-1. In Railway dashboard, click **"+ New"**
-2. Select database (PostgreSQL, MongoDB, MySQL, etc.)
-3. Railway generates connection string
-4. Add connection string to environment variables
-5. Deploy with updated code
-
----
-
-## Scaling & Performance
-
-### Free Tier Considerations
-- 5GB storage
-- 512MB RAM
-- Deployments only on free tier, compute is usage-based
-- 100 hours/month included
-
-### Upgrade for Production
-1. Go to **Settings** → **Billing**
-2. Add payment method
-3. Railway bills only for actual usage (CPU time, bandwidth)
-4. Average cost: $5-20/month depending on traffic
-
-### Optimize Performance
-- ✅ Next.js automatically optimizes for production
-- ✅ Images are optimized via Next.js Image component
-- ✅ Code splitting and dynamic imports reduce initial load
-
----
-
-## Troubleshooting
-
-### Build Fails
-
-**Error: `npm install` fails**
-- Check `package.json` is in `pro-boost/` directory
-- Verify Node version compatibility
-- Check for private dependencies requiring auth
-
-**Error: `npm run build` fails**
-- Verify all environment variables are set
-- Check for TypeScript errors locally: `npm run build`
-- Review build logs for specific error message
-
-### Build Succeeds but App Won't Start
-
-**Error: `npm start` fails**
-- Check that start command is correct in `package.json`
-- Verify all dependencies are installed
-- Check logs for runtime errors
-
-**Check logs:**
 ```bash
-# In Railway dashboard
-Logs tab → Find the error message
+git push origin main
 ```
 
-### Connection Issues
+Or trigger a manual deploy from the Railway dashboard.
 
-**Can't reach the app at the Railway URL**
-- Wait a few minutes for DNS to propagate
-- Check that deployment says "Success" in Railway dashboard
-- Manually trigger redeploy if stuck
+### KV Limitations on Railway
 
-**API calls failing**
-- Verify environment variables are set correctly
-- Check API keys haven't expired
-- Review error logs in Railway
+Without Vercel KV, the following degrade gracefully:
 
-### Payment Processing Issues
+| Feature | Vercel (with KV) | Railway (fallback) |
+|---------|-------------------|---------------------|
+| Rate limiting | Redis-backed, persistent | In-memory, resets on restart |
+| Token dedup (JTI) | Persistent across deploys | In-memory, lost on restart |
+| Distributed locks | Multi-instance safe | Single-instance only |
+| Cron cleanup | Native via `vercel.json` | Requires external scheduler |
 
-**Stripe errors**
-- Ensure you're using LIVE keys, not test keys
-- Verify Stripe account is fully verified
-- Check Stripe webhook settings if needed later
+For production on Railway, consider adding a Redis addon for proper KV functionality.
 
-**Document generation timeouts**
-- Google AI API may take 10-30 seconds per document
-- Consider upgrading Railway plan if timeouts persist
+### Cron Job Setup on Railway
+
+Railway does not support `vercel.json` cron jobs. Set up an external scheduler to call:
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" \
+  https://your-app.railway.app/api/cron/cleanup-payment-intents
+```
+
+Options:
+- **GitHub Actions** — schedule a workflow with `cron`
+- **cron-job.org** — free external cron service
+- **Railway cron addon** — if available in your plan
+
+### Custom Domain (Optional)
+
+1. In Railway dashboard → **Settings → Domains**
+2. Click **Add Custom Domain**
+3. Enter your domain and add the provided CNAME record to your DNS
 
 ---
+
+## Post-Deployment Checklist
+
+- [ ] App loads at the production URL
+- [ ] Credit pack purchase completes with a real card
+- [ ] Stripe webhook is receiving events (check Stripe Dashboard → Webhooks)
+- [ ] Resume evaluation at `/evaluate` works end-to-end
+- [ ] Resume generation at `/generate` produces a downloadable PDF
+- [ ] Credit balance updates after purchase and evaluation
+- [ ] Dark/light mode toggle works
+- [ ] Legal pages load correctly (`/privacy-policy`, `/terms`, `/cookies`, `/imprint`)
+- [ ] Rate limiting is active (test with rapid requests)
+- [ ] Cron cleanup is running (check logs for hourly activity)
+
+## Monitoring
+
+### Vercel
+
+- **Logs:** Project → **Deployments** → click deployment → **Logs**
+- **Analytics:** Project → **Analytics** tab
+- **Functions:** Project → **Functions** tab for API route metrics
+
+### Railway
+
+- **Logs:** Service → **Logs** tab
+- **Metrics:** Service → **Metrics** tab (CPU, memory, network)
+
+### Common Errors
+
+| Error | Cause | Fix |
+|-------|-------|-----|
+| `TOGETHER_API_KEY not found` | Missing env var | Add to platform env vars and redeploy |
+| `Stripe signature verification failed` | Wrong webhook secret | Update `STRIPE_WEBHOOK_SECRET` |
+| `JWT_SECRET not set` | Missing env var | Generate with `openssl rand -hex 32` |
+| `KV_REST_API_URL not found` | No KV store linked (Vercel) | Create and link a KV store |
+| `502 Bad Gateway` on evaluation | Together AI unavailable | Check Together AI status page |
+| Rate limits not persisting | Running on Railway without KV | Add Redis addon or switch to Vercel |
 
 ## Useful Commands
 
-For local testing before deployment:
+Test production build locally before deploying:
+
 ```bash
-cd pro-boost
-
-# Test production build locally
-npm run build
-
-# Test production server locally
-npm run start
-
-# Check environment setup
-echo $GOOGLE_GENERATIVE_AI_API_KEY
-echo $STRIPE_SECRET_KEY
+# From pro-boost/ directory
+npm run build    # Verify build succeeds
+npm start        # Test production server locally
+npm run lint     # Check for lint errors
 ```
-
----
-
-## Next Steps
-
-After successful deployment:
-
-1. **Test thoroughly** - Go through complete workflow on production
-2. **Monitor logs** - Check Railway logs for any errors
-3. **Set up backups** - If adding database later
-4. **Monitor costs** - Check Railway billing dashboard
-5. **Share with team** - Use the Railway URL to share live app
-
-## Support
-
-- [Railway Documentation](https://docs.railway.app/)
-- [Railway Community Discord](https://discord.gg/railway)
-

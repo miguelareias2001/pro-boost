@@ -83,15 +83,6 @@ const TermsPage: NextPage = () => {
           Each credit includes a full resume evaluation plus an improved resume generation.
  See our pricing page for full details.
         </p>
-        <p className="mb-4">Current pricing:</p>
-        <ul className="list-disc pl-5 space-y-1 mb-4">
-          <li>Resume generation: €X.XX</li>
-          <li>Business card generation: €X.XX</li>
-          <li>Email signature generation: €X.XX</li>
-          <li>Bundle pricing: Discounts available for multiple documents</li>
-          <li>Resume evaluation: €3.99</li>
-        </ul>
-
         <p className="font-semibold mb-2">4.2 Payment Processing</p>
         <p className="mb-4">
           Payments are processed securely through Stripe, Inc. By providing payment information, you
@@ -177,7 +168,7 @@ const TermsPage: NextPage = () => {
         </p>
         <p className="mb-4">By using the Service, you consent to the processing of your data as described in the Privacy Policy, including:</p>
         <ul className="list-disc pl-5 space-y-1">
-          <li>Transmission of your document content to Google AI for generation</li>
+          <li>Transmission of your document content to Together AI for resume evaluation and generation</li>
           <li>Payment processing by Stripe</li>
           <li>Use of essential cookies for service functionality</li>
         </ul>

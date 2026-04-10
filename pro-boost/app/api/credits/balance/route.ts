@@ -1,20 +1,25 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getCreditBalance } from "@/lib/credits"
 import { handleApiError } from "@/lib/errors"
+import { getCreditCookie, clearCreditCookie } from "@/lib/credit-cookie"
 
 export async function GET(req: NextRequest) {
 	try {
-		const authHeader = req.headers.get("Authorization")
+		// Read token from HttpOnly cookie (preferred) or Authorization header (fallback for migration)
+		const token = getCreditCookie(req) ?? (() => {
+			const authHeader = req.headers.get("Authorization")
+			return authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null
+		})()
 
-		// Guard: Bearer token required
-		if (!authHeader?.startsWith("Bearer ")) {
-			return NextResponse.json(
-				{ error: "Authorization token required. Provide a Bearer token in the Authorization header." },
+		// Guard: token required
+		if (!token) {
+			const response = NextResponse.json(
+				{ error: "Authorization token required." },
 				{ status: 401 }
 			)
+			clearCreditCookie(response)
+			return response
 		}
-
-		const token = authHeader.substring(7)
 		const balance = await getCreditBalance(token)
 
 		return NextResponse.json(balance)

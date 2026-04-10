@@ -1,7 +1,7 @@
 /**
  * JWT-based credit token system for Pro Boost
  *
- * Credits are stored in signed JWTs held by the client (localStorage).
+ * Credits are stored in signed JWTs held in HttpOnly cookies (__Host-credit-token).
  * Each token represents a single purchase and tracks usage.
  * Stripe metadata serves as a server-side backup for recovery.
  *
@@ -58,8 +58,8 @@ export const CreditTokenPayloadSchema = z
 		message: "Credits used cannot exceed total credits",
 	})
 
-/** Credits are valid for 1 year from purchase */
-const JWT_EXPIRY = "365d"
+/** Credits are valid for 90 days from purchase */
+const JWT_EXPIRY = "90d"
 
 function getSecret(): Uint8Array {
 	const secret = process.env.JWT_SECRET

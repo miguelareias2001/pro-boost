@@ -1,19 +1,20 @@
 import { type NextRequest, NextResponse, connection } from "next/server"
-import Stripe from "stripe"
 import { getPackPriceInCents, type PackId, CREDIT_PACKS } from "@/lib/pricing"
 import { rateLimit, getClientIp } from "@/lib/rate-limit"
 import { handleApiError } from "@/lib/errors"
 import { verifyTurnstile } from "@/lib/turnstile"
 import { validateEmail } from "@/lib/validate-email"
-
-const stripe = process.env.STRIPE_SECRET_KEY
-	? new Stripe(process.env.STRIPE_SECRET_KEY, {
-			apiVersion: "2025-08-27.basil",
-		})
-	: null
+import { stripe } from "@/lib/stripe"
+import { validateCsrfRequest } from "@/lib/csrf-middleware"
 
 export async function POST(req: NextRequest) {
 	try {
+		// CSRF validation (was previously in Edge middleware)
+		const csrfResult = validateCsrfRequest(req)
+		if (!csrfResult.valid) {
+			return NextResponse.json({ error: csrfResult.error }, { status: 403 })
+		}
+
 		// Verify Turnstile CAPTCHA (skip if not configured — dev mode)
 		const turnstileToken = req.headers.get("x-turnstile-token")
 		const turnstileResult = await verifyTurnstile(

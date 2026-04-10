@@ -1,231 +1,167 @@
-# Domain 3: Style Selection
+# Domain 3: Style System
 
 ## Overview
-Style Selection allows users to choose visual designs for their documents. Each document type can be rendered in up to 6 different styles, providing visual variety while maintaining professional quality.
+
+Pro Boost uses a style system to apply different visual themes to generated resumes. Unlike the previous multi-step selection flow, styles are now auto-applied in the primary workflow — defaulting to `"modern"`. Six styles are available, each with distinct design tokens that influence both AI-generated HTML and client-side PDF rendering.
 
 ## Files Involved
-- **`app/styles/page.tsx`**: Style selection component (245 lines)
-- **`lib/types.ts`**: `StyleType` type definition
 
-## Supported Styles
+- **`app/api/generate-document/route.ts`**: Style token definitions, AI prompt construction
+- **`app/generate/page.tsx`**: Style loading from localStorage, jsPDF theme application
+- **`lib/types.ts`**: `StyleType` definition
+
+## Key Concepts
+
+### StyleType
 
 ```typescript
 type StyleType = "modern" | "classic" | "creative" | "minimal" | "corporate" | "vibrant"
 ```
 
-### Style Characteristics
+### Auto-Selection in Primary Flow
 
-| Style | Primary Color | Design Philosophy | Best For |
-|-------|---------------|-------------------|----------|
-| **Modern** | #3B82F6 (Blue) | Clean, contemporary, minimalist | Tech professionals, startups |
-| **Classic** | #1F2937 (Dark Gray) | Elegant, traditional, formal | Executives, lawyers, consultants |
-| **Creative** | #7C3AED (Purple) | Colorful, innovative, playful | Creative professionals, designers |
-| **Minimal** | #111111 (Black) | Ultra-clean, monochrome, restrained | Minimalists, designers, artists |
-| **Corporate** | #1E3A8A (Navy) | Professional, structured, authoritative | Corporate, finance, executive |
-| **Vibrant** | #DC2626 (Red) | Energetic, bold, expressive | Sales, marketing, outgoing professionals |
+In the primary evaluation → generation workflow:
 
-### Style Metadata
+1. User evaluates resume on `/evaluate`
+2. User clicks "Generate Improved Resume" → navigates to `/generate`
+3. The generate page loads `selectedStyles` from localStorage (default: `["modern"]`)
+4. Auto-starts generation for each selected style
+
+Users do not visit a separate style selection page as part of the primary flow.
+
+### Legacy Styles Page
+
+The route `/styles` still exists for direct access but is **not** part of the primary user journey. It allows users to browse and select styles, saving them to localStorage for the generate page to read.
+
+## Six Style Definitions
+
+Each style is defined by design tokens in `app/api/generate-document/route.ts`. These tokens are embedded into the AI prompt to guide HTML generation, and they also correspond to jsPDF rendering themes on the client.
+
+| Style | Font Stack | Header Background | Accent | Corner Radius | Section Title Case |
+|---|---|---|---|---|---|
+| **modern** | Arial, sans-serif | `#3B82F6` (blue) | `#2563EB` | `12px` | `uppercase` |
+| **classic** | Times New Roman, serif | `#FFFFFF` (white) | `#1F2937` | `0px` | `title` |
+| **creative** | Arial, sans-serif | `linear-gradient(#7C3AED→#A855F7)` (purple gradient) | `#7C3AED` | `16px` | `uppercase` |
+| **minimal** | Helvetica, sans-serif | `#FFFFFF` (white) | `#6B7280` | `4px` | `uppercase` |
+| **corporate** | Arial, sans-serif | `#1E3A8A` (navy) | `#3730A3` | `10px` | `uppercase` |
+| **vibrant** | Arial, sans-serif | `linear-gradient(#DC2626→#EA580C)` (red-orange gradient) | `#EA580C` | `14px` | `uppercase` |
+
+### Design Token Structure
+
 ```typescript
-const STYLE_META: Record<StyleType, {
-  name: string
-  primary: string        // Main color (hex)
-  secondary: string      // Supporting color (hex)
-  accent: string        // Highlights and details
-  bg: string            // Background color (hex)
-}>
+interface StyleTokens {
+  fontStack: string           // e.g., "Arial, Helvetica, sans-serif"
+  headerBg: string            // Hex color or CSS gradient
+  headerText: string          // Header text color (typically "#FFFFFF")
+  text: string                // Body text color
+  accent: string              // Section headings and highlights
+  subtle: string              // Background tints and badges
+  separator: string           // Divider lines
+  cornerRadius: string        // Border radius for cards/sections
+  sectionTitleCase: string    // "uppercase" or "title"
+}
 ```
 
-Each style has:
-- **Primary Color**: Main brand color
-- **Secondary Color**: Supporting color
-- **Accent Color**: Highlights and details
-- **Background**: Preview background
+## How Styles Influence AI Generation
+
+When the generation API receives a style parameter, it:
+
+1. Looks up the style's design tokens via `getResumeStyleTokens(style)`
+2. Embeds the tokens into the AI prompt with explicit instructions
+3. The AI (Qwen 3.5-9B) generates HTML that applies these tokens as inline CSS
+
+Example token embedding in the prompt:
+
+```
+Style: modern
+- Font: Arial, Helvetica, sans-serif
+- Header: background #3B82F6, text #FFFFFF
+- Accent color: #2563EB (section titles, links)
+- Corner radius: 12px (rounded elements)
+- Section titles: UPPERCASE
+```
+
+The AI is constrained to produce inline CSS only — no `<style>` tags, no external assets.
+
+## How Styles Influence PDF Rendering
+
+The generate page (`app/generate/page.tsx`) applies jsPDF themes when converting HTML to PDF:
+
+1. AI returns HTML content for each style
+2. Client-side code renders HTML in a sandboxed iframe (`srcdoc`)
+3. jsPDF converts the HTML to PDF with style-specific adjustments
+
+There are 6 jsPDF themes corresponding to the 6 styles, ensuring the PDF output matches the visual intent.
 
 ## Data Flow
 
-### Input
-- FormData from localStorage (from previous step)
-- Selected document types from URL params
-- User selects up to 3 styles
-
-### Processing
-- User selects styles for their documents
-- System tracks selected styles in state
-- User can see real-time previews
-
-### Output
-- Save selected styles to localStorage: `localStorage.setItem("selectedStyles", JSON.stringify(selectedStyles))`
-- Navigate to `/checkout` with selected info
-- Total cost calculated: `documentCount × selectedStyleCount × basePrice`
-
-## Max Styles Constraint
-
-```typescript
-const MAX_STYLES = 3
 ```
-
-**Why 3 styles?** 
-- Limits API costs (fewer AI generations)
-- Gives users variety without overwhelming options
-- Keeps generation time reasonable
-- Reduces file count in final download
-
-Implementation:
-```typescript
-const canAddMore = selectedStyles.length < MAX_STYLES
-const handleStyleToggle = (style: StyleType) => {
-  if (selectedStyles.includes(style)) {
-    // Remove
-    setSelectedStyles(prev => prev.filter(s => s !== style))
-  } else if (selectedStyles.length < MAX_STYLES) {
-    // Add only if under max
-    setSelectedStyles(prev => [...prev, style])
-  }
-}
+Generate page loads
+  → Reads selectedStyles from localStorage (default: ["modern"])
+  → Reads formData from localStorage (populated by evaluation's extractedData)
+  → Reads evaluationSummary from localStorage
+  → Verifies credit balance (redirects to /evaluate if invalid)
+  → For each style:
+      POST /api/generate-document { type: "resume", formData, style, evaluationContext }
+      → AI generates HTML
+      → Client converts HTML to PDF via jsPDF
+      → Preview in sandboxed iframe (srcdoc)
+      → Download button
 ```
-
-## Preview Components
-
-Each style shows a live preview for different document types:
-
-### Resume Preview
-```tsx
-function ResumePreview({ 
-  primary, 
-  secondary, 
-  accent, 
-  bg,
-  serif = false 
-}) {
-  // Shows: header bar, name, content blocks, skills grid
-
-  // Header with name and contact
-  <div style="background: {primary}; color: white; padding: 20px;">
-    <h1>Your Name</h1>
-    <p>Senior Developer</p>
-  </div>
-
-  // Skills grid
-  <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
-    <div>React</div>
-    <div>TypeScript</div>
-    <div>Next.js</div>
-  </div>
-</div>
-```
-
-### Business Card Preview
-```tsx
-function BusinessCardPreview({ primary, secondary, accent }) {
-  // Shows: company name, role, contact info
-  // Horizontal card layout
-
-  return (
-    <div style="background: white; border-radius: 12px; padding: 24px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); width: 320px;">
-      <div style="background: {primary}; color: white; padding: 12px; border-radius: 8px 8px 0 0;">
-        <h3>Acme Corp</h3>
-        <p style="margin: 0;">Jane Doe</p>
-        <p style="margin: 4px 0 0;">Senior Developer</p>
-        <p style="color: rgba(255,255,255,0.8); font-size: 14px;">jane@acme.com</p>
-        <p style="color: rgba(255,255,255,0.6); font-size: 12px;">+351 916 4567</p>
-      </div>
-    </div>
-  )
-}
-```
-
-## Cost Calculation
-
-### Formula
-```
-Total Cost = Base Price × Document Count × Style Count
-
-Example:
-- Resume (€4.99) + Business Card (€3.99) = €8.98 base
-- 2 styles selected
-- Total = €8.98 × 2 = €17.96
-```
-
-### Special Cases
-- **Single document, 1 style**: €4.99 (resume) or €3.99 (business card/email sig)
-- **Bundle (3 docs), 1 style**: €7.99 (all 3 at discount)
-- **1 document, 3 styles**: €4.99 × 3 = €14.97 (resume) or €3.99 × 3 = €11.97 (others)
-- **Bundle (3 docs), 3 styles**: €7.99 × 3 = €23.97
 
 ## Common Tasks
 
 ### Adding a New Style
-1. Add to `StyleType` union in `lib/types.ts`
-2. Create entry in `STYLE_META` with colors and design philosophy
-3. Add style-specific instructions to `getStyleInstructions()` in AI generation route
-4. Ensure previews use correct color tokens
-5. Test that new style appears in selection UI
 
-### Modifying Style Colors
-Edit `STYLE_META`:
+1. Add the style name to the `StyleType` union in `lib/types.ts`
+2. Add style tokens to `getResumeStyleTokens()` in `app/api/generate-document/route.ts`
+3. Add style-specific AI prompt instructions in the generation route
+4. Add the corresponding jsPDF theme in `app/generate/page.tsx`
+5. Optionally add the style to the legacy `/styles` page preview
+
+### Modifying Style Tokens
+
+Edit the style's token object in `getResumeStyleTokens()` within `app/api/generate-document/route.ts`:
+
 ```typescript
-modern: { 
-  name: "Modern", 
-  primary: "#3B82F6", // Change this
-  secondary: "#2563EB",
-  accent: "#93C5FD",
-  bg: "#F8FAFF"
+modern: {
+  fontStack: "Arial, Helvetica, sans-serif",
+  headerBg: "#3B82F6",
+  headerText: "#FFFFFF",
+  text: "#111827",
+  accent: "#2563EB",
+  subtle: "#E5E7EB",
+  separator: "#CBD5E1",
+  cornerRadius: "12px",
+  sectionTitleCase: "uppercase"
 }
 ```
-Then update corresponding prompt in `app/api/generate-document/route.ts`.
 
-### Changing Max Styles
-Modify `const MAX_STYLES = 3` and update:
-- UI messages about limits
-- Cost calculations
-- AI generation loop logic in `/generate` page
+Then verify the corresponding jsPDF theme in the generate page matches.
 
-## Important Patterns
+### Changing the Default Style
 
-### Preview Accuracy
-Previews show style intent but actual generated documents may vary slightly due to AI interpretation.
+The default style is `["modern"]`, set when no `selectedStyles` exist in localStorage. To change:
 
-### Style Count Validation
-Must prevent navigation with 0 styles selected:
 ```typescript
-if (selectedStyles.length === 0) {
-  showError("Select at least one style")
-  return
-}
+const selectedStyles = JSON.parse(localStorage.getItem("selectedStyles") || '["modern"]')
 ```
+
+Change `"modern"` to the desired default style name.
 
 ## Testing Checklist
-- [ ] All 6 styles display correctly
-- [ ] Can select/deselect styles
-- [ ] Cannot select more than 3 styles
-- [ ] Previews show correct colors for each style
-- [ ] Preview components display for all document types
-- [ ] Cost calculation updates with style count
-- [ ] Styles saved to localStorage correctly
-- [ ] Continue button validates style selection
-- [ ] Back button returns to form with selections
-- [ ] Responsive design works on mobile
-- [ ] Dark mode styling correct
 
-## Important Gotchas
+- [ ] Default style loads as "modern" when no localStorage data exists
+- [ ] All 6 styles produce visually distinct AI-generated HTML
+- [ ] Style tokens (colors, fonts, radius) appear correctly in generated output
+- [ ] jsPDF themes produce readable PDFs for each style
+- [ ] Creative style gradient renders correctly
+- [ ] Vibrant style gradient renders correctly
+- [ ] Classic style uses serif font
+- [ ] Minimal style has subdued colors and small radius
+- [ ] Corporate style uses navy header
+- [ ] Sandboxed iframe preview matches PDF output
 
-⚠️ **localStorage Key Consistency**: Must match exactly between pages:
-- Written here: `"selectedStyles"`
-- Read in `/generate`: `localStorage.getItem("selectedStyles")`
+---
 
-⚠️ **Color Format**: Always use hex colors (`#RRGGBB`), never:
-- RGB/RGBA format
-- Named colors
-- CSS variables in inline styles
-
-⚠️ **Preview Accuracy**: Previews show style intent but actual generated documents may vary slightly due to AI interpretation.
-
-⚠️ **Style Count Validation**: Must prevent navigation with 0 styles selected:
-```typescript
-if (selectedStyles.length === 0) {
-  showError("Select at least one style")
-  return
-}
-```
-
-*Last Updated: 2026-01-27 to sync pricing with actual implementation*
+*Last Updated: April 2026*

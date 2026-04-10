@@ -6,17 +6,12 @@
  * localStorage is the primary token; this module is the safety net.
  */
 
-import Stripe from "stripe"
+import type Stripe from "stripe"
 import { PaymentError } from "./errors"
 import { acquireMintLock, releaseMintLock } from "./claim-lock"
 import { mintCreditToken } from "./credits"
 import type { PackId } from "./pricing"
-
-const stripe = process.env.STRIPE_SECRET_KEY
-	? new Stripe(process.env.STRIPE_SECRET_KEY, {
-			apiVersion: "2025-08-27.basil",
-		})
-	: null
+import { stripe } from "./stripe"
 
 export interface StripeCreditRecord {
 	paymentIntentId: string

@@ -2,102 +2,110 @@
 
 ## Project Overview
 
-**Pro Boost** is a Next.js 15 SaaS application that generates AI-powered professional documents (resumes, business cards, email signatures) using Google's Gemini 2.0 Flash AI. It also features a resume evaluation tool for providing detailed feedback on resume quality.
+**Pro Boost** is a credit-based AI Resume Optimizer built with Next.js 15. Users purchase credit packs, submit resumes for AI-powered evaluation, and generate optimized resume PDFs. The app is powered by Together AI (Qwen 3.5-9B) and uses Stripe for payment processing in EUR.
 
 ### Quick Stats
-- **Framework**: Next.js 15.2.4
-- **Language**: TypeScript (strict mode)
-- **AI Engine**: Google Gemini 2.0 Flash
-- **Payment**: Stripe (EUR)
-- **UI**: Radix UI + Tailwind CSS
-- **Deployment**: Vercel
+
+| Metric | Value |
+|---|---|
+| **App Name** | Pro Boost — AI Resume Optimizer |
+| **Framework** | Next.js ^15.5.14 (App Router) |
+| **Language** | TypeScript (strict mode) |
+| **AI Provider** | Together AI (`together-ai` SDK) |
+| **AI Model** | Qwen/Qwen3.5-9B |
+| **Payment** | Stripe (EUR) |
+| **UI** | Radix UI + Tailwind CSS + shadcn/ui |
+| **Credit Packs** | 4 (Trial, Starter, Standard, Professional) |
+| **Evaluation Criteria** | 10 scored dimensions |
+| **Resume Styles** | 6 visual themes |
+| **API Endpoints** | 9 (`/api/*`) |
+| **Deployment** | Vercel |
 
 ---
 
-## Domain Documentation
+## Documentation File Index
 
-The project is organized into 8 interconnected domains. Each domain has its own comprehensive documentation:
-
-### Core User Workflow (Linear 5-Step Process)
-
-#### 1. **Document Selection** - `docs/01-DOCUMENT-SELECTION.md`
-Where users choose which documents to generate.
-- **Files**: `app/page.tsx`, `lib/types.ts`
-- **Key Concept**: Bundle pricing (€7.99 for all 3 documents saves €2)
-- **Output**: Query parameters with selected types
-
-#### 2. **Form Data Collection** - `docs/02-FORM-DATA-COLLECTION.md`
-Multi-step form gathering personal and professional information.
-- **Files**: `app/form/page.tsx`, `lib/types.ts`
-- **Key Concept**: Dynamic arrays (experience, education, skills)
-- **Storage**: localStorage persistence between steps
-- **Output**: FormData object saved for next steps
-
-#### 3. **Style Selection** - `docs/03-STYLE-SELECTION.md`
-Users choose visual designs for their documents (up to 3 styles).
-- **Files**: `app/styles/page.tsx`, `lib/types.ts`
-- **Key Concept**: 6 style variants (modern, classic, creative, minimal, corporate, vibrant)
-- **Max Constraint**: 3 styles per order
-- **Output**: Cost calculation (docs × styles)
-
-#### 4. **AI Document Generation** - `docs/04-AI-DOCUMENT-GENERATION.md`
-Core engine generating HTML/PDF documents via Gemini AI.
-- **Files**: `app/api/generate-document/route.ts`, `app/generate/page.tsx`
-- **Key Concept**: Strict output constraints (inline CSS only, no external assets)
-- **Innovation**: Style-specific tokens ensure visual differentiation
-- **Output**: HTML strings for each document-style combination
-
-#### 5. **Payment Processing** - `docs/05-PAYMENT-PROCESSING.md`
-Stripe integration for collecting payment before generation.
-- **Files**: `app/api/create-payment-intent/route.ts`, `app/checkout/page.tsx`
-- **Key Concept**: EUR currency, amounts in cents
-- **PCI Compliance**: Card data never touches server
-- **Output**: Success → redirect to generation
-
-#### 6. **Document Download** - `docs/06-DOCUMENT-DOWNLOAD.md`
-Final step where users receive and download generated files.
-- **Files**: `app/generate/page.tsx`
-- **Key Concept**: Automatic generation after payment, progress tracking
-- **Features**: Download individual files, preview HTML
-- **Output**: Downloaded HTML/PDF files
-
-### Bonus Feature
-
-#### 7. **Resume Evaluation** - `docs/07-RESUME-EVALUATION.md`
-Standalone AI-powered resume analysis tool (monetized at €3.99).
-- **Files**: `app/evaluate/page.tsx`, `app/api/evaluate-resume/route.ts`
-- **Key Concept**: File upload (PDF/DOC/DOCX) → Gemini analysis → detailed feedback
-- **8 Criteria**: Format, structure, achievement orientation, quantification, ATS, relevance, education, grammar
-- **Output**: Scores, strengths, improvements, quick wins, ATS tips
-- **Pricing**: €3.99 flat fee per evaluation
-
-### Infrastructure
-
-#### 8. **UI/UX Infrastructure** - `docs/08-UI-UX-INFRASTRUCTURE.md`
-Foundational systems supporting all domains.
-- **Files**: Theme system, error boundary, form components, utilities
-- **Key Systems**: 
-  - `next-themes` for dark mode
-  - Radix UI for accessible components
-  - Error boundary for error catching
-  - Workflow progress indicator
-  - CSS variables in HSL format
-- **Output**: Consistent, accessible UI across app
+| # | File | Description |
+|---|---|---|
+| 0 | [00-INDEX.md](00-INDEX.md) | This file — quick reference and architecture overview |
+| 1 | [01-DOCUMENT-SELECTION.md](01-DOCUMENT-SELECTION.md) | Credit pack selection, pricing table, and purchase flow |
+| 2 | [02-FORM-DATA-COLLECTION.md](02-FORM-DATA-COLLECTION.md) | Resume evaluation — upload, scoring, and results display |
+| 3 | [03-STYLE-SELECTION.md](03-STYLE-SELECTION.md) | Style system — 6 resume themes with design tokens |
+| 4 | [04-AI-DOCUMENT-GENERATION.md](04-AI-DOCUMENT-GENERATION.md) | Together AI integration, generation pipeline, and PDF rendering |
+| — | [GETTING-STARTED.md](GETTING-STARTED.md) | Setup guide — prerequisites, environment, scripts, and deployment |
+| — | [README.md](README.md) | Directory index and quick links |
 
 ---
 
-## Data Flow Diagram
+## Architecture Overview
 
 ```
-HOME (Document Selection)
-    ↓ [types: resume, business-card]
-FORM (Data Collection)
-    ↓ [formData: name, email, experience, etc.]
-STYLES (Style Selection)
-    ↓ [selectedStyles: modern, classic, creative]
-CHECKOUT (Payment)
-    ↓ [Stripe confirms payment]
-GENERATE (Document Generation)
-    ↓ [AI generates all documents]
+┌─────────────────────────────────────────────────────────────────────┐
+│                      Pro Boost — AI Resume Optimizer                │
+├─────────────────────────────────────────────────────────────────────┤
+│                        3-Step User Workflow                         │
+│                                                                     │
+│  Step 1: Buy Credits          Step 2: Evaluate Resume               │
+│  ┌──────────────────┐         ┌──────────────────────┐             │
+│  │ Home Page (/)     │         │ /evaluate             │             │
+│  │ 4 credit packs    │──→──→──→│ PDF upload or paste   │             │
+│  │ Buy buttons       │         │ POST /api/evaluate    │             │
+│  └──────────────────┘         │ Score + 10 criteria   │             │
+│         │                     └──────────┬───────────┘             │
+│         ▼                                │                          │
+│  ┌──────────────────┐                    ▼                          │
+│  │ /checkout         │         Step 3: Generate Resume              │
+│  │ Stripe Elements   │         ┌──────────────────────┐             │
+│  │ POST /api/create  │         │ /generate             │             │
+│  │ payment-intent    │         │ POST /api/generate    │             │
+│  └──────────────────┘         │ jsPDF → PDF download  │             │
+│         │                     └──────────────────────┘             │
+│         ▼                                                          │
+│  POST /api/credits/confirm                                        │
+│  JWT credit token (90-day, HttpOnly cookie)                       │
+├─────────────────────────────────────────────────────────────────────┤
+│                       External Services                             │
+│    Together AI (Qwen 3.5-9B)     │     Stripe (EUR payments)       │
+└─────────────────────────────────────────────────────────────────────┘
+```
 
-[335 more lines in file. Use offset=101 to continue]
+### API Endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/evaluate-resume` | Evaluate resume, consume 1 credit |
+| `POST` | `/api/generate-document` | Generate styled resume (no credit consumption) |
+| `POST` | `/api/create-payment-intent` | Create Stripe payment intent |
+| `POST` | `/api/credits/confirm` | Confirm payment, mint JWT credit token |
+| `GET` | `/api/credits/balance` | Read credit balance from JWT + Stripe |
+| `POST` | `/api/credits/recover` | Recover credits from Stripe metadata |
+| `POST` | `/api/webhooks/stripe` | Stripe webhook handler |
+| `GET` | `/api/csrf-token` | CSRF token for form submissions |
+| `GET` | `/api/cron/cleanup-payment-intents` | Cancel abandoned PaymentIntents (CRON_SECRET protected) |
+
+### Credit Pack Pricing
+
+| Pack | Credits | Price | Savings | Per-Credit |
+|---|---|---|---|---|
+| Trial | 1 | €2.00 | 0% | €2.00 |
+| Starter | 3 | €5.99 | 0% | €2.00 |
+| Standard | 10 | €17.99 | 10% | €1.80 |
+| Professional | 25 | €39.99 | 20% | €1.60 |
+
+### Key Source Files
+
+| File | Role |
+|---|---|
+| `app/page.tsx` | Home — hero, credit packs, how-it-works |
+| `app/evaluate/page.tsx` | Resume upload and evaluation results |
+| `app/generate/page.tsx` | Resume generation and PDF download |
+| `app/checkout/page.tsx` | Stripe checkout with name, email, CAPTCHA |
+| `app/api/evaluate-resume/route.ts` | AI evaluation endpoint (10 criteria) |
+| `app/api/generate-document/route.ts` | AI generation endpoint (6 styles) |
+| `app/api/credits/confirm/route.ts` | 3-phase atomic credit claim |
+| `lib/pricing.ts` | `CREDIT_PACKS` array and pricing logic |
+| `lib/types.ts` | `DocumentType`, `StyleType`, `FormData` |
+
+---
+
+*Last Updated: April 2026*

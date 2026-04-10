@@ -6,6 +6,8 @@ import { getStripeCreditsUsed } from "@/lib/stripe-credits"
 import sanitizeHtml from "sanitize-html"
 import { SANITIZE_CONFIG } from "@/lib/sanitize-config"
 import { handleApiError } from "@/lib/errors"
+import { getCreditCookie, clearCreditCookie } from "@/lib/credit-cookie"
+import { validateCsrfRequest } from "@/lib/csrf-middleware"
 
 export const runtime = "nodejs"
 export const maxDuration = 300 // 5 minutes for Vercel/serverless
@@ -156,17 +158,32 @@ function getResumeStyleTokens(style: StyleType) {
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
+    // CSRF validation (was previously in Edge middleware)
+    const csrfResult = validateCsrfRequest(req)
+    if (!csrfResult.valid) {
+      return NextResponse.json({ error: csrfResult.error }, { status: 403 })
+    }
+
     // --- Credit verification (credit already consumed at evaluation time) ---
-    const authHeader = req.headers.get("Authorization")
-    if (!authHeader?.startsWith("Bearer ")) {
-      return NextResponse.json({ error: "Credit token required." }, { status: 401 })
+    // Read token from HttpOnly cookie (preferred) or Authorization header (fallback for migration)
+    const creditToken = getCreditCookie(req) ?? (() => {
+      const authHeader = req.headers.get("Authorization")
+      return authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null
+    })()
+
+    if (!creditToken) {
+      const response = NextResponse.json({ error: "Credit token required." }, { status: 401 })
+      clearCreditCookie(response)
+      return response
     }
     let creditPayload
     try {
-      creditPayload = await verifyCreditToken(authHeader.substring(7))
+      creditPayload = await verifyCreditToken(creditToken)
       // Token is valid — user has an active credit session
     } catch {
-      return NextResponse.json({ error: "Invalid or expired credit token." }, { status: 401 })
+      const response = NextResponse.json({ error: "Invalid or expired credit token." }, { status: 401 })
+      clearCreditCookie(response)
+      return response
     }
     // Guard: at least one credit must have been consumed (proves evaluation was done)
     if (creditPayload.creditsUsed === 0) {

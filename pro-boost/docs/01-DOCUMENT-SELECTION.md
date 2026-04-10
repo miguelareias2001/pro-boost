@@ -1,136 +1,186 @@
-# Domain 1: Document Selection
+# Domain 1: Credit Pack Selection
 
 ## Overview
-The Document Selection phase is entry point of Pro Boost's workflow. Users land on the home page and choose which documents they want to generate (resume, business card, email signature).
+
+The home page (`/`) is the entry point for Pro Boost. It presents credit packs for purchase, explains the 3-step workflow, and routes users toward buying credits or evaluating their resume. This is not a document type selector — the app only handles resumes.
 
 ## Files Involved
-- **`app/page.tsx`**: Main home page component
-- **`lib/types.ts`**: `DocumentType`, `DocumentOption` type definitions
+
+- **`app/page.tsx`**: Home page — hero section, credit packs, how-it-works, CTA
+- **`lib/pricing.ts`**: `CREDIT_PACKS` array, pricing constants, helper functions
+- **`lib/types.ts`**: Type definitions
 
 ## Key Concepts
 
-### Document Types
-Pro Boost supports three document types:
+### Document Type
+
+The app handles exactly one document type:
 
 ```typescript
-type DocumentType = "resume" | "business-card" | "email-signature"
+type DocumentType = "resume"
+type StyleType = "modern" | "classic" | "creative" | "minimal" | "corporate" | "vibrant"
 ```
 
-Each document has pricing, format, and features defined in `documentOptions` array:
+There are no business cards or email signatures. Every operation in the app is resume-specific.
 
-| Type | Price | Format | Key Features |
-|------|-------|--------|-------------|
-| Resume | €4.99 | PDF | ATS-friendly, Professional layouts, Customizable |
-| Business Card | €3.99 | HTML | Modern designs, Print-ready, Contact optimized |
-| Email Signature | €3.99 | HTML | Email client compatible, Branding, Social links |
+### Credit Packs
 
-### Bundle Pricing
-- **Complete Bundle**: All 3 documents = €7.99 (saves €3.98 = 30% off)
-- Individual prices apply when selecting fewer than 3 documents
+Users buy credits, not documents. One credit pays for one resume evaluation + generation cycle.
+
+| Pack | Credits | Price | Savings | Per-Credit |
+|---|---|---|---|---|
+| **Trial** | 1 | €2.00 | 0% | €2.00 |
+| **Starter** | 3 | €5.99 | 0% | €2.00 |
+| **Standard** | 10 | €17.99 | 10% | €1.80 |
+| **Professional** | 25 | €39.99 | 20% | €1.60 |
+
+The **Standard** pack carries a "Most Popular" badge on the home page.
+
+### Credit Pack Definition
+
+Packs are defined in `lib/pricing.ts` as a `CREDIT_PACKS` object:
+
+```typescript
+interface CreditPack {
+  id: string
+  credits: number
+  price: number              // In EUR (not cents)
+  label: string
+  description: string
+  savingsPercent: number     // Percentage (0-100)
+}
+
+export const CREDIT_PACKS = {
+  trial:       { id: "trial",       credits: 1,  price: 2.00,  label: "Trial",       description: "...", savingsPercent: 0 },
+  starter:     { id: "starter",     credits: 3,  price: 5.99,  label: "Starter",     description: "...", savingsPercent: 0 },
+  standard:    { id: "standard",    credits: 10, price: 17.99, label: "Standard",    description: "...", savingsPercent: 10 },
+  professional:{ id: "professional",credits: 25, price: 39.99, label: "Professional", description: "...", savingsPercent: 20 },
+} as const
+```
+
+### Credit Token
+
+After payment, a JWT credit token is minted and stored as an `HttpOnly` cookie (`__Host-credit-token`). The payload:
+
+```typescript
+interface CreditPayload {
+  purchaseId: string
+  email: string
+  packId: string
+  creditsTotal: number
+  creditsUsed: number
+}
+```
+
+- **Algorithm**: HS256
+- **Expiry**: 90 days
+- **Storage**: `HttpOnly` cookie, `Secure`, `SameSite=Strict`
+- **JTI tracking**: KV store with 24-hour TTL prevents replay
 
 ## Data Flow
 
-### Input
-- User clicks checkboxes to select documents
-- Component maintains `selectedTypes: DocumentType[]` state
+### Purchase Flow
 
-### Output
-- Selected types encoded as URL query parameters: `?types=resume&types=business-card`
-- Navigation to `/form` page with selected types
-
-## Implementation Details
-
-### State Management
-```typescript
-const [selectedTypes, setSelectedTypes] = useState<DocumentType[]>([])
-
-const handleTypeToggle = (type: DocumentType) => {
-  setSelectedTypes((prev) => 
-    prev.includes(type) 
-      ? prev.filter((t) => t !== type) 
-      : [...prev, type]
-  )
-}
+```
+User selects pack on home page
+  → /checkout?pack=ID
+  → Name + email + card + CAPTCHA
+  → POST /api/create-payment-intent { packId, email, fullName }
+  → Stripe confirms payment
+  → POST /api/credits/confirm { paymentIntentId }
+  → 3-phase atomic credit claim
+  → JWT minted → HttpOnly cookie set
+  → { creditToken, balance }
 ```
 
-### Price Calculation
-```typescript
-const calculateTotal = () => {
-  if (selectedTypes.length === 3) return 7.99 // Bundle discount
-  return selectedTypes.reduce((total, type) => {
-    const option = documentOptions.find((opt) => opt.id === type)
-    return total + (option?.price || 0)
-  }, 0)
-}
-```
+### Home Page Navigation
 
-### Navigation with Query Parameters
-```typescript
-const handleContinue = () => {
-  const params = new URLSearchParams()
-  selectedTypes.forEach((type) => params.append("types", type))
-  router.push(`/form?${params.toString()}`)
-}
-```
+The home page provides two primary CTAs:
+
+1. **Buy Credits** — Each pack card has a "Buy" button → `/checkout?pack=ID`
+2. **Evaluate My Resume** — CTA button → `/evaluate`
+
+### Access Gate
+
+If a user navigates to `/evaluate` without credits, the page shows an access gate with:
+- A "Buy Credits" button linking back to the home page
+- A credit recovery option
 
 ## UI Components
 
-### Document Cards
-- **Visual Feedback**: Selected cards show blue ring, gradient background, and active checkboxes
-- **Hover Effects**: `-translate-y-1` transform, shadow increase
-- **Responsive**: 3-column grid on large screens, stacks on mobile
+### Hero Section
+- Title: "AI Resume Optimizer"
+- Subtitle describing the credit-based model
+- "Evaluate My Resume" CTA button
 
-### Features Display
-- Each document option shows feature bullets with blue dot indicators
-- Icons from lucide-react (FileText, CreditCard, Mail)
+### How It Works Section
+Three-step explanation:
+1. **Buy Credits** — Choose a credit pack and pay securely
+2. **Evaluate Resume** — Upload your resume for AI analysis
+3. **Generate Resume** — Get an optimized, styled PDF
 
-### Bundle Promotion
-- Green banner appears when all 3 documents selected
-- Shows savings amount and includes Package icon
-- Encourages complete bundle selection
+### Credit Pack Cards
+- 4 cards in a responsive grid
+- Each shows: pack name, credit count, price, per-credit cost, savings badge
+- "Most Popular" badge on Standard pack
+- Buy button → `/checkout?pack=<packId>`
 
-## Theming
-- Uses gradient backgrounds (`from-blue-50 via-indigo-50 to-purple-50`)
-- Dark mode support via `next-themes` (dark: variants)
-- Theme toggle in top-right corner
+### Header
+- `CreditBalance` component shows remaining credits
+- `ThemeToggle` for dark/light mode
 
-## Important Patterns
+### Footer
+- `CreditRecovery` toggle for recovering lost credits
 
-### Query Parameter Handling
-✅ **Correct**: Use `URLSearchParams` for building param strings:
-```typescript
-const params = new URLSearchParams()
-selectedTypes.forEach((type) => params.append("types", type))
+## Credit Recovery
+
+Users who lose their cookie can recover credits:
+
 ```
-
-### Validation
-⚠️ **Gotcha**: Empty selection check on `handleContinue`:
-```typescript
-if (selectedTypes.length === 0) return // Prevent empty submission
+POST /api/credits/recover { email, paymentIntentId }
+  → Looks up Stripe payment intent metadata
+  → Re-mints JWT from stored metadata
+  → Sets new HttpOnly cookie
 ```
 
 ## Common Tasks
 
-### Adding a New Document Type
-1. Add to `DocumentType` union in `lib/types.ts`
-2. Create `DocumentOption` object with id, title, price, format, features
-3. Add to `documentOptions` array in `app/page.tsx`
-4. Update bundle discount logic if needed
-5. Add corresponding form fields in `app/form/page.tsx`
+### Changing Pack Pricing
 
-### Modifying Document Pricing
-Edit to `DocumentOption.price` field and update bundle calculation if needed.
+Edit `CREDIT_PACKS` in `lib/pricing.ts`:
 
-### Changing Bundle Discount
-Update `calculateTotal()` function and the displayed savings in the bundle card.
+```typescript
+export const CREDIT_PACKS = {
+  trial:        { id: "trial",        credits: 1,  price: 2.00,  label: "Trial",       description: "...", savingsPercent: 0 },
+  starter:      { id: "starter",      credits: 3,  price: 5.99,  label: "Starter",     description: "...", savingsPercent: 0 },
+  standard:     { id: "standard",     credits: 10, price: 17.99, label: "Standard",    description: "...", savingsPercent: 10 },
+  professional: { id: "professional", credits: 25, price: 39.99, label: "Professional", description: "...", savingsPercent: 20 },
+} as const
+```
+
+All prices are in EUR (€2.00, €5.99, etc.). Stripe amounts use `euroToCents()` from `lib/pricing.ts` to convert to cents.
+
+### Adding a New Credit Pack
+
+1. Add entry to `CREDIT_PACKS` array in `lib/pricing.ts`
+2. The home page (`app/page.tsx`) renders packs dynamically — no UI changes needed
+3. Update Stripe product/price configuration if needed
+
+### Modifying the "Most Popular" Badge
+
+The Standard pack's popularity is handled in the UI code, not in the pricing data. Check `app/page.tsx` for badge logic.
 
 ## Testing Checklist
-- [ ] Can select individual documents
-- [ ] Can select multiple documents
-- [ ] Bundle discount (€7.99) appears when all 3 selected
-- [ ] Can deselect documents
-- [ ] Navigate to form with correct query parameters
-- [ ] Dark mode styling works correctly
-- [ ] Mobile layout stacks properly
 
-*Last Updated: 2026-01-27 to sync pricing with actual implementation (€4.99, €3.99)*
+- [ ] All 4 credit packs display with correct prices and credit counts
+- [ ] "Most Popular" badge appears on Standard pack only
+- [ ] Buy buttons navigate to `/checkout?pack=<id>` with correct pack ID
+- [ ] "Evaluate My Resume" CTA navigates to `/evaluate`
+- [ ] Credit balance displays correctly in header when credits exist
+- [ ] Credit recovery toggle is accessible at bottom
+- [ ] Dark mode renders correctly across all sections
+- [ ] Responsive layout works on mobile
+
+---
+
+*Last Updated: April 2026*

@@ -98,16 +98,16 @@ const PrivacyPolicyPage: NextPage = () => {
       </LegalSection>
 
       {/* Section 5: AI Processing */}
-      <LegalSection title="5. AI Processing (Google Gemini)">
+      <LegalSection title="5. AI Processing (Together AI)">
         <p>
-          Your document content is sent to Google's Gemini AI API to generate the requested output.
+          Your document content is sent to Together AI's API to generate the requested output.
           We implement the following safeguards:
         </p>
         <ul className="list-disc pl-5 space-y-1">
           <li>Data is transmitted securely via HTTPS</li>
-          <li>Google does not use your data to train their models for your specific request</li>
-          <li>Data is retained by Google according to their{" "}
-            <a href="https://ai.google.dev/gemini-api/docs/data-usage" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+          <li>Together AI does not use your data to train their models for your specific request</li>
+          <li>Data is retained by Together AI according to their{" "}
+            <a href="https://www.together.ai/privacy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
               data usage policy
             </a>
           </li>
@@ -130,10 +130,10 @@ const PrivacyPolicyPage: NextPage = () => {
           to payment data.
         </p>
 
-        <p className="font-semibold mb-2">6.2 Google AI (Document Generation)</p>
+        <p className="font-semibold mb-2">6.2 Together AI (Document Generation)</p>
         <p className="mb-4">
-          We use Google's Gemini API for AI-powered resume evaluation and generation. Your document content is sent
-          to Google servers for processing. This may involve data transfer outside the EEA.
+          We use Together AI's API for AI-powered resume evaluation and generation. Your document content is sent
+          to Together AI servers for processing. This may involve data transfer outside the EEA.
         </p>
 
         <p className="font-semibold mb-2">6.3 Hosting Provider</p>
@@ -152,7 +152,7 @@ const PrivacyPolicyPage: NextPage = () => {
       {/* Section 7: International Data Transfers */}
       <LegalSection title="7. International Data Transfers">
         <p>
-          Some services we use (Google AI) may process data outside the European Economic Area (EEA).
+          Some services we use (Together AI) may process data outside the European Economic Area (EEA).
           When data is transferred outside the EEA, we ensure appropriate safeguards are in place,
           including:
         </p>
