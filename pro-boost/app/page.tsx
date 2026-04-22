@@ -1,200 +1,271 @@
 "use client"
 
-import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { ThemeToggle } from "@/components/theme-toggle"
-import { CreditBalance } from "@/components/credit-balance"
-import { CREDIT_PACKS, formatPrice, getPerCreditPrice, type PackId } from "@/lib/pricing"
-import { Sparkles, Check, Zap, ArrowRight, Target, FileText, RotateCcw } from "lucide-react"
-import { useState } from "react"
+import { PricingGrid } from "@/components/pricing-grid"
+import {
+	Accordion,
+	AccordionItem,
+	AccordionTrigger,
+	AccordionContent,
+} from "@/components/ui/accordion"
+import {
+	Sparkles,
+	ArrowRight,
+	Upload,
+	Brain,
+	Download,
+	RotateCcw,
+} from "lucide-react"
 import { CreditRecovery } from "@/components/credit-recovery"
+import { useState } from "react"
 
-const packIcons: Record<PackId, string> = {
-	trial: "🎯",
-	starter: "🚀",
-	standard: "⭐",
-	professional: "💎",
-}
+// ---------------------------------------------------------------------------
+// FAQ data — single source of truth
+// ---------------------------------------------------------------------------
+
+const FAQ_ITEMS = [
+	{
+		question: "How does Pro Boost work?",
+		answer:
+			"Upload your resume, and our AI analyzes it across 10 criteria including ATS compatibility, impact, and skills relevance. You receive detailed scores and an improved version of your resume.",
+	},
+	{
+		question: "What does one credit include?",
+		answer:
+			"Each credit gives you one complete evaluation cycle: an AI-powered resume analysis with detailed scoring, plus an improved version of your resume ready to download.",
+	},
+	{
+		question: "Is my data secure?",
+		answer:
+			"Yes. Your resume is processed securely and not stored permanently. We use industry-standard encryption and follow GDPR guidelines.",
+	},
+	{
+		question: "How long does the evaluation take?",
+		answer:
+			"Most evaluations complete within 30-60 seconds. The improved resume generation typically takes an additional 30-60 seconds.",
+	},
+	{
+		question: "Can I use Pro Boost for documents other than resumes?",
+		answer:
+			"Currently, Pro Boost specializes in resume optimization only. This focused approach allows us to provide the highest quality analysis and improvements.",
+	},
+	{
+		question: "What formats are supported?",
+		answer:
+			"You can paste your resume text directly or upload a PDF file. The improved resume can be downloaded as a formatted PDF.",
+	},
+] as const
+
+// ---------------------------------------------------------------------------
+// Page
+// ---------------------------------------------------------------------------
 
 export default function HomePage() {
-	const router = useRouter()
 	const [showRecovery, setShowRecovery] = useState(false)
 
 	return (
-		<div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
-			<div className="absolute top-4 right-4 flex items-center gap-3">
-				<CreditBalance />
-				<ThemeToggle />
-			</div>
+		<main className="min-h-screen">
+			{/* ---------------------------------------------------------------- */}
+			{/* Hero Section                                                      */}
+			{/* ---------------------------------------------------------------- */}
+			<section
+				id="hero"
+				className="animate-fadeIn bg-gradient-to-br from-background via-primary/5 to-background py-20 md:py-32"
+			>
+				<div className="container mx-auto px-4 text-center">
+					{/* Badge */}
+					<span className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5 text-sm font-medium text-primary">
+						<Sparkles className="h-4 w-4" />
+						AI-Powered Resume Optimization
+					</span>
 
-			<div className="container mx-auto px-4 py-16">
-				<div className="text-center mb-16">
-					<div className="flex justify-center mb-6">
-						<div className="bg-gradient-to-r from-blue-600 to-purple-600 p-3 rounded-full">
-							<Sparkles className="h-8 w-8 text-white" />
-						</div>
-					</div>
-					<h1 className="text-5xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent mb-6">
-						AI Resume Optimizer
+					{/* Headline */}
+					<h1 className="mx-auto mt-6 max-w-3xl text-4xl font-extrabold tracking-tight md:text-6xl font-display">
+						Land Your{" "}
+						<span className="bg-gradient-to-r from-primary to-purple-600 bg-clip-text text-transparent">
+							Dream Job
+						</span>
+						<br />
+						With a Perfect Resume
 					</h1>
-					<p className="text-xl text-gray-600 dark:text-gray-300 max-w-3xl mx-auto leading-relaxed">
-						Get your resume evaluated by AI and receive an optimized version.
-						Each credit gives you a complete evaluation plus an improved resume.
+
+					{/* Subheadline */}
+					<p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground md:text-xl">
+						Get your resume scored across 10 criteria by AI, then receive an
+						improved version ready to submit.
 					</p>
-					<div className="mt-6 flex items-center justify-center gap-3">
-						<Button size="lg" onClick={() => router.push("/evaluate")} className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700">
-							<Target className="h-5 w-5 mr-2" />
-							Evaluate My Resume
+
+					{/* CTA Buttons */}
+					<div className="mt-10 flex flex-wrap items-center justify-center gap-4">
+						<Button size="lg" asChild>
+							<Link href="/evaluate">
+								Optimize Your Resume
+								<ArrowRight className="ml-2 h-4 w-4" />
+							</Link>
+						</Button>
+						<Button size="lg" variant="outline" asChild>
+							<Link href="/pricing">View Pricing</Link>
 						</Button>
 					</div>
-				</div>
 
-				{/* How it Works */}
-				<div className="max-w-4xl mx-auto mb-16">
-					<h2 className="text-2xl font-bold text-center mb-8">How It Works</h2>
-					<div className="grid md:grid-cols-3 gap-6">
-						<Card className="text-center">
-							<CardHeader>
-								<div className="mx-auto bg-blue-100 dark:bg-blue-900/30 p-3 rounded-full mb-2">
-									<span className="text-2xl">1️⃣</span>
-								</div>
-								<CardTitle className="text-lg">Buy Credits</CardTitle>
-							</CardHeader>
-							<CardContent>
-								<p className="text-sm text-gray-600 dark:text-gray-400">
-									Choose a credit pack that fits your needs. Each credit covers a full evaluation and resume generation.
-								</p>
-							</CardContent>
-						</Card>
-						<Card className="text-center">
-							<CardHeader>
-								<div className="mx-auto bg-purple-100 dark:bg-purple-900/30 p-3 rounded-full mb-2">
-									<span className="text-2xl">2️⃣</span>
-								</div>
-								<CardTitle className="text-lg">Get Evaluated</CardTitle>
-							</CardHeader>
-							<CardContent>
-								<p className="text-sm text-gray-600 dark:text-gray-400">
-									Upload your resume and get a detailed AI evaluation with scores, feedback, and actionable insights.
-								</p>
-							</CardContent>
-						</Card>
-						<Card className="text-center">
-							<CardHeader>
-								<div className="mx-auto bg-green-100 dark:bg-green-900/30 p-3 rounded-full mb-2">
-									<span className="text-2xl">3️⃣</span>
-								</div>
-								<CardTitle className="text-lg">Download Resume</CardTitle>
-							</CardHeader>
-							<CardContent>
-								<p className="text-sm text-gray-600 dark:text-gray-400">
-									Receive an AI-optimized resume that addresses all weaknesses identified in the evaluation.
-								</p>
-							</CardContent>
-						</Card>
+					{/* Trust indicators */}
+					<p className="mt-8 flex flex-wrap items-center justify-center gap-6 text-sm text-muted-foreground">
+						<span>✓ No subscription needed</span>
+						<span>✓ Results in minutes</span>
+						<span>✓ Pay per evaluation</span>
+					</p>
+				</div>
+			</section>
+
+			{/* ---------------------------------------------------------------- */}
+			{/* How It Works                                                      */}
+			{/* ---------------------------------------------------------------- */}
+			<section id="how-it-works" className="bg-background py-20 md:py-24">
+				<div className="container mx-auto px-4">
+					<h2 className="text-center text-3xl font-bold font-display md:text-4xl">
+						How It Works
+					</h2>
+					<p className="mt-3 text-center text-muted-foreground">
+						Three simple steps to a better resume
+					</p>
+
+					<div className="relative mx-auto mt-12 grid max-w-4xl gap-8 md:grid-cols-3">
+						{/* Connecting dashed line (desktop only) */}
+						<div className="absolute left-1/3 right-1/3 top-6 hidden border-t-2 border-dashed border-border md:block" />
+
+						{/* Step 1 — Upload */}
+						<StepCard
+							icon={<Upload className="h-6 w-6" />}
+							title="Upload Your Resume"
+							description="Paste your resume text or upload a PDF. Add the job description for targeted optimization."
+						/>
+
+						{/* Step 2 — AI Analysis */}
+						<StepCard
+							icon={<Brain className="h-6 w-6" />}
+							title="AI Scoring &amp; Analysis"
+							description="Our AI evaluates your resume across 10 key criteria with detailed feedback and scores."
+						/>
+
+						{/* Step 3 — Download */}
+						<StepCard
+							icon={<Download className="h-6 w-6" />}
+							title="Get Your Improved Resume"
+							description="Receive an optimized version of your resume with actionable insights to land more interviews."
+						/>
 					</div>
 				</div>
+			</section>
 
-				{/* Pricing Cards */}
-				<div className="max-w-6xl mx-auto mb-12">
-					<h2 className="text-2xl font-bold text-center mb-8">Choose Your Plan</h2>
-					<div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-						{Object.values(CREDIT_PACKS).map((pack) => {
-							const isPopular = pack.id === "standard"
-							const perCredit = getPerCreditPrice(pack.id)
+			{/* ---------------------------------------------------------------- */}
+			{/* Pricing                                                           */}
+			{/* ---------------------------------------------------------------- */}
+			<section id="pricing" className="bg-muted/30 py-20 md:py-24">
+				<div className="container mx-auto px-4">
+					<h2 className="text-center text-3xl font-bold font-display md:text-4xl">
+						Simple, Transparent Pricing
+					</h2>
+					<p className="mt-3 text-center text-muted-foreground">
+						Pay per evaluation. No subscriptions, no hidden fees.
+					</p>
 
-							return (
-								<Card
-									key={pack.id}
-									className={`relative cursor-pointer transition-all duration-300 hover:shadow-xl hover:-translate-y-1 ${
-										isPopular
-											? "ring-2 ring-blue-500 shadow-lg bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20"
-											: "hover:shadow-lg"
-									}`}
-									onClick={() => router.push(`/checkout?pack=${pack.id}`)}
-								>
-									{isPopular && (
-										<div className="absolute -top-3 left-1/2 -translate-x-1/2">
-											<Badge className="bg-gradient-to-r from-blue-600 to-purple-600 text-white px-3 py-1">
-												<Zap className="h-3 w-3 mr-1" />
-												Most Popular
-											</Badge>
-										</div>
-									)}
-
-									{pack.savingsPercent > 0 && !isPopular && (
-										<div className="absolute -top-3 left-1/2 -translate-x-1/2">
-											<Badge variant="secondary" className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
-												Save {pack.savingsPercent}%
-											</Badge>
-										</div>
-									)}
-
-									<CardHeader className="text-center pb-2">
-										<div className="text-3xl mb-2">{packIcons[pack.id]}</div>
-										<CardTitle className="text-xl">{pack.label}</CardTitle>
-										<CardDescription>{pack.credits} credit{pack.credits !== 1 ? "s" : ""}</CardDescription>
-									</CardHeader>
-
-									<CardContent className="space-y-4">
-										<div className="text-center">
-											<div className="text-3xl font-bold text-blue-600 dark:text-blue-400 mb-1">
-												{formatPrice(pack.price)}
-											</div>
-											<div className="text-sm text-gray-500">
-												{formatPrice(perCredit)} / credit
-											</div>
-										</div>
-
-										<div className="space-y-2">
-											<div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-												<Check className="h-4 w-4 text-green-500 shrink-0" />
-												<span>{pack.credits} AI resume evaluation{pack.credits !== 1 ? "s" : ""}</span>
-											</div>
-											<div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-												<Check className="h-4 w-4 text-green-500 shrink-0" />
-												<span>{pack.credits} improved resume{pack.credits !== 1 ? "s" : ""}</span>
-											</div>
-											<div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-												<Check className="h-4 w-4 text-green-500 shrink-0" />
-												<span>ATS optimization</span>
-											</div>
-										</div>
-
-										<Button
-											className={`w-full ${isPopular ? "bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700" : ""}`}
-											onClick={(e) => {
-												e.stopPropagation()
-												router.push(`/checkout?pack=${pack.id}`)
-											}}
-										>
-											Get {pack.label}
-											<ArrowRight className="h-4 w-4 ml-2" />
-										</Button>
-									</CardContent>
-								</Card>
-							)
-						})}
+					<div className="mt-12">
+						<PricingGrid showTitle={false} />
 					</div>
-				</div>
 
-				{/* Recovery */}
-				<div className="max-w-md mx-auto">
-					<div className="text-center mb-4">
+					{/* Credit Recovery — tucked away */}
+					<div className="mx-auto mt-8 max-w-md text-center">
 						<Button
 							variant="ghost"
-							onClick={() => setShowRecovery(!showRecovery)}
-							className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+							size="sm"
+							onClick={() => setShowRecovery((prev) => !prev)}
+							className="text-muted-foreground"
 						>
-							<RotateCcw className="h-4 w-4 mr-2" />
-							{showRecovery ? "Hide Recovery" : "Already purchased? Recover your credits"}
+							<RotateCcw className="mr-2 h-4 w-4" />
+							{showRecovery ? "Hide recovery" : "Lost your credits?"}
+						</Button>
+						{showRecovery && (
+							<div className="mt-4">
+								<CreditRecovery />
+							</div>
+						)}
+					</div>
+				</div>
+			</section>
+
+			{/* ---------------------------------------------------------------- */}
+			{/* FAQ                                                               */}
+			{/* ---------------------------------------------------------------- */}
+			<section id="faq" className="bg-background py-20">
+				<div className="container mx-auto px-4">
+					<h2 className="text-center text-3xl font-bold font-display">
+						Frequently Asked Questions
+					</h2>
+
+					<div className="mx-auto mt-10 max-w-2xl">
+						<Accordion type="single" collapsible>
+							{FAQ_ITEMS.map((item, index) => (
+								<AccordionItem key={index} value={`faq-${index}`}>
+									<AccordionTrigger>{item.question}</AccordionTrigger>
+									<AccordionContent className="text-muted-foreground">
+										{item.answer}
+									</AccordionContent>
+								</AccordionItem>
+							))}
+						</Accordion>
+					</div>
+				</div>
+			</section>
+
+			{/* ---------------------------------------------------------------- */}
+			{/* Bottom CTA                                                        */}
+			{/* ---------------------------------------------------------------- */}
+			<section
+				id="cta"
+				className="bg-gradient-to-r from-primary to-purple-600 py-16"
+			>
+				<div className="container mx-auto px-4 text-center">
+					<h2 className="text-3xl font-bold text-white font-display md:text-4xl">
+						Ready to Improve Your Resume?
+					</h2>
+					<p className="mt-3 text-white/80">
+						Start your professional resume optimization today
+					</p>
+					<div className="mt-8">
+						<Button size="lg" variant="secondary" asChild>
+							<Link href="/pricing">
+								Get Started
+								<ArrowRight className="ml-2 h-4 w-4" />
+							</Link>
 						</Button>
 					</div>
-					{showRecovery && <CreditRecovery />}
 				</div>
+			</section>
+		</main>
+	)
+}
+
+// ---------------------------------------------------------------------------
+// Internal: Step card
+// ---------------------------------------------------------------------------
+
+function StepCard({
+	icon,
+	title,
+	description,
+}: {
+	icon: React.ReactNode
+	title: string
+	description: string
+}) {
+	return (
+		<div className="space-y-4 p-6 text-center">
+			<div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+				{icon}
 			</div>
+			<h3 className="text-lg font-semibold">{title}</h3>
+			<p className="text-sm text-muted-foreground">{description}</p>
 		</div>
 	)
 }

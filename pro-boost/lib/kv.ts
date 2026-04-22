@@ -6,6 +6,7 @@
  */
 
 import { kv } from "@vercel/kv"
+import { logWarn, logError } from "./logger"
 
 /** Track whether KV is available */
 let kvAvailable: boolean | null = null
@@ -38,7 +39,7 @@ async function isKvAvailable(): Promise<boolean> {
 		kvAvailable = true
 	} catch {
 		kvAvailable = false
-		console.warn("[KV] Unavailable — using in-memory fallback. State will NOT persist across instances.")
+		logWarn("[kv]", "Unavailable — using in-memory fallback. State will NOT persist across instances.")
 	}
 	lastCheck = now
 	return kvAvailable

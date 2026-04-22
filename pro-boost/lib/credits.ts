@@ -21,6 +21,7 @@ import { CREDIT_PACKS, type PackId } from "./pricing"
 import { isConsumed, markConsumed, getConsumedValue, getReplacementToken, cleanup } from "./consumed-tokens"
 import { getStripeTokenState } from "./stripe-credits"
 import { AppError, AuthError, ConfigurationError } from "./errors"
+import { logWarn, logError, logInfo, logAudit } from "./logger"
 
 export interface CreditPayload {
 	/** Stripe PaymentIntent ID — unique per purchase */
@@ -73,7 +74,7 @@ function getSecret(): Uint8Array {
 export async function mintCreditToken(
 	payload: CreditPayload
 ): Promise<string> {
-	return new SignJWT({
+	const token = await new SignJWT({
 		email: payload.email,
 		packId: payload.packId,
 		creditsTotal: payload.creditsTotal,
@@ -85,6 +86,10 @@ export async function mintCreditToken(
 		.setExpirationTime(JWT_EXPIRY)
 		.setJti(crypto.randomUUID())
 		.sign(getSecret())
+
+	logAudit("[credits]", "credit_minted", { purchaseId: payload.purchaseId, email: payload.email, packId: payload.packId, creditsTotal: payload.creditsTotal })
+
+	return token
 }
 
 /** Verify and decode a credit token, throwing on invalid/expired tokens */
@@ -152,9 +157,7 @@ export async function useCredit(
 
 	// Exact JTI replay: this specific token was already consumed and backed up to Stripe
 	if (stripeState.lastConsumedJti === payload.jti) {
-		console.warn(
-			`[credits] Exact JTI replay detected: token jti=${payload.jti} was already consumed for PI ${payload.purchaseId}`
-		)
+		logWarn("[credits]", "Exact JTI replay detected", { jti: payload.jti, purchaseId: payload.purchaseId })
 		const replacement = await getReplacementToken(payload.jti)
 		throw new AppError(
 			`This credit has already been consumed (Stripe confirmed).${replacement ? ` Replacement token ID: ${await getConsumedValue(payload.jti)}` : ""} Please use the latest token.`,
@@ -164,9 +167,7 @@ export async function useCredit(
 
 	// Credits replay: Stripe knows more credits were used than the JWT claims
 	if (stripeState.creditsUsed !== null && stripeState.creditsUsed > payload.creditsUsed) {
-		console.warn(
-			`[credits] Replay detected: Stripe credits_used (${stripeState.creditsUsed}) > JWT credits_used (${payload.creditsUsed}) for PI ${payload.purchaseId}`
-		)
+		logWarn("[credits]", "Credits replay detected: Stripe count exceeds JWT", { stripeCreditsUsed: stripeState.creditsUsed, jwtCreditsUsed: payload.creditsUsed, purchaseId: payload.purchaseId })
 		resolvedCreditsUsed = stripeState.creditsUsed
 	}
 
@@ -198,6 +199,8 @@ export async function useCredit(
 			"Credit was consumed by another request. Please use the latest token.",
 		)
 	}
+
+	logAudit("[credits]", "credit_consumed", { purchaseId: payload.purchaseId, creditsRemaining: updatedPayload.creditsTotal - updatedPayload.creditsUsed })
 
 	return {
 		newToken,
@@ -239,9 +242,7 @@ export async function getCreditBalance(
 	// Cross-check with Stripe (authoritative source of truth)
 	const stripeCreditsUsed = await getStripeTokenState(payload.purchaseId)
 	if (stripeCreditsUsed.creditsUsed !== null && stripeCreditsUsed.creditsUsed > creditsUsed) {
-		console.warn(
-			`[credits] getCreditBalance: Stripe credits_used (${stripeCreditsUsed.creditsUsed}) > JWT credits_used (${creditsUsed}) for PI ${payload.purchaseId}. Using Stripe count.`
-		)
+		logWarn("[credits]", "JWT balance differs from Stripe", { jwtCreditsUsed: creditsUsed, stripeCreditsUsed: stripeCreditsUsed.creditsUsed, purchaseId: payload.purchaseId })
 		creditsUsed = stripeCreditsUsed.creditsUsed
 	}
 

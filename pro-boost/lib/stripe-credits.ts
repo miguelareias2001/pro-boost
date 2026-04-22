@@ -12,6 +12,7 @@ import { acquireMintLock, releaseMintLock } from "./claim-lock"
 import { mintCreditToken } from "./credits"
 import type { PackId } from "./pricing"
 import { stripe } from "./stripe"
+import { logError, logWarn, logInfo, logAudit } from "./logger"
 
 export interface StripeCreditRecord {
 	paymentIntentId: string
@@ -48,8 +49,9 @@ async function withRetry<T>(
 			lastError = error
 			if (attempt < maxRetries) {
 				const delay = baseDelayMs * Math.pow(2, attempt)
-				console.warn(
-					`[stripe-credits] Retry ${attempt + 1}/${maxRetries} after ${delay}ms:`,
+				logWarn(
+					"[stripe-credits]",
+					`Retry ${attempt + 1}/${maxRetries} after ${delay}ms`,
 					error instanceof Error ? error.message : error
 				)
 				await new Promise((resolve) => setTimeout(resolve, delay))
@@ -83,8 +85,10 @@ export async function backupCreditUsage(
 
 			// Only write if our value is strictly greater — prevents stale overwrites
 			if (creditsUsed <= currentUsed) {
-				console.log(
-					`[stripe-credits] CAS skip for ${paymentIntentId}: current=${currentUsed}, proposed=${creditsUsed}`
+				logInfo(
+					"[stripe-credits]",
+					`CAS skip: current=${currentUsed}, proposed=${creditsUsed}`,
+					{ paymentIntentId }
 				)
 				return { ok: true, skipped: true }
 			}
@@ -100,11 +104,15 @@ export async function backupCreditUsage(
 					last_consumed_jti: consumedJti,
 				},
 			})
+			logAudit("[stripe]", "credit_backup", { purchaseId: paymentIntentId, creditsUsed, creditsTotal, packId, email })
 		})
 		return { ok: true }
 	} catch (error) {
-		const message = `[CREDITS] Stripe backup failed for PI ${paymentIntentId}, credits_used=${creditsUsed}, jti=${consumedJti}`
-		console.error(message, error)
+		logError(
+			"[stripe-credits]",
+			`Backup failed for PI ${paymentIntentId}`,
+			error
+		)
 		throw new PaymentError(
 			`Stripe backup failed after retries for ${paymentIntentId}: ${error instanceof Error ? error.message : String(error)}`
 		)
@@ -162,8 +170,9 @@ export async function recoverCreditsByEmail(
 
 		return allRecords
 	} catch (error) {
-		console.error(
-			`[stripe-credits] Failed to recover credits for ${email}:`,
+		logError(
+			"[stripe-credits]",
+			`Failed to recover credits for ${email}`,
 			error
 		)
 		return []
@@ -187,8 +196,9 @@ async function recoverStuckRecords(
 			const record = await attemptClaimingRecovery(pi, email)
 			if (record) recovered.push(record)
 		} catch (error) {
-			console.error(
-				`[stripe-credits] Recovery failed for stuck PI ${pi.id}:`,
+			logError(
+				"[stripe-credits]",
+				`Recovery failed for stuck PI ${pi.id}`,
 				error
 			)
 		}
@@ -210,8 +220,9 @@ async function attemptClaimingRecovery(
 	// Step 1: Acquire the mint lock
 	const locked = await acquireMintLock(pi.id)
 	if (!locked) {
-		console.warn(
-			`[stripe-credits] Cannot acquire lock for stuck PI ${pi.id} — another process may be handling it`
+		logWarn(
+			"[stripe-credits]",
+			`Cannot acquire lock for stuck PI ${pi.id} — another process may be handling it`
 		)
 		return null
 	}
@@ -239,8 +250,9 @@ async function attemptClaimingRecovery(
 
 		// Another claimId won — we lost the race
 		if (claimed.metadata.token_minted !== `claiming:${claimId}`) {
-			console.warn(
-				`[stripe-credits] Lost CAS race for stuck PI ${pi.id} — another process claimed it`
+			logWarn(
+				"[stripe-credits]",
+				`Lost CAS race for stuck PI ${pi.id} — another process claimed it`
 			)
 			return null
 		}
@@ -251,8 +263,9 @@ async function attemptClaimingRecovery(
 		const customerEmail = claimed.metadata.customer_email
 
 		if (!packId || !customerEmail || !creditsTotal) {
-			console.error(
-				`[stripe-credits] Incomplete metadata on stuck PI ${pi.id} — cannot recover`
+			logError(
+				"[stripe-credits]",
+				`Incomplete metadata on stuck PI ${pi.id} — cannot recover`
 			)
 			return null
 		}
@@ -268,6 +281,13 @@ async function attemptClaimingRecovery(
 		// Step 5: Finalize — mark as minted with the new token
 		await stripe.paymentIntents.update(pi.id, {
 			metadata: { token_minted: "true", credit_token: creditToken },
+		})
+
+		logAudit("[stripe]", "credit_recovered", {
+			email: customerEmail,
+			creditsRecovered: creditsTotal,
+			purchaseId: claimed.id,
+			packId,
 		})
 
 		return {
@@ -300,8 +320,9 @@ export async function getStripeCreditsUsed(
 		const parsed = Number(raw)
 		return Number.isNaN(parsed) ? null : parsed
 	} catch (error) {
-		console.error(
-			`[stripe-credits] Failed to retrieve credits_used for ${paymentIntentId}:`,
+		logError(
+			"[stripe-credits]",
+			`Failed credits_used for ${paymentIntentId}`,
 			error
 		)
 		return null
@@ -330,8 +351,9 @@ export async function getStripeTokenState(
 			lastConsumedJti: pi.metadata?.last_consumed_jti ?? null,
 		}
 	} catch (error) {
-		console.error(
-			`[stripe-credits] Failed to retrieve token state for ${paymentIntentId}:`,
+		logError(
+			"[stripe-credits]",
+			`Failed token state for ${paymentIntentId}`,
 			error
 		)
 		return { creditsUsed: null, lastConsumedJti: null }

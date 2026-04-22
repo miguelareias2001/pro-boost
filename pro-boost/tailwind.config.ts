@@ -10,6 +10,10 @@ const config: Config = {
   ],
   theme: {
   	extend: {
+  		fontFamily: {
+  			sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+  			display: ['Cal Sans', 'Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+  		},
   		colors: {
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
@@ -41,6 +45,8 @@ const config: Config = {
   				DEFAULT: 'hsl(var(--destructive))',
   				foreground: 'hsl(var(--destructive-foreground))'
   			},
+  			success: 'hsl(var(--success))',
+  			warning: 'hsl(var(--warning))',
   			border: 'hsl(var(--border))',
   			input: 'hsl(var(--input))',
   			ring: 'hsl(var(--ring))',
@@ -83,11 +89,31 @@ const config: Config = {
   				to: {
   					height: '0'
   				}
+  			},
+  			fadeIn: {
+  				from: { opacity: '0', transform: 'translateY(8px)' },
+  				to: { opacity: '1', transform: 'translateY(0)' }
+  			},
+  			slideIn: {
+  				from: { opacity: '0', transform: 'translateX(-8px)' },
+  				to: { opacity: '1', transform: 'translateX(0)' }
+  			},
+  			scaleIn: {
+  				from: { opacity: '0', transform: 'scale(0.95)' },
+  				to: { opacity: '1', transform: 'scale(1)' }
+  			},
+  			shimmer: {
+  				'0%': { backgroundPosition: '-200% 0' },
+  				'100%': { backgroundPosition: '200% 0' }
   			}
   		},
   		animation: {
   			'accordion-down': 'accordion-down 0.2s ease-out',
-  			'accordion-up': 'accordion-up 0.2s ease-out'
+  			'accordion-up': 'accordion-up 0.2s ease-out',
+  			'fadeIn': 'fadeIn 0.5s ease-out forwards',
+  			'slideIn': 'slideIn 0.3s ease-out forwards',
+  			'scaleIn': 'scaleIn 0.3s ease-out forwards',
+  			'shimmer': 'shimmer 2s linear infinite'
   		}
   	}
   },

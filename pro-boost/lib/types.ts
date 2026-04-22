@@ -72,6 +72,12 @@ export interface GenerateDocumentResponse {
   type: DocumentType
   style: StyleType
   variation: 1 // Always 1 since we only generate one version per style
+  attempts?: ResumeWorkflowAttempt[]
+  finalEvaluation?: EnhancedEvaluateResumeResponse
+  reachedTarget?: boolean
+  targetScore?: number
+  maxIterations?: number
+  winningIteration?: number
   error?: string
 }
 
@@ -147,9 +153,34 @@ export interface EnhancedEvaluateResumeResponse {
   quickWins: string[]
   atsTips: string[]
   summary: string
+  targetRole?: string
+  seniority?: "junior" | "mid" | "senior" | "lead"
+  jobDescription?: string
   extractedData?: ExtractedResumeData // AI-extracted structured resume data
+  sourceResumeText?: string
   // Raw model output if needed for debugging
   raw?: unknown
+  error?: string
+}
+
+export interface ResumeWorkflowAttempt {
+  iteration: number
+  score: number
+  readinessLevel: ReadinessLevel | "unknown"
+  summary: string
+}
+
+export interface ResumeWorkflowResponse {
+  content: string
+  type: DocumentType
+  style: StyleType
+  variation: 1
+  finalEvaluation: EnhancedEvaluateResumeResponse
+  attempts: ResumeWorkflowAttempt[]
+  reachedTarget: boolean
+  targetScore: number
+  maxIterations: number
+  winningIteration: number
   error?: string
 }
 
@@ -201,6 +232,15 @@ export interface ExtractedResumeData {
   experience: ExtractedExperienceEntry[]
   education: ExtractedEducationEntry[]
   skills: string[]
+}
+
+export interface ProfilePhoto {
+  base64: string
+  width: number
+  height: number
+  mimeType: string
+  confidence: number
+  reasons: string[]
 }
 
 // =============================================================================

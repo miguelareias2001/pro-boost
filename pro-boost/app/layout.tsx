@@ -3,9 +3,10 @@ import type { Metadata } from "next"
 import "./globals.css"
 import { ThemeProvider } from "next-themes"
 import ErrorBoundary from "@/components/error-boundary"
-import WorkflowProgress from "@/components/workflow-progress"
 import CookieConsentBanner from "@/components/cookie-consent"
-import { COMPANY } from "@/lib/legal-constants"
+import { Header } from "@/components/layout/header"
+import { Footer } from "@/components/layout/footer"
+import { Toaster } from "@/components/ui/sonner"
 
 export const metadata: Metadata = {
   title: "Pro Boost - AI Resume Optimizer",
@@ -20,22 +21,19 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+      </head>
       <body>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <ErrorBoundary>
-            <WorkflowProgress />
-            {children}
-            <footer className="border-t mt-12 py-8 text-center text-xs text-muted-foreground space-y-3">
-              <div className="flex flex-wrap gap-4 justify-center">
-                <a className="hover:underline" href="/privacy-policy">Privacy</a>
-                <a className="hover:underline" href="/cookies">Cookies</a>
-                <a className="hover:underline" href="/terms">Terms</a>
-                <a className="hover:underline" href="/imprint">Imprint</a>
-                <a className="hover:underline" href="/data-processing-addendum">DPA</a>
-              </div>
-              <p>© {new Date().getFullYear()} {COMPANY.brandName}. All rights reserved.</p>
-            </footer>
+            <Header />
+            <main className="min-h-[calc(100vh-4rem)]">{children}</main>
+            <Footer />
             <CookieConsentBanner />
+            <Toaster position="bottom-right" richColors closeButton />
           </ErrorBoundary>
         </ThemeProvider>
       </body>

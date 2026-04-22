@@ -1,10 +1,11 @@
 import Together from "together-ai";
-import { together, EVALUATION_MODEL, REASONING_DISABLED } from "@/lib/together-client";
+import { together, EVALUATION_MODEL, REASONING_DISABLED, chatWithLogging } from "@/lib/together-client";
 import { extractTextFromFile } from "@/lib/extract-text";
 import { verifyCreditToken, useCredit, getReplacementCreditToken, type CreditPayload } from "@/lib/credits"
 import { setCreditCookie, getCreditCookie, clearCreditCookie } from "@/lib/credit-cookie"
 import { backupCreditUsage } from "@/lib/stripe-credits"
 import { handleApiError, PaymentError } from "@/lib/errors"
+import { logError, logWarn, logInfo } from "@/lib/logger"
 
 import { type NextRequest, NextResponse } from "next/server"
 import type {
@@ -186,6 +187,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     const messages: Together.Chat.CompletionCreateParams["messages"] = []
+    let sourceResumeText: string | undefined
 
     if (resumeFile) {
       const extractedText = await extractTextFromFile(resumeFile)
@@ -195,11 +197,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           { status: 422 }
         )
       }
+      sourceResumeText = extractedText
       messages.push({
         role: "user",
         content: `Here is the resume text to evaluate:\n\n"""\n${extractedText}\n"""`
       })
     } else if (resumeText) {
+      sourceResumeText = resumeText
       messages.push({
         role: "user",
         content: `Here is the resume text to evaluate:\n\n"""\n${resumeText}\n"""`
@@ -322,13 +326,14 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
 `
     messages.push({ role: "user", content: promptText })
 
-    const result = await together.chat.completions.create({
-      model: EVALUATION_MODEL,
-      messages,
-      temperature: 0.7,
-      max_tokens: 8192,
-      ...REASONING_DISABLED,
-    } as any)
+    const result = await chatWithLogging(
+      {
+        messages,
+        temperature: 0.7,
+        ...REASONING_DISABLED,
+      },
+      { model: EVALUATION_MODEL, maxTokens: 8192 },
+    )
     // Qwen3.5 thinking models may put output in `reasoning` instead of `content`
     const rawText = (result as any).choices[0]?.message?.content
       || (result as any).choices[0]?.message?.reasoning
@@ -400,6 +405,10 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
       atsTips: parsed.atsTips?.slice(0, 8) || [],
       summary: parsed.summary || "",
       extractedData: parsed.extractedData,
+      targetRole: body.targetRole,
+      seniority: body.seniority,
+      jobDescription: body.jobDescription,
+      sourceResumeText,
       raw: process.env.NODE_ENV !== "production" ? jsonString : undefined,
     }
 
@@ -422,18 +431,19 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
           newPayload.jti,
         )
         if (!backupResult.ok) {
-          console.warn(`[evaluate-resume] Stripe backup skipped for PI ${creditPayload.purchaseId}`)
+          logWarn("[evaluate]", `Stripe backup skipped for PI ${creditPayload.purchaseId}`)
         }
       } catch (backupError) {
         // Stripe backup failed — credit WAS consumed, but backup didn't persist.
         // Log prominently for manual reconciliation; still return the evaluation.
         if (backupError instanceof PaymentError) {
-          console.error(
-            `[CREDITS] Stripe backup failed for PI ${creditPayload.purchaseId}. Manual reconciliation may be needed.`,
+          logError(
+            "[evaluate]",
+            `Stripe backup failed for PI ${creditPayload.purchaseId}. Manual reconciliation may be needed.`,
             backupError
           )
         } else {
-          console.error("[CREDITS] Unexpected error during backup:", backupError)
+          logError("[evaluate]", "Unexpected error during backup:", backupError)
         }
         // Intentionally continue — the credit was consumed (newToken is valid),
         // only the Stripe metadata backup failed.
@@ -441,12 +451,12 @@ OUTPUT JSON SCHEMA (return exactly this shape, no markdown or code fences):
     } catch (creditError) {
       // Credit consumption failed (e.g., race condition with concurrent request)
       // The evaluation succeeded — try to recover the replacement token from the winner
-      console.error("Credit consumption failed after successful evaluation:", creditError)
+      logError("[evaluate]", "Credit consumption failed after successful evaluation:", creditError)
       const replacement = await getReplacementCreditToken(creditToken)
       if (replacement) {
         // A concurrent request won — use its already-consumed token
         newToken = replacement
-        console.log("Recovered replacement token from concurrent request")
+        logInfo("[evaluate]", "Recovered replacement token from concurrent request")
       } else {
         // No replacement found — this is a genuine failure, don't return evaluation
         // The credit was not consumed, so the user can retry freely

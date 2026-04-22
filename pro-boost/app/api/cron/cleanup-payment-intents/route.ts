@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { stripe } from "@/lib/stripe"
+import { logError, logInfo } from "@/lib/logger"
 
 /**
  * Cron job: Cancel abandoned PaymentIntents
@@ -29,13 +30,16 @@ export async function GET(req: Request) {
 
 		while (hasMore) {
 			const paymentIntents = await stripe.paymentIntents.list({
-				status: "requires_payment_method",
 				created: { lt: oneHourAgo },
 				limit: 100,
 				...(startingAfter && { starting_after: startingAfter }),
 			})
 
 			for (const pi of paymentIntents.data) {
+				if (pi.status !== "requires_payment_method") {
+					continue
+				}
+
 				try {
 					await stripe.paymentIntents.cancel(pi.id, {
 						cancellation_reason: "abandoned",
@@ -52,13 +56,13 @@ export async function GET(req: Request) {
 			}
 		}
 
-		console.log(`[Cron] Cancelled ${cancelledCount} abandoned PaymentIntents`)
+		logInfo("[cron]", `Cancelled ${cancelledCount} abandoned PaymentIntents`)
 		return NextResponse.json({
 			success: true,
 			cancelled: cancelledCount,
 		})
 	} catch (error) {
-		console.error("[Cron] Cleanup failed:", error)
+		logError("[cron]", "Cleanup failed:", error)
 		return NextResponse.json(
 			{ error: "Cleanup failed" },
 			{ status: 500 }

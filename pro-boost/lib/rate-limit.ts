@@ -6,6 +6,7 @@
  */
 
 import { persistentKv } from "./kv"
+import { logWarn, logAudit } from "./logger"
 
 export async function rateLimit(
 	key: string,
@@ -24,6 +25,7 @@ export async function rateLimit(
 
 	if (count > maxRequests) {
 		const retryAfterMs = windowMs - (now % windowMs)
+		logAudit("[rate-limit]", "rate_limit_triggered", { key, maxRequests, windowMs })
 		return { allowed: false, retryAfterMs }
 	}
 
@@ -67,7 +69,7 @@ export function getClientIp(
 		return normalizeIp(conn.remoteAddress)
 	}
 
-	console.warn("[getClientIp] No IP headers found — rate-limit bucket will be shared")
+	logWarn("[rate-limit]", "No IP headers found — rate-limit bucket will be shared")
 	return "unknown"
 }
 

@@ -145,14 +145,15 @@ export function prioritizeImprovements(
 ): PrioritizedImprovement[] {
   return criteria
     .filter((c) => c.score < 8)
-    .map((c) => {
-      const scoreGap = 10 - c.score
-      const weight = getCriterionWeight(c.id)
-      const priorityScore = scoreGap * weight
+	    .map((c) => {
+	      const scoreGap = 10 - c.score
+	      const weight = getCriterionWeight(c.id)
+	      const priorityScore = scoreGap * weight
 
-      // Estimate effort based on criterion type
-      const effort = estimateEffort(c.id)
-      const impact = priorityScore > 50 ? "high" : priorityScore > 25 ? "medium" : "low"
+	      // Estimate effort based on criterion type
+	      const effort = estimateEffort(c.id)
+	      const impact: PrioritizedImprovement["impact"] =
+	        priorityScore > 50 ? "high" : priorityScore > 25 ? "medium" : "low"
 
       return {
         criterion: c,

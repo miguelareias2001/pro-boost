@@ -8,6 +8,8 @@
  * (e.g. local development).
  */
 
+import { logError, logWarn } from "./logger"
+
 interface TurnstileVerifyResponse {
 	success: boolean
 	"error-codes"?: string[]
@@ -30,7 +32,7 @@ export async function verifyTurnstile(
 
 	// Graceful fallback: skip verification if not configured
 	if (!secret) {
-		console.warn("[Turnstile] TURNSTILE_SECRET_KEY not configured — skipping verification")
+		logWarn("[turnstile]", "TURNSTILE_SECRET_KEY not configured — skipping verification")
 		return { success: true }
 	}
 
@@ -57,7 +59,11 @@ export async function verifyTurnstile(
 		const result: TurnstileVerifyResponse = await response.json()
 
 		if (!result.success) {
-			console.warn("[Turnstile] Verification failed:", result["error-codes"])
+			logWarn(
+				"[turnstile]",
+				"Verification failed",
+				result["error-codes"]
+			)
 			return {
 				success: false,
 				error: "CAPTCHA verification failed. Please refresh and try again.",
@@ -66,7 +72,7 @@ export async function verifyTurnstile(
 
 		return { success: true }
 	} catch (error) {
-		console.error("[Turnstile] Verification error:", error)
+		logError("[turnstile]", "Verification error", error)
 		return {
 			success: false,
 			error: "CAPTCHA verification failed. Please try again.",

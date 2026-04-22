@@ -273,7 +273,7 @@ function assertZodError(err: unknown): void {
 		`Expected ZodError, got: ${(err as Error)?.constructor?.name ?? typeof err}`,
 	)
 
-	const zodErr = err as { issues: unknown[] }
+	const zodErr = err as unknown as { issues: unknown[] }
 	assert.ok(
 		Array.isArray(zodErr.issues) && zodErr.issues.length > 0,
 		"ZodError should contain at least one issue",

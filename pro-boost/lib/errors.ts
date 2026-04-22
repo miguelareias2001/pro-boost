@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server"
 
+import { logError } from "./logger"
+
 /**
  * Centralized error handling for API routes.
  *
@@ -122,7 +124,7 @@ export function handleApiError(
 ): NextResponse {
 	// For AppError, reuse its existing internalId so log and response stay correlated
 	if (error instanceof AppError) {
-		console.error(`[${context}] Internal ID: ${error.internalId}`, error)
+		logError("[errors]", `[${context}] Internal ID: ${error.internalId}`, error)
 		return NextResponse.json(
 			{ error: error.publicMessage, internalId: error.internalId },
 			{ status: error.statusCode },
@@ -153,7 +155,7 @@ export function handleApiError(
 		}
 	}
 
-	console.error(`[${context}] Internal ID: ${internalId}`, error)
+	logError("[errors]", `[${context}] Internal ID: ${internalId}`, error)
 	return NextResponse.json(
 		{ error: publicMessage, internalId },
 		{ status: statusCode },

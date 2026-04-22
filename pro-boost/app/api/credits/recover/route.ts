@@ -8,6 +8,7 @@ import { validateEmail } from "@/lib/validate-email"
 import { stripe } from "@/lib/stripe"
 import { setCreditCookie } from "@/lib/credit-cookie"
 import { validateCsrfRequest } from "@/lib/csrf-middleware"
+import { logError } from "@/lib/logger"
 
 export async function POST(req: NextRequest) {
 	try {
@@ -173,8 +174,9 @@ export async function POST(req: NextRequest) {
 
 		// Plausibility guard: clamp corrupted metadata to prevent credit inflation
 		if (creditsUsed > creditsTotal) {
-			console.error(
-				`[recover] Corrupted metadata for PI ${paymentIntentId}: credits_used=${creditsUsed} > credits_total=${creditsTotal}. Clamping.`
+			logError(
+				"[recover]",
+				`Corrupted metadata for PI ${paymentIntentId}: credits_used=${creditsUsed} > credits_total=${creditsTotal}. Clamping.`
 			)
 			creditsUsed = creditsTotal
 		}

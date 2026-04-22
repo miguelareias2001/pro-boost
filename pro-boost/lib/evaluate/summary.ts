@@ -13,13 +13,22 @@ export interface EvaluationSummary {
   redFlags: string[]
   targetRole?: string
   seniority?: string
+  jobDescription?: string
   roleAlignment?: number
+  sourceResumeText?: string
+}
+
+export interface EvaluationSummaryContext {
+  targetRole?: string
+  seniority?: string
+  jobDescription?: string
+  sourceResumeText?: string
 }
 
 /**
  * Extract key insights from evaluation response for generation
  */
-export function createEvaluationSummary(response: EnhancedEvaluateResumeResponse): EvaluationSummary {
+export function createEvaluationSummary(response: EnhancedEvaluateResumeResponse, context: EvaluationSummaryContext = {}): EvaluationSummary {
   // Sort criteria by score to find weaknesses and strengths
   const sortedCriteria = [...response.criteria].sort((a, b) => a.score - b.score)
 
@@ -50,6 +59,10 @@ export function createEvaluationSummary(response: EnhancedEvaluateResumeResponse
     missingKeywords,
     redFlags,
     roleAlignment: response.roleAlignment,
+    targetRole: context.targetRole ?? response.targetRole,
+    seniority: context.seniority ?? response.seniority,
+    sourceResumeText: context.sourceResumeText ?? response.sourceResumeText,
+    jobDescription: context.jobDescription ?? response.jobDescription,
   }
 }
 

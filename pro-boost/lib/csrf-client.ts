@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { logError } from "./logger"
 
 /**
  * Hook to manage CSRF token on the client side.
@@ -22,7 +23,7 @@ export function useCsrfToken() {
       try {
         const res = await fetch("/api/csrf-token")
         if (!res.ok) {
-          console.error("Failed to fetch CSRF token:", res.status)
+          logError("[csrf-client]", "Failed to fetch CSRF token", err)
           return
         }
         const data = await res.json()
@@ -30,7 +31,7 @@ export function useCsrfToken() {
           setCsrfToken(data.token)
         }
       } catch (err) {
-        console.error("Failed to fetch CSRF token:", err)
+        logError("[csrf-client]", "Failed to fetch CSRF token", err)
       }
     }
 

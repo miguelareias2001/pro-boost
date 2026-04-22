@@ -66,11 +66,14 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 ## npm Scripts
 
 ```bash
-npm run dev       # Start development server (http://localhost:3000)
-npm run build     # Production build
-npm start         # Run production server
-npm run lint      # Run ESLint
+npm run dev         # Start development server (http://localhost:3000)
+npm run dev:restart  # Restart this repo's dev instance(s)
+npm run build       # Production build
+npm start           # Run production server
+npm run lint        # Run ESLint
 ```
+
+> Note: the restart helper relies on macOS/Unix tooling (`lsof` and shell commands), so it may not be reliable on Windows.
 
 **Note**: Build ignores TypeScript and ESLint errors (`ignoreBuildErrors: true` in `next.config.mjs`). Fix errors anyway for better development experience.
 

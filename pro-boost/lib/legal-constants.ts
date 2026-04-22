@@ -31,6 +31,9 @@ export const CONTACT = {
   // Primary contact email for legal inquiries
   email: "info@pro-boost.pt", // TODO: Replace with your actual email
 
+  // Optional phone number for legal contact
+  phone: undefined as string | undefined,
+
 
   // Full address
   address: {

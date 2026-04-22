@@ -4,6 +4,7 @@ import { mintCreditToken } from "@/lib/credits"
 import { acquireMintLock, releaseMintLock } from "@/lib/claim-lock"
 import type { PackId } from "@/lib/pricing"
 import { stripe } from "@/lib/stripe"
+import { logError } from "@/lib/logger"
 
 export async function POST(req: NextRequest) {
 	try {
@@ -128,7 +129,7 @@ export async function POST(req: NextRequest) {
 				return NextResponse.json({ received: true })
 		}
 	} catch (error) {
-		console.error("Stripe webhook error:", error)
+		logError("[stripe-webhook]", "Webhook handler failed:", error)
 		return NextResponse.json(
 			{ error: "Webhook handler failed" },
 			{ status: 500 }
