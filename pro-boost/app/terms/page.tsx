@@ -2,7 +2,8 @@ import { NextPage } from 'next'
 import { LegalPageLayout } from "@/components/legal/LegalPageLayout"
 import { LegalSection } from "@/components/legal/LegalSection"
 import { LegalAlert } from "@/components/legal/LegalAlert"
-import { COMPANY, CONTACT, AUTHORITIES, LEGAL_DATES } from "@/lib/legal-constants"
+import { COMPANY, CONTACT, AUTHORITIES, LEGAL_DATES, PRICING } from "@/lib/legal-constants"
+import { LanguageToggle } from "@/components/legal/language-toggle"
 
 const TermsPage: NextPage = () => {
   return (
@@ -70,7 +71,7 @@ const TermsPage: NextPage = () => {
       <LegalSection title="4. Payment Terms">
         <p className="font-semibold mb-2">4.1 Pricing</p>
         <p className="mb-2">
-          All prices are displayed in Euros (EUR) and include applicable VAT where required by law.
+          All prices are displayed in Euros (EUR). {PRICING.vatStatus} 
         </p>
         <p className="mb-4">Current pricing:</p>
         <ul className="list-disc pl-5 space-y-1 mb-4">

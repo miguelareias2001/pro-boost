@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react"
 import { useRouter } from "next/navigation"
+import { AiTransparencyNotice } from "@/components/legal/ai-transparency-notice"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -62,6 +63,56 @@ function getStageForProgress(fileProgress: number, fileIndex: number, totalFiles
 	if (overallProgress <= 70) return "drafting"
 	if (overallProgress < 100) return "refining"
 	return "complete"
+}
+
+function extractVisibleText(html: string): string {
+	return html
+		.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
+		.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
+		.replace(/<\/(p|div|h[1-6]|li|tr|br|hr|blockquote)>/gi, "\n")
+		.replace(/<br\s*\/?>/gi, "\n")
+		.replace(/<li[^>]*>/gi, "• ")
+		.replace(/<\/td>|<\/th>/gi, " | ")
+		.replace(/<\/tr>/gi, "\n")
+		.replace(/<[^>]+>/g, "")
+		.replace(/&nbsp;/gi, " ")
+		.replace(/&amp;/gi, "&")
+		.replace(/&lt;/gi, "<")
+		.replace(/&gt;/gi, ">")
+		.replace(/&quot;/gi, '"')
+		.replace(/&#39;/gi, "'")
+		.replace(/&apos;/gi, "'")
+		.replace(/&#x27;/gi, "'")
+		.replace(/&#(\d+);/gi, (_, code) => String.fromCharCode(parseInt(code, 10)))
+		.replace(/&#x([0-9a-fA-F]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+		.replace(/[ \t]+/g, " ")
+		.replace(/\n[ \t]+/g, "\n")
+		.replace(/\n{3,}/g, "\n\n")
+		.trim()
+}
+
+/**
+ * Injects print CSS and A4 page constraints into the AI-generated HTML
+ * so the preview matches the PDF renderer's behavior exactly.
+ */
+function injectPreviewStyles(html: string): string {
+	const previewStyles = `
+    <style>
+      @page { size: A4 portrait; margin: 0; }
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        max-width: 794px !important;
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+    </style>
+  `
+	if (html.includes("</head>")) {
+		return html.replace("</head>", `${previewStyles}</head>`)
+	}
+	return `${previewStyles}${html}`
 }
 
 function StageIndicator({ stage, currentStage }: { stage: GenerationStage; currentStage: GenerationStage }) {
@@ -413,6 +464,13 @@ export default function GeneratePage() {
 
 	const isReadyToStart = selectedStyles.length > 0 && formData && csrfToken
 
+	const handleReEvaluate = () => {
+		if (generatedFiles.length === 0) return
+		const plainText = extractVisibleText(generatedFiles[0].content)
+		sessionStorage.setItem("reEvaluateResumeText", plainText)
+		router.push("/evaluate?reEvaluate=true")
+	}
+
 	return (
 		<div className="min-h-screen bg-gradient-to-br from-background via-primary/5 to-background">
 			<div className="container mx-auto px-4 py-8 md:py-12 max-w-5xl">
@@ -712,6 +770,10 @@ export default function GeneratePage() {
 									<RefreshCw className="h-4 w-4 mr-2" />
 									New Evaluation
 								</Button>
+								<Button variant="outline" onClick={handleReEvaluate}>
+									<WandSparkles className="h-4 w-4 mr-2" />
+									Re-evaluate This Resume
+								</Button>
 								<Button variant="outline" asChild>
 									<Link href="/">
 										<Home className="h-4 w-4 mr-2" />
@@ -731,14 +793,29 @@ export default function GeneratePage() {
 								Resume Preview — {previewFile ? styles[previewFile.style] : ""}
 							</DialogTitle>
 						</DialogHeader>
-						<div className="flex-1 px-6 overflow-hidden">
+						<div className="flex-1 px-6 py-2 overflow-hidden flex items-start justify-center">
 							{previewFile && (
-								<iframe
-									srcDoc={previewFile.content}
-									className="w-full h-full min-h-[60vh] rounded-lg border bg-white"
-									title={`Preview — ${styles[previewFile.style]}`}
-									sandbox="allow-same-origin"
-								/>
+								<div
+									className="relative bg-white shadow-lg"
+									style={{
+										width: "794px",
+										height: "1123px",
+										transform: "scale(var(--preview-scale, 0.55))",
+										transformOrigin: "top center",
+									}}
+								>
+									<iframe
+										srcDoc={injectPreviewStyles(previewFile.content)}
+										style={{
+											width: "794px",
+											height: "1123px",
+											border: "none",
+											borderRadius: "0.5rem",
+										}}
+										title={`Preview — ${styles[previewFile.style]}`}
+										sandbox="allow-same-origin"
+									/>
+								</div>
 							)}
 						</div>
 						<DialogFooter className="px-6 py-4 border-t">

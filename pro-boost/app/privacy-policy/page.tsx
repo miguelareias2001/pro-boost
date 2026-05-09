@@ -3,6 +3,7 @@ import { LegalPageLayout } from "@/components/legal/LegalPageLayout";
 import { LegalSection } from "@/components/legal/LegalSection";
 import { LegalAlert } from "@/components/legal/LegalAlert";
 import { COMPANY, CONTACT, BUSINESS, AUTHORITIES, LEGAL_DATES } from "@/lib/legal-constants";
+import { LanguageToggle } from "@/components/legal/language-toggle";
 
 const PrivacyPolicyPage: NextPage = () => {
   return (
@@ -11,6 +12,7 @@ const PrivacyPolicyPage: NextPage = () => {
       description="How we collect, use, and protect your information"
       lastUpdated={LEGAL_DATES.lastUpdated}
     >
+	    <LanguageToggle currentLocale="en" enHref="/privacy-policy" ptHref="/pt/politica-de-privacidade" className="mb-6" />
       {/* Section 1: Introduction */}
       <LegalSection title="1. Introduction">
         <p>

@@ -3,7 +3,7 @@ import { LegalPageLayout } from "@/components/legal/LegalPageLayout"
 import { LegalSection } from "@/components/legal/LegalSection"
 import { LegalAlert } from "@/components/legal/LegalAlert"
 import { Mail, FileText } from "lucide-react"
-import { COMPANY, CONTACT, BUSINESS, AUTHORITIES, LEGAL_DATES } from "@/lib/legal-constants"
+import { COMPANY, CONTACT, BUSINESS, AUTHORITIES, LEGAL_DATES, LIVRO_RECLAMACOES, PRICING, RAL } from "@/lib/legal-constants"
 
 const ImprintPage: NextPage = () => {
   return (
@@ -84,6 +84,53 @@ const ImprintPage: NextPage = () => {
         </p>
       </LegalSection>
 
+      {/* VAT Status */}
+      <LegalSection title="IVA / VAT">
+        <p className="text-muted-foreground text-sm">
+          {PRICING.vatStatus}
+        </p>
+      </LegalSection>
+
+      {/* Livro de Reclamações */}
+      <LegalSection title="Livro de Reclamações / Complaints Book">
+        <p className="mb-2">
+          <strong>Livro de Reclamações Eletrónico:</strong>{" "}
+          <a
+            href={LIVRO_RECLAMACOES.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+          >
+            {LIVRO_RECLAMACOES.url}
+          </a>
+        </p>
+        <p className="text-muted-foreground text-sm">
+          Para apresentar uma reclamação, aceda ao Livro de Reclamações Eletrónico.
+        </p>
+        <p className="text-muted-foreground text-sm">
+          To file a complaint, access the Electronic Complaints Book.
+        </p>
+      </LegalSection>
+
+      {/* Alternative Dispute Resolution */}
+      <LegalSection title="Resolução Alternativa de Litígios / Alternative Dispute Resolution">
+        <p className="text-muted-foreground text-sm mb-2">
+          Em caso de litígio, o consumidor pode recorrer a uma entidade de Resolução Alternativa de Litígios (RAL).
+        </p>
+        {RAL.entityName ? (
+          <div className="text-sm space-y-1">
+            <p><strong>Entidade RAL:</strong> {RAL.entityName}</p>
+            <p><strong>Morada:</strong> {RAL.entityAddress}</p>
+            <p><strong>Website:</strong> <a href={RAL.entityWebsite} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">{RAL.entityWebsite}</a></p>
+            <p><strong>Email:</strong> <a href={`mailto:${RAL.entityEmail}`} className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">{RAL.entityEmail}</a></p>
+          </div>
+        ) : (
+          <p className="text-muted-foreground text-sm italic">
+            RAL entity registration pending. Please contact us directly for dispute resolution.
+          </p>
+        )}
+      </LegalSection>
+
       {/* Additional Information */}
       <LegalSection title="Informações Adicionais / Additional Information">
         <p className="text-muted-foreground text-sm mb-2">
@@ -95,15 +142,6 @@ const ImprintPage: NextPage = () => {
           Portuguese courts shall have exclusive jurisdiction over any dispute arising from the use of this service.
         </p>
       </LegalSection>
-
-      {/* Legal Notice */}
-      <LegalAlert variant="warning" title="AVISO / NOTICE">
-        Esta página contém marcadores de posição (TODOs) que devem ser preenchidos com as suas informações reais
-        antes do lançamento. Consulte um advogado português para garantir a conformidade.
-        <br/><br/>
-        This page contains placeholder markers (TODOs) that must be filled with your actual information
-        before launch. Consult a Portuguese lawyer to ensure compliance.
-      </LegalAlert>
     </LegalPageLayout>
   )
 }

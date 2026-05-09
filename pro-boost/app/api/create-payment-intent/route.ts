@@ -6,6 +6,7 @@ import { verifyTurnstile } from "@/lib/turnstile"
 import { validateEmail } from "@/lib/validate-email"
 import { stripe } from "@/lib/stripe"
 import { validateCsrfRequest } from "@/lib/csrf-middleware"
+import { logInfo, logWarn, logAudit } from "@/lib/logger"
 
 export async function POST(req: NextRequest) {
 	try {
@@ -23,6 +24,7 @@ export async function POST(req: NextRequest) {
 		)
 
 		if (!turnstileResult.success) {
+			logWarn("[payment-intent]", "Turnstile verification failed")
 			return NextResponse.json(
 				{ error: turnstileResult.error },
 				{ status: 400 }
@@ -39,6 +41,7 @@ export async function POST(req: NextRequest) {
 
 		if (!allowed) {
 			const retryAfterSeconds = Math.ceil(retryAfterMs / 1000)
+			logWarn("[payment-intent]", "Rate limited by IP", { clientIp })
 			return NextResponse.json(
 				{ error: `Too many payment attempts. Please try again in ${retryAfterSeconds} seconds.` },
 				{
@@ -58,7 +61,10 @@ export async function POST(req: NextRequest) {
 
 		// Parse and validate request body
 		const body = await req.json()
-		const { packId, email, fullName } = body as { packId: string; email?: string; fullName?: string }
+		const { packId, email, fullName, termsAccepted, withdrawalWaived } = body as {
+			packId: string; email?: string; fullName?: string;
+			termsAccepted?: boolean; withdrawalWaived?: boolean;
+		}
 
 		// Guard: required fields
 		if (!packId || !fullName) {
@@ -95,6 +101,7 @@ export async function POST(req: NextRequest) {
 
 		if (!emailRateLimit.allowed) {
 			const retryAfterSeconds = Math.ceil(emailRateLimit.retryAfterMs / 1000)
+			logWarn("[payment-intent]", "Rate limited by email", { validatedEmail })
 			return NextResponse.json(
 				{ error: `Too many payment attempts for this email. Please try again in ${retryAfterSeconds} seconds.` },
 				{
@@ -112,6 +119,7 @@ export async function POST(req: NextRequest) {
 		)
 
 		if (!globalRateLimit.allowed) {
+			logWarn("[payment-intent]", "Global rate limit hit")
 			return NextResponse.json(
 				{ error: "Service is experiencing high demand. Please try again in a moment." },
 				{ status: 429 }
@@ -121,6 +129,7 @@ export async function POST(req: NextRequest) {
 		const validPackId = packId as PackId
 		const pack = CREDIT_PACKS[validPackId]
 		const expectedAmount = getPackPriceInCents(validPackId)
+		logInfo("[payment-intent]", "Creating payment intent", { packId: validPackId, amount: expectedAmount })
 
 		// Create Stripe PaymentIntent with credit metadata
 		// NO JWT is minted here — token is minted only after payment is confirmed
@@ -134,8 +143,13 @@ export async function POST(req: NextRequest) {
 				credits_used: "0",
 				customer_email: validatedEmail,
 				customer_name: fullName,
+				terms_accepted: termsAccepted ? "true" : "false",
+				withdrawal_waived: withdrawalWaived ? "true" : "false",
 			},
 		})
+
+		logInfo("[payment-intent]", "Payment intent created", { paymentIntentId: paymentIntent.id, amount: expectedAmount, packId: validPackId })
+		logAudit("[payment-intent]", "payment_intent_created", { paymentIntentId: paymentIntent.id, packId: validPackId, amount: expectedAmount })
 
 		return NextResponse.json({
 			clientSecret: paymentIntent.client_secret,

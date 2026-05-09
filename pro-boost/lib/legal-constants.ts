@@ -1,8 +1,8 @@
 /**
  * LEGAL INFORMATION CONSTANTS
  *
- * Fill in all placeholder values with your actual information before production launch.
- * This file centralizes all contact details and company information used across legal pages.
+ * Centralizes all contact details, company information, and legal text
+ * used across legal pages, checkout, and compliance components.
  */
 
 // ============================================================================
@@ -10,17 +10,10 @@
 // ============================================================================
 
 export const COMPANY = {
-  // Your full legal name (as empresário em nome individual)
-  fullName: "Miguel Moreira Areias", // TODO: Replace with your full name
-
-  // Your brand/freelancer name (how you present yourself to customers)
-  brandName: "Pro Boost", // TODO: Replace with your brand name if different
-
-  // NIF (Número de Identificação Fiscal) - Your Portuguese tax number
-  nif: "267363869", // TODO: Replace with your actual NIF (9 digits)
-
-  // Business registration details (if applicable)
-  registration: "", // TODO: Add your empresário em nome individual registration details if applicable
+  fullName: "Miguel Moreira Areias",
+  brandName: "Pro Boost",
+  nif: "267363869",
+  registration: "N/A — Empresário em Nome Individual (identificado pelo NIF acima)",
 }
 
 // ============================================================================
@@ -28,21 +21,15 @@ export const COMPANY = {
 // ============================================================================
 
 export const CONTACT = {
-  // Primary contact email for legal inquiries
-  email: "info@pro-boost.pt", // TODO: Replace with your actual email
-
-  // Optional phone number for legal contact
+  email: "info@pro-boost.pt",
+  privacyEmail: "info@pro-boost.pt", // Dedicated GDPR contact (update if separate alias created)
   phone: undefined as string | undefined,
-
-
-  // Full address
   address: {
-    street: "Rua Santa Luzia, 825", // TODO: Replace with your street address
-    postalCode: "4250-420", // TODO: Replace with your postal code
-    city: "Porto", // TODO: Replace with your city
-    country: "Portugal", // TODO: Replace with your country if not Portugal
+    street: "Rua Santa Luzia, 825",
+    postalCode: "4250-420",
+    city: "Porto",
+    country: "Portugal",
   },
-
 }
 
 // ============================================================================
@@ -50,14 +37,9 @@ export const CONTACT = {
 // ============================================================================
 
 export const BUSINESS = {
-  // Activity description (bilingual PT/EN)
   activityPT: "Serviços de tecnologia e desenvolvimento de software.",
   activityEN: "Technology and software development services.",
-
-  // Hosting provider
-  hostingProvider: "Vercel", // TODO: Update if using a different host
-
-  // Hosting provider privacy policy URL
+  hostingProvider: "Vercel",
   hostingPrivacyPolicy: "https://vercel.com/privacy",
 }
 
@@ -66,7 +48,6 @@ export const BUSINESS = {
 // ============================================================================
 
 export const PRICING = {
-  // Refund policy description
   refundPolicy: `
     Due to the nature of AI-generated digital documents, refunds are generally not available
     once the resume has been generated, except in cases of:
@@ -75,11 +56,62 @@ export const PRICING = {
     or other exceptional circumstances at our discretion.
     Credits are non-refundable once consumed as part of a credit pack purchase.
   `,
-  // TODO: Customize your refund policy above
-
-  // Currency
   currency: "EUR",
   currencySymbol: "€",
+  vatStatus: "Prices do not include VAT. Pro Boost operates under the Portuguese small business VAT exemption (Art. 53 CIVA). No VAT is charged or collected.",
+}
+
+// ============================================================================
+// CHECKOUT CONSENT
+// ============================================================================
+
+export const CHECKOUT = {
+  termsLabel: "I have read and agree to the {terms} and {privacyPolicy}",
+  withdrawalLabel:
+    "I consent to immediate delivery of this digital service and acknowledge that I lose my 14-day right of withdrawal under EU law once delivery begins.",
+  ageLabel: "I confirm that I am at least 16 years old.",
+}
+
+// ============================================================================
+// WITHDRAWAL / RIGHT OF WITHDRAWAL
+// ============================================================================
+
+export const WITHDRAWAL = {
+  periodDays: 14,
+  procedure: `To exercise your right of withdrawal, please notify us by email at ${CONTACT.email} with the subject line "Withdrawal Request", including your name, email address, payment ID, and date of purchase.`,
+  refundPeriodDays: 14,
+  digitalContentException:
+    "For digital content (AI resume evaluations and generated documents), the right of withdrawal is waived when you consent to immediate delivery at checkout, as permitted by Directive 2011/83/EU Article 16(m).",
+}
+
+// ============================================================================
+// GDPR / DATA PROTECTION
+// ============================================================================
+
+export const GDPR = {
+  contactEmail: CONTACT.privacyEmail,
+  responseTimeDays: 30,
+  rightsPage: "/data-rights",
+  rights: [
+    { article: "15", name: "Right of Access", description: "You can request a copy of the personal data we hold about you." },
+    { article: "16", name: "Right to Rectification", description: "You can request correction of inaccurate personal data." },
+    { article: "17", name: "Right to Erasure", description: "You can request deletion of your personal data ('right to be forgotten')." },
+    { article: "18", name: "Right to Restriction", description: "You can request that we restrict processing of your data in certain circumstances." },
+    { article: "20", name: "Right to Data Portability", description: "You can request your data in a structured, machine-readable format." },
+    { article: "21", name: "Right to Object", description: "You can object to processing of your data based on legitimate interests." },
+    { article: "22", name: "Right Regarding Automated Decisions", description: "You have rights regarding automated decision-making and profiling." },
+  ] as const,
+}
+
+export type GdprRequestType = "access" | "rectification" | "erasure" | "restriction" | "portability" | "objection" | "automated-decisions"
+
+// ============================================================================
+// AGE VERIFICATION
+// ============================================================================
+
+export const AGE = {
+  minimumAge: 16,
+  reason: "GDPR requires data subjects to be at least 16 years old for consent-based processing in Portugal.",
 }
 
 // ============================================================================
@@ -109,13 +141,10 @@ export const SUB_PROCESSORS = [
 // ============================================================================
 
 export const AUTHORITIES = {
-  // Portuguese Data Protection Authority (CNPD)
   cnpd: {
     name: "Comissão Nacional de Proteção de Dados",
     url: "https://www.cnpd.pt",
   },
-
-  // EU Online Dispute Resolution
   odr: {
     name: "EU Online Dispute Resolution",
     url: "https://ec.europa.eu/consumers/odr",
@@ -123,35 +152,49 @@ export const AUTHORITIES = {
 }
 
 // ============================================================================
+// LIVRO DE RECLAMAÇÕES (Electronic Complaints Book)
+// DL 74/2017 — Required for businesses selling to consumers in Portugal
+// ============================================================================
+
+export const LIVRO_RECLAMACOES = {
+  // TODO: Register at https://www.livroreclamacoes.pt and update this URL
+  url: "https://www.livroreclamacoes.pt",
+  label: "Livro de Reclamações",
+  labelEN: "Complaints Book",
+}
+
+// ============================================================================
+// RAL — RESOLUÇÃO ALTERNATIVA DE LITÍGIOS (Alternative Dispute Resolution)
+// DL 144/2015 — Required to disclose RAL entity for consumer disputes
+// ============================================================================
+
+export const RAL = {
+  // TODO: Register with a RAL entity (CIAB, CACC, or similar) and fill in details
+  entityName: "", // e.g., "Centro de Arbitragem de Conflitos de Consumo"
+  entityAddress: "",
+  entityWebsite: "",
+  entityEmail: "",
+}
+
+// ============================================================================
+// DATA RETENTION PERIODS
+// ============================================================================
+
+export const DATA_RETENTION = {
+  paymentData: { period: "10 years", reason: "Portuguese tax obligation" },
+  emailForRecovery: { period: "Until credits consumed + 90 days", reason: "Credit recovery service" },
+  resumeText: { period: "Not stored", reason: "Transient AI processing only — text is not persisted server-side" },
+  creditTokens: { period: "90 days", reason: "JWT token expiry period" },
+  consentCookies: { period: "180 days", reason: "Cookie consent validity" },
+  evaluationResults: { period: "Not stored server-side", reason: "Results are delivered to the user client-side only" },
+  stripeMetadata: { period: "Duration of Stripe account", reason: "Stripe retains payment records per their own policy" },
+}
+
+// ============================================================================
 // LEGAL DOCUMENT DATES
 // ============================================================================
 
 export const LEGAL_DATES = {
-  lastUpdated: "April 2026", // TODO: Update when you make changes
-  effectiveDate: "April 2026",
+  lastUpdated: "May 2026",
+  effectiveDate: "May 2026",
 }
-
-// ============================================================================
-// GLOSSARY OF ALL PLACEHOLDERS TO FILL
-// ============================================================================
-/**
- * CHECKLIST - Fill in these values before production launch:
- *
- * COMPANY.fullName         - Your full legal name
- * COMPANY.brandName        - Your brand name (if different from "Pro Boost")
- * COMPANY.nif              - Your 9-digit Portuguese NIF number
- * COMPANY.registration     - Your empresário em nome individual registration details
- *
- * CONTACT.email            - Your primary contact email
- * CONTACT.phone            - Your phone number (or remove if not used)
- * CONTACT.address.street   - Your street address
- * CONTACT.address.postalCode - Your postal code (XXXX-XXX format)
- * CONTACT.address.city     - Your city
- * CONTACT.address.country  - Your country
- *
- * BUSINESS.hostingProvider - Your hosting provider (Vercel, Netlify, etc.)
- *
- * PRICING.refundPolicy     - Your refund policy terms
- *
- * LEGAL_DATES.lastUpdated  - Date when legal documents were last updated
- */

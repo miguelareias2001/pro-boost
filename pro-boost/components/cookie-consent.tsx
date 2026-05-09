@@ -1,16 +1,16 @@
 "use client"
 
-// Simplified cookie consent banner for Pro Boost
-// Since we don't use analytics or marketing cookies, this only handles essential cookies
-// and Stripe cookies (required for payment processing).
+// Cookie consent banner for Pro Boost
+// Essential cookies only — no analytics or marketing cookies.
+// Per CNPD guidance, accept and decline options must have equal visibility.
 
 import React from "react"
+import Link from "next/link"
 
 const CONSENT_COOKIE_NAME = "proBoostConsentV2"
 const CONSENT_MAX_AGE_DAYS = 180
 
-// Simple consent: user acknowledges essential cookies
-type StoredConsent = { acknowledged: boolean; timestamp?: number; version?: number }
+type StoredConsent = { acknowledged: boolean; declined?: boolean; timestamp?: number; version?: number }
 
 function readConsent(): StoredConsent | null {
   if (typeof document === "undefined") return null
@@ -24,10 +24,11 @@ function readConsent(): StoredConsent | null {
   }
 }
 
-function writeConsent() {
+function writeConsent(acknowledged: boolean) {
   if (typeof document === "undefined") return
   const value = encodeURIComponent(JSON.stringify({
-    acknowledged: true,
+    acknowledged,
+    declined: !acknowledged,
     timestamp: Date.now(),
     version: 2
   }))
@@ -64,8 +65,13 @@ export default function CookieConsentBanner() {
     }
   }, [])
 
-  function acknowledge() {
-    writeConsent()
+  function accept() {
+    writeConsent(true)
+    setShow(false)
+  }
+
+  function decline() {
+    writeConsent(false)
     setShow(false)
   }
 
@@ -105,29 +111,35 @@ export default function CookieConsentBanner() {
             <p className="text-muted-foreground text-xs leading-relaxed sm:text-sm">
               Pro Boost uses only essential cookies required for the site to function, including payment processing via Stripe.
               {" "}We do not use analytics or marketing cookies. For details, see our{" "}
-              <a
+              <Link
                 href="/cookies"
                 className="underline underline-offset-2 hover:text-foreground"
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 Cookie Policy
-              </a>
-              {" "}(<a
+              </Link>
+              {" "}(<Link
                 href="/privacy-policy"
                 className="underline underline-offset-2 hover:text-foreground"
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 Privacy Policy
-              </a>).
+              </Link>).
             </p>
           </div>
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
           <button
-            onClick={acknowledge}
+            onClick={decline}
+            className="rounded border border-border px-4 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors sm:text-sm"
+          >
+            Decline
+          </button>
+          <button
+            onClick={accept}
             className="rounded bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 sm:text-sm"
           >
             Accept & Continue

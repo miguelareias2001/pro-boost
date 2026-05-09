@@ -1,13 +1,17 @@
 "use client"
 
 import Link from "next/link"
-import { Sparkles } from "lucide-react"
+import { Sparkles, FileText } from "lucide-react"
+import { COMPANY, LIVRO_RECLAMACOES } from "@/lib/legal-constants"
 
 const LEGAL_LINKS = [
   { href: "/privacy-policy", label: "Privacy Policy" },
   { href: "/terms", label: "Terms" },
   { href: "/cookies", label: "Cookies" },
   { href: "/imprint", label: "Imprint" },
+  { href: "/withdrawal", label: "Withdrawal" },
+  { href: "/refund", label: "Refund Policy" },
+  { href: "/data-rights", label: "Data Rights" },
   { href: "/data-processing-addendum", label: "DPA" },
 ] as const
 
@@ -36,20 +40,36 @@ export function Footer() {
             <p className="text-xs text-muted-foreground">
               © 2026 Pro Boost. All rights reserved.
             </p>
+            <p className="text-xs text-muted-foreground">
+              {COMPANY.fullName} · NIF: {COMPANY.nif}
+            </p>
           </div>
 
           {/* Legal Links */}
-          <nav className="flex flex-wrap gap-x-6 gap-y-2">
-            {LEGAL_LINKS.map(({ href, label }) => (
-              <Link
-                key={href}
-                href={href}
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-              >
-                {label}
-              </Link>
-            ))}
-          </nav>
+          <div className="flex flex-col gap-3">
+            <nav className="flex flex-wrap gap-x-6 gap-y-2">
+              {LEGAL_LINKS.map(({ href, label }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  {label}
+                </Link>
+              ))}
+            </nav>
+
+            {/* Livro de Reclamações */}
+            <a
+              href={LIVRO_RECLAMACOES.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <FileText className="h-3 w-3" />
+              {LIVRO_RECLAMACOES.label}
+            </a>
+          </div>
         </div>
       </div>
     </footer>

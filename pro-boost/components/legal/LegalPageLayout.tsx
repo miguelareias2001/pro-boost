@@ -18,7 +18,11 @@ export function LegalPageLayout({
     { href: "/privacy-policy", label: "Privacy Policy" },
     { href: "/terms", label: "Terms" },
     { href: "/cookies", label: "Cookies" },
+    { href: "/withdrawal", label: "Withdrawal" },
+    { href: "/refund", label: "Refund Policy" },
+    { href: "/data-rights", label: "Data Rights" },
     { href: "/imprint", label: "Imprint" },
+    { href: "/data-processing-addendum", label: "DPA" },
   ],
 }: LegalPageLayoutProps) {
   return (

@@ -26,6 +26,7 @@ import { ImprovementRoadmap } from "@/components/evaluate/improvement-roadmap"
 import { InsightsPanel } from "@/components/evaluate/insights-panel"
 import { createEvaluationSummary, saveEvaluationSummary } from "@/lib/evaluate/summary"
 import { toast } from "sonner"
+import { AiTransparencyNotice } from "@/components/legal/ai-transparency-notice"
 import type { EnhancedEvaluateResumeResponse } from "@/lib/types"
 
 type EvalResponse = EnhancedEvaluateResumeResponse
@@ -61,6 +62,7 @@ function EvaluatePageContent() {
 	const [jobDescription, setJobDescription] = useState("")
 	const [targetRole, setTargetRole] = useState("")
 	const [seniority, setSeniority] = useState("")
+	const [selectedFile, setSelectedFile] = useState<File | null>(null)
 
 	const [loading, setLoading] = useState(false)
 	const [result, setResult] = useState<EvalResponse | null>(null)
@@ -75,6 +77,15 @@ function EvaluatePageContent() {
 			setBalanceLoading(false)
 			setShowRecovery(true)
 			return
+		}
+
+		// Handle re-evaluate param — pre-populate from sessionStorage
+		if (searchParams.get("reEvaluate") === "true") {
+			const reEvalText = sessionStorage.getItem("reEvaluateResumeText")
+			if (reEvalText) {
+				setResumeText(reEvalText)
+				sessionStorage.removeItem("reEvaluateResumeText")
+			}
 		}
 
 		fetch("/api/credits/balance")
@@ -105,7 +116,13 @@ function EvaluatePageContent() {
 		setIsEvalQuotaError(false)
 
 		const formData = new FormData()
-		formData.append("resumeText", resumeText)
+
+		// If a file was selected via upload mode, send it; otherwise send text
+		if (selectedFile) {
+			formData.append("resumeFile", selectedFile)
+		} else {
+			formData.append("resumeText", resumeText)
+		}
 		formData.append("jobDescription", jobDescription)
 		formData.append("targetRole", targetRole)
 		if (seniority) formData.append("seniority", seniority)
@@ -181,7 +198,7 @@ function EvaluatePageContent() {
 				targetRole,
 				seniority: seniority || undefined,
 				jobDescription: jobDescription || undefined,
-				sourceResumeText: resumeText,
+				sourceResumeText: data.sourceResumeText || resumeText,
 			})
 			saveEvaluationSummary(summary)
 		} catch (err: unknown) {
@@ -200,7 +217,7 @@ function EvaluatePageContent() {
 		router.push("/generate")
 	}
 
-	const isSubmitDisabled = loading || resumeText.trim().length < 50 || !balance
+	const isSubmitDisabled = loading || (!selectedFile && resumeText.trim().length < 50) || !balance
 
 	// No token state — show access gate
 	if (!balanceLoading && !balance) {
@@ -283,7 +300,7 @@ function EvaluatePageContent() {
 
 				{/* Resume Input */}
 				<div className="mb-6">
-					<ResumeInput value={resumeText} onChange={setResumeText} disabled={loading} />
+					<ResumeInput value={resumeText} onChange={setResumeText} onFileSelect={setSelectedFile} disabled={loading} />
 				</div>
 
 				{/* Targeting Form */}

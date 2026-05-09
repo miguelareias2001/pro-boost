@@ -63,3 +63,17 @@ export function getPerCreditPrice(packId: PackId): number {
 	const pack = CREDIT_PACKS[packId]
 	return pack.price / pack.credits
 }
+
+// ============================================================================
+// VAT / PRICING TRANSPARENCY
+// ============================================================================
+
+// Update after consulting a Portuguese TOC (certified accountant)
+// If VAT registered: set to true and update VAT_RATE
+// If exempt under Art. 53 CIVA: keep as false
+export const PRICES_INCLUDE_VAT = false
+export const VAT_RATE = 0.23 // 23% standard rate in Portugal
+
+export const VAT_STATUS_TEXT = PRICES_INCLUDE_VAT
+	? `All prices include VAT at ${(VAT_RATE * 100).toFixed(0)}%.`
+	: "Prices do not include VAT. Pro Boost operates under the Portuguese small business VAT exemption (Art. 53 CIVA). No VAT is charged."

@@ -11,8 +11,11 @@ import { Separator } from "@/components/ui/separator"
 import { StepIndicator } from "@/components/ui/step-indicator"
 import { loadStripe } from "@stripe/stripe-js"
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js"
-import { CREDIT_PACKS, formatPrice, getPerCreditPrice, type PackId } from "@/lib/pricing"
+import { CREDIT_PACKS, formatPrice, getPerCreditPrice, VAT_STATUS_TEXT, type PackId } from "@/lib/pricing"
 import { validateEmail } from "@/lib/validate-email"
+import { TermsAcceptance } from "@/components/checkout/terms-acceptance"
+import { PreContractualInfo } from "@/components/checkout/pre-contractual-info"
+import { CHECKOUT, AGE } from "@/lib/legal-constants"
 import {
 	ArrowLeft,
 	Shield,
@@ -364,11 +367,13 @@ function CheckoutPageContent() {
 	const [emailBlurred, setEmailBlurred] = useState(false)
 	const [step, setStep] = useState<0 | 1 | 2>(0) // 0=details, 1=payment, 2=success
 	const [paymentComplete, setPaymentComplete] = useState(false)
+	const [ageConfirmed, setAgeConfirmed] = useState(false)
+	const [termsAccepted, setTermsAccepted] = useState(false)
 
 	const emailResult = validateEmail(customerEmail)
 	const isNameValid = customerName.trim().length > 0
 	const isEmailValid = emailResult.valid
-	const formReady = isNameValid && isEmailValid
+	const formReady = isNameValid && isEmailValid && ageConfirmed
 
 	const handleContinueToPayment = useCallback(() => {
 		if (formReady) setStep(1)

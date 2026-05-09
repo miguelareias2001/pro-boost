@@ -18,6 +18,7 @@ import {
 	RotateCcw,
 } from "lucide-react"
 import { CreditRecovery } from "@/components/credit-recovery"
+import { AiTransparencyNotice } from "@/components/legal/ai-transparency-notice"
 import { useState } from "react"
 
 // ---------------------------------------------------------------------------
@@ -79,6 +80,7 @@ export default function HomePage() {
 						<Sparkles className="h-4 w-4" />
 						AI-Powered Resume Optimization
 					</span>
+					<AiTransparencyNotice variant="badge" className="mt-2" />
 
 					{/* Headline */}
 					<h1 className="mx-auto mt-6 max-w-3xl text-4xl font-extrabold tracking-tight md:text-6xl font-display">
