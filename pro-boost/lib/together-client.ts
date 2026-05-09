@@ -7,7 +7,7 @@ export const together = new Together({
 })
 
 export const GENERATION_MODEL = process.env.TOGETHER_MODEL_GENERATION ?? "Qwen/Qwen3.5-9B"
-export const EVALUATION_MODEL = process.env.TOGETHER_MODEL_EVALUATION ?? "Qwen/Qwen3.5-9B"
+export const EVALUATION_MODEL = process.env.TOGETHER_MODEL_EVALUATION ?? "google/gemma-4-31B-it"
 
 /**
  * Qwen3.5 is a hybrid reasoning (thinking) model that puts output in

@@ -78,6 +78,17 @@ export class ConfigurationError extends AppError {
 	}
 }
 
+export class EvaluationError extends AppError {
+	constructor(message: string) {
+		super(
+			message,
+			"Resume evaluation failed. Please try again.",
+			500,
+		)
+		this.name = "EvaluationError"
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Error-type detection helpers
 // ---------------------------------------------------------------------------

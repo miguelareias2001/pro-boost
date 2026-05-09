@@ -4,7 +4,7 @@ import { mintCreditToken } from "@/lib/credits"
 import { acquireMintLock, releaseMintLock } from "@/lib/claim-lock"
 import type { PackId } from "@/lib/pricing"
 import { stripe } from "@/lib/stripe"
-import { logError } from "@/lib/logger"
+import { logError, logInfo, logWarn, logAudit } from "@/lib/logger"
 
 export async function POST(req: NextRequest) {
 	try {
@@ -22,6 +22,7 @@ export async function POST(req: NextRequest) {
 
 		// Guard: Signature header is required
 		if (!signature) {
+			logWarn("[stripe-webhook]", "Missing stripe-signature header")
 			return NextResponse.json(
 				{ error: "Missing stripe-signature header" },
 				{ status: 400 }
@@ -37,11 +38,14 @@ export async function POST(req: NextRequest) {
 				process.env.STRIPE_WEBHOOK_SECRET
 			)
 		} catch {
+			logWarn("[stripe-webhook]", "Webhook signature verification failed")
 			return NextResponse.json(
 				{ error: "Webhook signature verification failed" },
 				{ status: 400 }
 			)
 		}
+
+		logInfo("[stripe-webhook]", "Webhook received", { eventType: event.type })
 
 		// Route by event type
 		switch (event.type) {
@@ -54,9 +58,11 @@ export async function POST(req: NextRequest) {
 				}
 
 				const paymentIntentId = paymentIntent.id
+				logInfo("[stripe-webhook]", "Processing payment_intent.succeeded", { paymentIntentId })
 
 				// === Phase 1: Fast path — already finalized? ===
 				if (paymentIntent.metadata.token_minted === "true") {
+					logInfo("[stripe-webhook]", "Already finalized", { paymentIntentId })
 					return NextResponse.json(
 						{ received: true, status: "already_claimed" },
 						{ status: 200 }
@@ -65,6 +71,7 @@ export async function POST(req: NextRequest) {
 
 				// === Phase 2: Redis lock — prevent concurrent claims ===
 				if (!(await acquireMintLock(paymentIntentId))) {
+					logWarn("[stripe-webhook]", "Lock contention", { paymentIntentId })
 					return NextResponse.json(
 						{ error: "Credit confirmation already in progress" },
 						{ status: 409 }
@@ -82,6 +89,7 @@ export async function POST(req: NextRequest) {
 
 					// Lost the race — another instance claimed it first
 					if (claimed.metadata.token_minted !== `claiming:${claimId}`) {
+						logWarn("[stripe-webhook]", "CAS race detected", { paymentIntentId, claimId })
 						return NextResponse.json(
 							{ received: true, status: "already_claimed" },
 							{ status: 200 }
@@ -95,6 +103,7 @@ export async function POST(req: NextRequest) {
 
 					// Guard: required metadata must be present
 					if (!packId || !email || !creditsTotal) {
+						logWarn("[stripe-webhook]", "Incomplete metadata", { paymentIntentId, packId: !!packId, email: !!email, creditsTotal })
 						return NextResponse.json(
 							{ error: "Incomplete purchase metadata" },
 							{ status: 500 }
@@ -114,6 +123,9 @@ export async function POST(req: NextRequest) {
 					await stripe.paymentIntents.update(paymentIntentId, {
 						metadata: { token_minted: "true", credit_token: creditToken },
 					})
+
+					logAudit("[stripe-webhook]", "credit_token_minted", { paymentIntentId, packId, creditsTotal })
+					logInfo("[stripe-webhook]", "Credit token minted via webhook", { paymentIntentId })
 
 					return NextResponse.json({
 						received: true,

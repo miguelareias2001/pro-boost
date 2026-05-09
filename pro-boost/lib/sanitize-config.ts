@@ -49,6 +49,8 @@ export const SANITIZE_CONFIG: sanitizeHtml.IOptions = {
     "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption",
     // Media (src-only, no event handlers)
     "img",
+    // SVG (no event handlers allowed via allowlist; no xlink:href)
+    "svg", "path", "circle", "rect", "polygon", "polyline", "line", "ellipse", "g", "defs", "use",
   ],
   allowedAttributes: {
     "*": ["class", "id", "style"],
@@ -56,6 +58,15 @@ export const SANITIZE_CONFIG: sanitizeHtml.IOptions = {
     "img": ["src", "alt", "width", "height"],
     "meta": ["charset", "name", "content"],
     "html": ["lang"],
+    "svg": ["viewBox", "viewbox", "width", "height", "xmlns", "fill", "stroke"],
+    "path": ["d", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin"],
+    "circle": ["cx", "cy", "r", "fill", "stroke", "stroke-width"],
+    "rect": ["x", "y", "width", "height", "rx", "ry", "fill", "stroke"],
+    "line": ["x1", "y1", "x2", "y2", "stroke", "stroke-width"],
+    "polyline": ["points", "fill", "stroke", "stroke-width"],
+    "polygon": ["points", "fill", "stroke"],
+    "ellipse": ["cx", "cy", "rx", "ry", "fill", "stroke"],
+    "g": ["fill", "stroke", "transform"],
   },
   transformTags: {
     "*": (tagName: string, attribs: sanitizeHtml.Attributes) => {

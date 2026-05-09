@@ -227,6 +227,32 @@ export async function getReplacementCreditToken(
 }
 
 /**
+ * Refresh a stale JWT by cross-checking Stripe metadata.
+ * If Stripe reports more credits used than the JWT claims, mints a corrected token.
+ * Returns null if the JWT is already up-to-date or Stripe is unavailable.
+ */
+export async function refreshCreditToken(token: string): Promise<string | null> {
+	const payload = await verifyCreditToken(token)
+	const stripeState = await getStripeTokenState(payload.purchaseId)
+	const stripeUsed = stripeState.creditsUsed
+	if (stripeUsed !== null && stripeUsed > payload.creditsUsed) {
+		logInfo("[credits]", "Refreshing stale JWT against Stripe state", {
+			jwtCreditsUsed: payload.creditsUsed,
+			stripeCreditsUsed: stripeUsed,
+			purchaseId: payload.purchaseId,
+		})
+		return mintCreditToken({
+			purchaseId: payload.purchaseId,
+			email: payload.email,
+			packId: payload.packId,
+			creditsTotal: payload.creditsTotal,
+			creditsUsed: stripeUsed,
+		})
+	}
+	return null
+}
+
+/**
  * Read the credit balance without consuming a credit.
  * Cross-checks Stripe metadata to return the authoritative balance.
  * Falls back to JWT-only if Stripe is unavailable.

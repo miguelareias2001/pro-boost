@@ -1,4 +1,5 @@
 import type { EnhancedEvaluateResumeResponse, EnhancedEvaluateResumeResponseCriterion } from "@/lib/types"
+import { logDebug } from "@/lib/logger"
 
 /**
  * Performance band classification based on score
@@ -65,7 +66,7 @@ export function analyzeScoreDistribution(criteria: EnhancedEvaluateResumeRespons
   const min = Math.min(...scores)
   const max = Math.max(...scores)
 
-  return {
+  const distribution: ScoreDistribution = {
     mean: Math.round(mean * 10) / 10,
     median: Math.round(median * 10) / 10,
     stdDev: Math.round(stdDev * 10) / 10,
@@ -75,6 +76,10 @@ export function analyzeScoreDistribution(criteria: EnhancedEvaluateResumeRespons
     strengths: criteria.filter((c) => c.score >= 8).map((c) => c.label),
     weaknesses: criteria.filter((c) => c.score <= 5).map((c) => c.label),
   }
+
+  logDebug("[analytics]", "Score distribution", { mean: distribution.mean, median: distribution.median, stdDev: distribution.stdDev, min, max })
+
+  return distribution
 }
 
 /**
@@ -105,12 +110,16 @@ export function calculateImprovementPotential(
     return acc + (scoreGap / 10) * weight
   }, 0)
 
-  return {
+  const result = {
     quickWinsTotal: Math.round(quickWinsTotal),
     totalPotential: Math.round(quickWinsTotal),
     estimatedScoreIncrease: Math.round(potentialIncrease),
     quickWinCriteria: lowHangingFruit.map((c) => c.label),
   }
+
+  logDebug("[analytics]", "Improvement potential", { estimatedIncrease: result.estimatedScoreIncrease, quickWinCount: result.quickWinCriteria.length })
+
+  return result
 }
 
 // Helper to get criterion weight (simplified - should match the actual weights)

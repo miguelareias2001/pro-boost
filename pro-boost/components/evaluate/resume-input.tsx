@@ -2,39 +2,62 @@
 
 import { useState, useRef, useCallback } from "react"
 import { cn } from "@/lib/utils"
-import { Upload, FileText, CheckCircle2, Type } from "lucide-react"
+import { Upload, CheckCircle2, Type } from "lucide-react"
 
 type InputMode = "paste" | "upload"
 
 interface ResumeInputProps {
   value: string
   onChange: (value: string) => void
+  onFileSelect?: (file: File | null) => void
   disabled?: boolean
 }
 
-export function ResumeInput({ value, onChange, disabled }: ResumeInputProps) {
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10 MB
+const ACCEPTED_TYPES = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]
+
+export function ResumeInput({ value, onChange, onFileSelect, disabled }: ResumeInputProps) {
   const [mode, setMode] = useState<InputMode>("paste")
   const [fileName, setFileName] = useState<string | null>(null)
+  const [fileSize, setFileSize] = useState<number>(0)
+  const [fileError, setFileError] = useState<string | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const MIN_CHARS = 50
 
-  const handleFileExtract = useCallback(
+  const handleFileSelect = useCallback(
     (file: File) => {
-      if (file.type !== "application/pdf") return
+      setFileError(null)
 
-      const reader = new FileReader()
-      reader.onload = (event) => {
-        const text = event.target?.result
-        if (typeof text === "string") {
-          onChange(text)
-          setFileName(file.name)
-        }
+      if (!ACCEPTED_TYPES.includes(file.type) && !file.name.match(/\.(pdf|docx)$/i)) {
+        setFileError("Please upload a PDF or DOCX file")
+        return
       }
-      reader.readAsText(file)
+
+      if (file.size > MAX_FILE_SIZE) {
+        setFileError("File is too large. Maximum size is 10 MB")
+        return
+      }
+
+      setFileName(file.name)
+      setFileSize(file.size)
+
+      // Notify parent — actual text extraction happens server-side
+      if (onFileSelect) {
+        onFileSelect(file)
+      }
+
+      // Clear paste text when switching to file upload
+      onChange("")
     },
-    [onChange]
+    [onChange, onFileSelect]
   )
 
   const handleDrop = useCallback(
@@ -42,9 +65,9 @@ export function ResumeInput({ value, onChange, disabled }: ResumeInputProps) {
       e.preventDefault()
       setIsDragOver(false)
       const file = e.dataTransfer.files[0]
-      if (file) handleFileExtract(file)
+      if (file) handleFileSelect(file)
     },
-    [handleFileExtract]
+    [handleFileSelect]
   )
 
   const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
@@ -59,15 +82,23 @@ export function ResumeInput({ value, onChange, disabled }: ResumeInputProps) {
   const handleFileChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0]
-      if (file) handleFileExtract(file)
+      if (file) handleFileSelect(file)
     },
-    [handleFileExtract]
+    [handleFileSelect]
   )
+
+  const clearFile = useCallback(() => {
+    setFileName(null)
+    setFileSize(0)
+    setFileError(null)
+    if (onFileSelect) onFileSelect(null)
+    if (fileInputRef.current) fileInputRef.current.value = ""
+  }, [onFileSelect])
 
   const switchMode = (newMode: InputMode) => {
     if (disabled) return
     setMode(newMode)
-    setFileName(null)
+    clearFile()
   }
 
   return (
@@ -102,7 +133,7 @@ export function ResumeInput({ value, onChange, disabled }: ResumeInputProps) {
           )}
         >
           <Upload className="h-4 w-4" />
-          Upload PDF
+          Upload File
         </button>
       </div>
 
@@ -149,9 +180,18 @@ export function ResumeInput({ value, onChange, disabled }: ResumeInputProps) {
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{fileName}</p>
                 <p className="text-xs text-muted-foreground">
-                  {value.length} characters extracted
+                  {formatFileSize(fileSize)} · Content will be extracted during evaluation
                 </p>
               </div>
+              {!disabled && (
+                <button
+                  type="button"
+                  onClick={clearFile}
+                  className="text-xs text-muted-foreground hover:text-foreground underline"
+                >
+                  Remove
+                </button>
+              )}
             </div>
           ) : (
             <div
@@ -169,18 +209,21 @@ export function ResumeInput({ value, onChange, disabled }: ResumeInputProps) {
             >
               <Upload className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
               <p className="text-sm font-medium text-foreground">
-                Drag & drop your PDF or click to browse
+                Drag & drop your resume or click to browse
               </p>
-              <p className="text-xs text-muted-foreground mt-1">Supports PDF files</p>
+              <p className="text-xs text-muted-foreground mt-1">Supports PDF and DOCX files (max 10 MB)</p>
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf"
+                accept=".pdf,.docx"
                 onChange={handleFileChange}
                 disabled={disabled}
                 className="hidden"
               />
             </div>
+          )}
+          {fileError && (
+            <p className="text-xs text-destructive mt-2">{fileError}</p>
           )}
         </div>
       )}

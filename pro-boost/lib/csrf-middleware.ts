@@ -14,6 +14,7 @@
  */
 
 import { CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "@/lib/csrf"
+import { logDebug, logWarn } from "@/lib/logger"
 
 type CsrfResult = { valid: true } | { valid: false; error: string }
 
@@ -32,13 +33,16 @@ export function validateCsrfRequest(request: Request): CsrfResult {
   const headerValue = request.headers.get(CSRF_HEADER_NAME)
 
   if (!cookieValue || !headerValue) {
+    logWarn("[csrf]", "CSRF validation failed — missing token", { hasCookie: !!cookieValue, hasHeader: !!headerValue })
     return { valid: false, error: "Missing CSRF token" }
   }
 
   if (!tokensMatch(cookieValue, headerValue)) {
+    logWarn("[csrf]", "CSRF validation failed — token mismatch")
     return { valid: false, error: "Invalid CSRF token" }
   }
 
+  logDebug("[csrf]", "CSRF validation passed")
   return { valid: true }
 }
 

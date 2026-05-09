@@ -8,7 +8,7 @@ import { validateEmail } from "@/lib/validate-email"
 import { stripe } from "@/lib/stripe"
 import { setCreditCookie } from "@/lib/credit-cookie"
 import { validateCsrfRequest } from "@/lib/csrf-middleware"
-import { logError } from "@/lib/logger"
+import { logError, logInfo, logWarn, logAudit } from "@/lib/logger"
 
 export async function POST(req: NextRequest) {
 	try {
@@ -28,6 +28,7 @@ export async function POST(req: NextRequest) {
 
 		if (!allowed) {
 			const retryAfterSeconds = Math.ceil(retryAfterMs / 1000)
+			logWarn("[recover]", "Rate limited", { clientIp })
 			return NextResponse.json(
 				{ error: `Too many recovery attempts. Please try again in ${retryAfterSeconds} seconds.` },
 				{
@@ -65,11 +66,14 @@ export async function POST(req: NextRequest) {
 			)
 		}
 
+		logInfo("[recover]", "Credit recovery requested", { paymentIntentId })
+
 		// Retrieve the specific PaymentIntent from Stripe
 		const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId)
 
 		// Guard: payment must have succeeded
 		if (paymentIntent.status !== "succeeded") {
+			logWarn("[recover]", "Payment not succeeded", { paymentIntentId, status: paymentIntent.status })
 			return NextResponse.json(
 				{ error: "No completed payment found for this Payment ID." },
 				{ status: 404 }
@@ -78,6 +82,7 @@ export async function POST(req: NextRequest) {
 
 		// Guard: must be a credit pack purchase
 		if (paymentIntent.metadata.type !== "credit_pack") {
+			logWarn("[recover]", "Not a credit pack payment", { paymentIntentId, type: paymentIntent.metadata.type })
 			return NextResponse.json(
 				{ error: "This payment is not a credit pack purchase." },
 				{ status: 400 }
@@ -86,6 +91,7 @@ export async function POST(req: NextRequest) {
 
 		// Guard: email must match the payment's customer email
 		if (paymentIntent.metadata.customer_email !== normalizedEmail) {
+			logWarn("[recover]", "Email mismatch", { paymentIntentId })
 			return NextResponse.json(
 				{ error: "Email address does not match the payment record." },
 				{ status: 403 }
@@ -97,6 +103,8 @@ export async function POST(req: NextRequest) {
 		const minted = paymentIntent.metadata.token_minted
 		const wasStuck = minted?.startsWith("claiming:")
 		if (minted !== "true") {
+			logInfo("[recover]", "Token not minted — minting via recovery", { paymentIntentId, wasStuck })
+
 			const packId = paymentIntent.metadata.pack_id as PackId
 			const creditsTotal = Number(paymentIntent.metadata.credits_total) || 0
 
@@ -144,6 +152,8 @@ export async function POST(req: NextRequest) {
 					metadata: { token_minted: "true", credit_token: creditToken },
 				})
 
+				logAudit("[recover]", "credits_recovered_mint", { paymentIntentId, packId, creditsTotal, wasStuck })
+
 				const response = NextResponse.json({
 					creditToken,
 					balance: {
@@ -161,6 +171,8 @@ export async function POST(req: NextRequest) {
 		}
 
 		// Token was already minted — recover from metadata
+		logInfo("[recover]", "Token already minted — recovering from metadata", { paymentIntentId })
+
 		const packId = paymentIntent.metadata.pack_id as PackId
 		const creditsTotal = Number(paymentIntent.metadata.credits_total) || 0
 		let creditsUsed = Math.floor(Number(paymentIntent.metadata.credits_used)) || 0
@@ -204,6 +216,8 @@ export async function POST(req: NextRequest) {
 				credit_token: creditToken,
 			},
 		})
+
+		logAudit("[recover]", "credits_recovered_metadata", { paymentIntentId, packId, creditsTotal, creditsUsed })
 
 		const response = NextResponse.json({
 			creditToken,

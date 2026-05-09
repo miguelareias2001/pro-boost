@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { logDebug } from "./logger"
 
 export const CREDIT_COOKIE_NAME = "__Host-credit-token"
 const CREDIT_COOKIE_MAX_AGE = 90 * 24 * 60 * 60 // 90 days in seconds
@@ -15,6 +16,7 @@ const cookieOptions = {
  * Call this BEFORE returning the response from your route handler.
  */
 export function setCreditCookie(response: NextResponse, jwt: string): void {
+  logDebug("[credit-cookie]", "Credit cookie set")
   response.cookies.set({
     name: CREDIT_COOKIE_NAME,
     value: jwt,
@@ -37,6 +39,7 @@ export function getCreditCookie(request: NextRequest): string | null {
  * Call this on 401 responses to remove invalid tokens.
  */
 export function clearCreditCookie(response: NextResponse): void {
+  logDebug("[credit-cookie]", "Credit cookie cleared")
   response.cookies.set({
     name: CREDIT_COOKIE_NAME,
     value: "",

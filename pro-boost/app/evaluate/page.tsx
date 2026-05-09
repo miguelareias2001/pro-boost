@@ -152,6 +152,7 @@ function EvaluatePageContent() {
 				const errorMessage = typeof data.error === "string"
 					? data.error
 					: data.error?.message || "Failed to evaluate resume"
+				const internalId = data.internalId ? ` (ref: ${data.internalId.slice(0, 8)})` : ""
 
 				const isQuotaOrOverload = errorMessage.toLowerCase().includes("quota") ||
 					errorMessage.toLowerCase().includes("overloaded") ||
@@ -165,7 +166,7 @@ function EvaluatePageContent() {
 					setIsEvalQuotaError(true)
 					toast.error("Evaluation failed", { description: overloadMsg })
 				} else {
-					setEvaluationError(errorMessage)
+					setEvaluationError(errorMessage + internalId)
 					toast.error("Evaluation failed", { description: errorMessage })
 				}
 				setResult(null)

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { generateCsrfToken, CSRF_COOKIE_NAME, CSRF_COOKIE_OPTIONS } from "@/lib/csrf"
 import { rateLimit, getClientIp } from "@/lib/rate-limit"
+import { logDebug } from "@/lib/logger"
 
 export async function GET(request: NextRequest) {
   // Rate limit: 20 requests per minute per IP
@@ -12,6 +13,8 @@ export async function GET(request: NextRequest) {
       { status: 429 }
     )
   }
+
+  logDebug("[csrf]", "CSRF token requested", { ip })
 
   const token = generateCsrfToken()
 

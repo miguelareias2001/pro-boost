@@ -1,16 +1,33 @@
-import type { EnhancedEvaluateResumeResponse } from "@/lib/types"
+import type { EnhancedEvaluateResumeResponse, RoadmapAction } from "@/lib/types"
 
-/**
- * Summary of evaluation insights to pass to generation AI
- * Extracts only the most important information to avoid overwhelming the prompt
- */
+export interface CriterionFeedback {
+  id: string
+  label: string
+  score: number
+  priority: "high" | "medium" | "low"
+  feedback: string
+  subDimensions: Array<{
+    id: string
+    label: string
+    score: number
+    feedback: string
+  }>
+}
+
 export interface EvaluationSummary {
   overallScore: number
   readinessLevel: string
-  topWeaknesses: string[] // 3-5 lowest scoring criteria labels
-  topStrengths: string[] // 2-3 highest scoring criteria labels
+  atsScore: number
+  topWeaknesses: string[]
+  topStrengths: string[]
+  weakCriteria: CriterionFeedback[]
+  strongCriteria: CriterionFeedback[]
   missingKeywords: string[]
   redFlags: string[]
+  atsTips: string[]
+  improvementRoadmap: RoadmapAction[]
+  improvements: string[]
+  quickWins: string[]
   targetRole?: string
   seniority?: string
   jobDescription?: string
@@ -25,39 +42,64 @@ export interface EvaluationSummaryContext {
   sourceResumeText?: string
 }
 
-/**
- * Extract key insights from evaluation response for generation
- */
+function mapCriterionFeedback(c: {
+  id: string; label: string; score: number; priority?: string
+  feedback?: string; subDimensions?: Array<{ id: string; label: string; score: number; feedback: string }>
+}): CriterionFeedback {
+  return {
+    id: c.id,
+    label: c.label,
+    score: c.score,
+    priority: (c.priority as "high" | "medium" | "low") || "medium",
+    feedback: c.feedback || "",
+    subDimensions: (c.subDimensions || []).map((sd) => ({
+      id: sd.id,
+      label: sd.label,
+      score: sd.score,
+      feedback: sd.feedback,
+    })),
+  }
+}
+
 export function createEvaluationSummary(response: EnhancedEvaluateResumeResponse, context: EvaluationSummaryContext = {}): EvaluationSummary {
-  // Sort criteria by score to find weaknesses and strengths
   const sortedCriteria = [...response.criteria].sort((a, b) => a.score - b.score)
 
-  // Top 3-5 weaknesses (lowest scoring criteria)
   const topWeaknesses = sortedCriteria
     .slice(0, 5)
     .filter((c) => c.score < 8)
     .map((c) => c.label)
 
-  // Top 2-3 strengths (highest scoring criteria)
   const topStrengths = sortedCriteria
     .slice(-3)
     .reverse()
     .filter((c) => c.score >= 7)
     .map((c) => c.label)
 
-  // Limit missing keywords to top 10 most important
-  const missingKeywords = response.keywordMatch?.missing.slice(0, 10) || []
+  const weakCriteria = sortedCriteria
+    .filter((c) => c.score < 8 || c.priority === "high")
+    .slice(0, 5)
+    .map(mapCriterionFeedback)
 
-  // Red flags (critical issues)
-  const redFlags = response.redFlags?.slice(0, 5) || []
+  const strongCriteria = sortedCriteria
+    .slice(-3)
+    .reverse()
+    .filter((c) => c.score >= 7)
+    .map(mapCriterionFeedback)
 
   return {
     overallScore: response.overallScore,
     readinessLevel: response.readinessLevel,
+    atsScore: response.atsScore || 0,
     topWeaknesses,
     topStrengths,
-    missingKeywords,
-    redFlags,
+    weakCriteria,
+    strongCriteria,
+    missingKeywords: response.keywordMatch?.missing.slice(0, 10) || [],
+    redFlags: response.redFlags?.slice(0, 5) || [],
+    atsTips: response.atsTips?.slice(0, 8) || [],
+    improvementRoadmap: response.improvementRoadmap?.slice(0, 6) || [],
+    improvements: response.improvements?.slice(0, 6) || [],
+    quickWins: response.quickWins?.slice(0, 5) || [],
     roleAlignment: response.roleAlignment,
     targetRole: context.targetRole ?? response.targetRole,
     seniority: context.seniority ?? response.seniority,
@@ -66,30 +108,20 @@ export function createEvaluationSummary(response: EnhancedEvaluateResumeResponse
   }
 }
 
-/**
- * Session storage key for evaluation summary
- */
 export const EVALUATION_SUMMARY_STORAGE_KEY = "evaluation_summary"
 
-/**
- * Save evaluation summary to sessionStorage
- */
 export function saveEvaluationSummary(summary: EvaluationSummary): void {
   if (typeof window !== "undefined") {
     sessionStorage.setItem(EVALUATION_SUMMARY_STORAGE_KEY, JSON.stringify(summary))
   }
 }
 
-/**
- * Load and clear evaluation summary from sessionStorage
- */
 export function loadEvaluationSummary(): EvaluationSummary | null {
   if (typeof window === "undefined") return null
 
   const stored = sessionStorage.getItem(EVALUATION_SUMMARY_STORAGE_KEY)
   if (!stored) return null
 
-  // Clear after reading to avoid stale data
   sessionStorage.removeItem(EVALUATION_SUMMARY_STORAGE_KEY)
 
   try {
@@ -99,9 +131,6 @@ export function loadEvaluationSummary(): EvaluationSummary | null {
   }
 }
 
-/**
- * Check if user came from evaluation flow
- */
 export function hasEvaluationContext(): boolean {
   if (typeof window === "undefined") return false
   return sessionStorage.getItem(EVALUATION_SUMMARY_STORAGE_KEY) !== null
