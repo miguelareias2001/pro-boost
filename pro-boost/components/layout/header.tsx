@@ -46,7 +46,7 @@ export function Header() {
   return (
     <header
       className={cn(
-        "sticky top-0 z-50 h-16 bg-background/80 backdrop-blur-md border-b border-border transition-shadow duration-200",
+        "sticky top-0 z-50 h-16 bg-background border-b border-border transition-shadow duration-200",
         scrolled && "shadow-sm"
       )}
     >
@@ -92,20 +92,23 @@ export function Header() {
           <CreditBalance />
         </div>
 
-        {/* Mobile Hamburger */}
-        <button
-          className="md:hidden flex items-center justify-center h-10 w-10 rounded-lg hover:bg-muted transition-colors"
-          onClick={() => setDrawerOpen(true)}
-          aria-label="Open navigation menu"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
+        {/* Mobile Actions */}
+        <div className="md:hidden flex items-center gap-2">
+          <ThemeSwitcher />
+          <button
+            className="flex items-center justify-center h-11 w-11 rounded-lg hover:bg-muted transition-colors"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open navigation menu"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        </div>
       </div>
 
       {/* Mobile Drawer Overlay */}
       {drawerOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm md:hidden"
           onClick={closeDrawer}
           aria-hidden="true"
         />
@@ -121,7 +124,7 @@ export function Header() {
         <div className="flex items-center justify-between px-4 h-16 border-b border-border">
           <span className="font-display font-bold text-lg">Menu</span>
           <button
-            className="flex items-center justify-center h-10 w-10 rounded-lg hover:bg-muted transition-colors"
+            className="flex items-center justify-center h-11 w-11 rounded-lg hover:bg-muted transition-colors"
             onClick={closeDrawer}
             aria-label="Close navigation menu"
           >
@@ -129,7 +132,7 @@ export function Header() {
           </button>
         </div>
 
-        <nav className="flex flex-col p-4 gap-1">
+        <nav className="flex flex-col p-4 gap-2">
           {NAV_LINKS.map(({ href, label }) => (
             <Link
               key={href}
@@ -148,10 +151,6 @@ export function Header() {
         </nav>
 
         <div className="px-4 pt-2 border-t border-border mt-2">
-          <div className="flex items-center justify-between py-4">
-            <span className="text-sm text-muted-foreground">Theme</span>
-            <ThemeSwitcher />
-          </div>
           <div className="py-2">
             <CreditBalance />
           </div>

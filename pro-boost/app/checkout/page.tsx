@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Separator } from "@/components/ui/separator"
 import { StepIndicator } from "@/components/ui/step-indicator"
 import { loadStripe } from "@stripe/stripe-js"
@@ -136,14 +137,16 @@ function CardPaymentForm(props: {
 	const [error, setError] = useState<string | null>(null)
 	const { ready: turnstileReady, getToken: getTurnstileToken } = useTurnstile()
 	const [csrfToken, setCsrfToken] = useState<string | null>(null)
+	const [csrfLoading, setCsrfLoading] = useState(true)
 	const { phase, progress } = usePaymentProgress(loading)
 
 	// Fetch CSRF token on mount
 	useEffect(() => {
+		setCsrfLoading(true)
 		fetch("/api/csrf-token")
 			.then((res) => res.json())
-			.then((data) => setCsrfToken(data.token))
-			.catch(() => {})
+			.then((data) => { setCsrfToken(data.token); setCsrfLoading(false) })
+			.catch(() => { setCsrfLoading(false) })
 	}, [])
 
 	const handleFormSubmit = async (event: React.FormEvent) => {
@@ -153,6 +156,12 @@ function CardPaymentForm(props: {
 		setLoading(true)
 		setError(null)
 
+		if (!csrfToken) {
+			setError("Security token not ready. Please refresh the page and try again.")
+			setLoading(false)
+			return
+		}
+
 		try {
 			const turnstileToken = await getTurnstileToken()
 
@@ -161,7 +170,7 @@ function CardPaymentForm(props: {
 				headers: {
 					"Content-Type": "application/json",
 					...(turnstileToken && { "x-turnstile-token": turnstileToken }),
-					...(csrfToken && { "x-csrf-token": csrfToken }),
+					"x-csrf-token": csrfToken,
 				},
 				body: JSON.stringify({
 					packId: props.packId,
@@ -213,7 +222,7 @@ function CardPaymentForm(props: {
 						method: "POST",
 						headers: {
 							"Content-Type": "application/json",
-							...(csrfToken && { "x-csrf-token": csrfToken }),
+							"x-csrf-token": csrfToken,
 						},
 						body: JSON.stringify({
 							paymentIntentId: paymentResult.paymentIntent.id,
@@ -294,7 +303,7 @@ function CardPaymentForm(props: {
 				type="submit"
 				className="w-full h-12 text-base font-semibold"
 				size="lg"
-				disabled={loading || !stripe || !elements}
+				disabled={loading || csrfLoading || !stripe || !elements}
 			>
 				{loading ? (
 					<>
@@ -373,7 +382,7 @@ function CheckoutPageContent() {
 	const emailResult = validateEmail(customerEmail)
 	const isNameValid = customerName.trim().length > 0
 	const isEmailValid = emailResult.valid
-	const formReady = isNameValid && isEmailValid && ageConfirmed
+	const formReady = isNameValid && isEmailValid && ageConfirmed && termsAccepted
 
 	const handleContinueToPayment = useCallback(() => {
 		if (formReady) setStep(1)
@@ -508,6 +517,21 @@ function CheckoutPageContent() {
 										)}
 									</div>
 								</div>
+
+								<PreContractualInfo packId={packId as PackId} />
+
+								<div className="flex items-start gap-3">
+									<Checkbox
+										id="age-confirm"
+										checked={ageConfirmed}
+										onCheckedChange={(v) => setAgeConfirmed(v === true)}
+									/>
+									<label htmlFor="age-confirm" className="text-sm text-muted-foreground leading-snug cursor-pointer">
+										{CHECKOUT.ageLabel}
+									</label>
+								</div>
+
+								<TermsAcceptance onAcceptanceChange={(v) => setTermsAccepted(v)} />
 
 								<Button
 									onClick={handleContinueToPayment}

@@ -154,7 +154,7 @@ export async function POST(req: NextRequest) {
 					remaining: creditsTotal,
 				},
 			})
-			setCreditCookie(response, creditToken)
+			setCreditCookie(req, response, creditToken)
 			return response
 		} finally {
 			await releaseMintLock(paymentIntentId)

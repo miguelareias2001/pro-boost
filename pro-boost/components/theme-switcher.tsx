@@ -5,8 +5,19 @@ import { useTheme } from "next-themes"
 import { Sun, Moon, Monitor } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { cn } from "@/lib/utils"
 
-export function ThemeSwitcher() {
+interface ThemeSwitcherProps {
+  layout?: "icon" | "inline"
+}
+
+const THEMES = [
+  { value: "light", label: "Light", Icon: Sun },
+  { value: "dark", label: "Dark", Icon: Moon },
+  { value: "system", label: "Auto", Icon: Monitor },
+] as const
+
+export function ThemeSwitcher({ layout = "icon" }: ThemeSwitcherProps) {
   const [mounted, setMounted] = useState(false)
   const { theme, setTheme } = useTheme()
 
@@ -15,11 +26,35 @@ export function ThemeSwitcher() {
   }, [])
 
   if (!mounted) {
+    if (layout === "inline") {
+      return <div className="flex gap-1 w-full h-11" />
+    }
     return (
       <Button variant="outline" size="icon">
         <Sun className="h-[1.2rem] w-[1.2rem]" />
         <span className="sr-only">Toggle theme</span>
       </Button>
+    )
+  }
+
+  if (layout === "inline") {
+    return (
+      <div className="flex gap-1 w-full bg-muted rounded-lg p-1">
+        {THEMES.map(({ value, label, Icon }) => (
+          <Button
+            key={value}
+            variant="ghost"
+            onClick={() => setTheme(value)}
+            className={cn(
+              "flex-1 min-w-0 overflow-hidden rounded-md py-2 text-xs text-muted-foreground h-auto",
+              theme === value && "bg-background shadow-sm text-foreground"
+            )}
+          >
+            <Icon className="h-4 w-4 shrink-0" />
+            <span>{label}</span>
+          </Button>
+        ))}
+      </div>
     )
   }
 
@@ -34,18 +69,12 @@ export function ThemeSwitcher() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => setTheme("light")}>
-          <Sun className="mr-2 h-4 w-4" />
-          <span>Light</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme("dark")}>
-          <Moon className="mr-2 h-4 w-4" />
-          <span>Dark</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme("system")}>
-          <Monitor className="mr-2 h-4 w-4" />
-          <span>System</span>
-        </DropdownMenuItem>
+        {THEMES.map(({ value, label, Icon }) => (
+          <DropdownMenuItem key={value} onClick={() => setTheme(value)}>
+            <Icon className="mr-2 h-4 w-4" />
+            <span>{label}</span>
+          </DropdownMenuItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   )

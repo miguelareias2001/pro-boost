@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { generateCsrfToken, CSRF_COOKIE_NAME, CSRF_COOKIE_OPTIONS } from "@/lib/csrf"
+import { generateCsrfToken, getCsrfCookieName, getCsrfCookieOptions } from "@/lib/csrf"
 import { rateLimit, getClientIp } from "@/lib/rate-limit"
 import { logDebug } from "@/lib/logger"
 
@@ -17,10 +17,12 @@ export async function GET(request: NextRequest) {
   logDebug("[csrf]", "CSRF token requested", { ip })
 
   const token = generateCsrfToken()
+  const cookieName = getCsrfCookieName(request)
+  const cookieOptions = getCsrfCookieOptions(request)
 
   const response = NextResponse.json({ token })
-  response.cookies.set(CSRF_COOKIE_NAME, token, {
-    ...CSRF_COOKIE_OPTIONS,
+  response.cookies.set(cookieName, token, {
+    ...cookieOptions,
     maxAge: 60 * 60 * 24, // 24 hours
   })
 

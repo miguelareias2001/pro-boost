@@ -214,8 +214,7 @@ function EvaluatePageContent() {
 
 	const handleGenerateImproved = () => {
 		if (!result) return
-		localStorage.setItem("selectedStyles", JSON.stringify(["modern"]))
-		router.push("/generate")
+		router.push("/form")
 	}
 
 	const isSubmitDisabled = loading || (!selectedFile && resumeText.trim().length < 50) || !balance
@@ -414,7 +413,7 @@ function EvaluatePageContent() {
 
 						{/* Tabbed Analysis */}
 						<Tabs defaultValue="criteria">
-							<TabsList className="grid grid-cols-4 w-full">
+							<TabsList className="grid grid-cols-2 md:grid-cols-4 w-full">
 								<TabsTrigger value="criteria">
 									Criteria ({result.criteria.length})
 								</TabsTrigger>

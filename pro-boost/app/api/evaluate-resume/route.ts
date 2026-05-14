@@ -30,7 +30,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     if (!creditToken) {
       const response = NextResponse.json({ error: "Credit token required. Please purchase credits to continue." }, { status: 401 })
-      clearCreditCookie(response)
+      clearCreditCookie(req, response)
       return response
     }
     let creditPayload: CreditPayload
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       creditPayload = await verifyCreditToken(creditToken)
     } catch {
       const response = NextResponse.json({ error: "Invalid or expired credit token. Please recover your credits." }, { status: 401 })
-      clearCreditCookie(response)
+      clearCreditCookie(req, response)
       return response
     }
     if (creditPayload.creditsUsed >= creditPayload.creditsTotal) {
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     // --- Delegate evaluation to engine ---
-    const { response } = await evaluateResumeText({
+    const { response, fromCache } = await evaluateResumeText({
       resumeText: sourceResumeText,
       jobDescription: jobDescription || undefined,
       targetRole: targetRole || undefined,
@@ -87,6 +87,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     response.targetRole = targetRole || undefined
     response.seniority = seniority || undefined
     response.jobDescription = jobDescription || undefined
+
+    // Cache hit — return without consuming a credit
+    if (fromCache) {
+      logInfo("[evaluate]", "Returning cached evaluation — no credit consumed")
+      const cachedResponse = NextResponse.json(response)
+      return cachedResponse
+    }
 
     // --- Consume credit AFTER AI work + parsing succeed ---
     let newToken: string = creditToken
@@ -179,7 +186,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     ;(response as any).creditToken = newToken
 
     const nextResponse = NextResponse.json(response)
-    setCreditCookie(nextResponse, newToken)
+    setCreditCookie(req, nextResponse, newToken)
     return nextResponse
   } catch (error) {
     return handleApiError(error, "Resume evaluation")

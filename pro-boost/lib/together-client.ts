@@ -2,17 +2,17 @@ import Together from "together-ai"
 import { logError, logWarn, logInfo, logDebug } from "./logger"
 
 export const together = new Together({
-  timeout: 180_000,  // 3 minutes per attempt (large prompts need time)
+  timeout: 300_000,  // 5 minutes per attempt (complex evaluation schemas need time)
   maxRetries: 1,     // max 2 attempts instead of default 3
 })
 
-export const GENERATION_MODEL = process.env.TOGETHER_MODEL_GENERATION ?? "Qwen/Qwen3.5-9B"
+export const GENERATION_MODEL = process.env.TOGETHER_MODEL_GENERATION ?? "google/gemma-4-31B-it"
 export const EVALUATION_MODEL = process.env.TOGETHER_MODEL_EVALUATION ?? "google/gemma-4-31B-it"
 
 /**
- * Qwen3.5 is a hybrid reasoning (thinking) model that puts output in
- * `message.reasoning` instead of `message.content` by default.
- * Disable reasoning for structured-output calls where we need clean JSON/HTML.
+ * Qwen3.x puts structured output in `message.reasoning` unless reasoning is disabled.
+ * Gemma 4 has thinking off by default and rejects the Qwen-style `reasoning` param,
+ * so this constant is only spread when the caller targets a Qwen model.
  */
 export const REASONING_DISABLED = { reasoning: { enabled: false } } as const
 

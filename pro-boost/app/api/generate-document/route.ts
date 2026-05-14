@@ -30,7 +30,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (!creditToken) {
       logWarn("[generate]", "No credit token provided")
       const response = NextResponse.json({ error: "Credit token required." }, { status: 401 })
-      clearCreditCookie(response)
+      clearCreditCookie(req, response)
       return response
     }
     let creditPayload
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     } catch {
       logWarn("[generate]", "Invalid or expired credit token")
       const response = NextResponse.json({ error: "Invalid or expired credit token." }, { status: 401 })
-      clearCreditCookie(response)
+      clearCreditCookie(req, response)
       return response
     }
     // Guard: at least one credit must have been consumed (proves evaluation was done)
@@ -63,35 +63,46 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
     // --- End credit verification ---
 
-    const { formData, style, evaluationContext }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
+    const { formData, evaluationContext }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
 
     // Validate required environment variable
     if (!process.env.TOGETHER_API_KEY) {
       return NextResponse.json({ error: "Together AI API key not configured" }, { status: 500 })
     }
 
-    logInfo("[generate]", "Document generation requested", { style, hasEvaluationContext: !!evaluationContext })
+    logInfo("[generate]", "Document generation requested", { hasEvaluationContext: !!evaluationContext })
 
     if (evaluationContext?.sourceResumeText) {
+      const SKIP_WORKFLOW_THRESHOLD = 82
+      const initialScore = evaluationContext.overallScore ?? 0
+
+      if (initialScore >= SKIP_WORKFLOW_THRESHOLD) {
+        logInfo("[generate]", "High initial score — skipping iterative workflow", { initialScore })
+        try {
+          const content = await generateResumeHtml({ formData, evaluationContext, iteration: 0, maxIterations: 1 })
+          return NextResponse.json({ content, type: "resume", variation: 1 })
+        } catch (fastGenError) {
+          return handleApiError(fastGenError, "Fast-path generation")
+        }
+      }
+
       try {
-        logInfo("[generate]", "Running improvement workflow", { style })
+        logInfo("[generate]", "Running improvement workflow")
         const workflowResult = await runResumeImprovementWorkflow({
           formData,
-          style,
           evaluationContext,
         })
 
-        logInfo("[generate]", "Improvement workflow complete", { style, reachedTarget: workflowResult.reachedTarget, finalScore: workflowResult.finalEvaluation.overallScore })
+        logInfo("[generate]", "Improvement workflow complete", { reachedTarget: workflowResult.reachedTarget, finalScore: workflowResult.finalEvaluation.overallScore })
         return NextResponse.json(workflowResult)
       } catch (workflowError) {
         return handleApiError(workflowError, "Resume improvement workflow")
       }
     }
 
-    logInfo("[generate]", "Running simple generation", { style })
+    logInfo("[generate]", "Running simple generation")
     const content = await generateResumeHtml({
       formData,
-      style,
       evaluationContext,
       iteration: 0,
       maxIterations: 1,
@@ -100,7 +111,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({
       content,
       type: "resume",
-      style,
       variation: 1,
     })
   } catch (error) {

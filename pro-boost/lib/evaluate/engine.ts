@@ -1,3 +1,4 @@
+import { createHash } from "crypto"
 import { z, toJSONSchema } from "zod/v4"
 import { EVALUATION_MODEL, chatWithLogging } from "@/lib/together-client"
 import type {
@@ -7,6 +8,30 @@ import type {
 } from "@/lib/types"
 import { EvaluationError } from "@/lib/errors"
 import { logError, logWarn, logInfo } from "@/lib/logger"
+import { persistentKv } from "@/lib/kv"
+
+const JSON_SCHEMA_MODELS = [/qwen/i, /llama/i, /deepseek/i, /kimi/i, /glm/i, /minimax/i, /gpt-oss/i, /gemma-3n/i]
+function supportsJsonSchema(model: string): boolean {
+  return JSON_SCHEMA_MODELS.some((p) => p.test(model))
+}
+
+function extractJsonFromText(text: string): string {
+  try { JSON.parse(text); return text } catch {}
+  const fenceMatch = text.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/)
+  if (fenceMatch) { const s = fenceMatch[1].trim(); try { JSON.parse(s); return s } catch {} }
+  const start = text.indexOf("{")
+  const end = text.lastIndexOf("}")
+  if (start !== -1 && end > start) {
+    const s = text.slice(start, end + 1)
+    try { JSON.parse(s); return s } catch {}
+  }
+  throw new EvaluationError("Could not extract valid JSON from model response")
+}
+
+function evaluationCacheKey(input: EvaluationTextInput): string {
+  const payload = [input.resumeText, input.targetRole ?? "", input.jobDescription ?? "", input.seniority ?? ""].join("|")
+  return `eval:${createHash("sha256").update(payload).digest("hex").slice(0, 32)}`
+}
 
 export function defaultCriteria(): EvaluationCriterion[] {
   return [
@@ -40,7 +65,7 @@ const SubDimensionSchema = z.object({
 const CriterionSchema = z.object({
   id: z.string(),
   label: z.string(),
-  subDimensions: z.array(SubDimensionSchema),
+  subDimensions: z.array(SubDimensionSchema).min(2).max(3),
   score: z.number().min(0).max(10),
   feedback: z.string(),
   priority: z.enum(["high", "medium", "low"]),
@@ -123,9 +148,22 @@ export interface EvaluationTextResult {
   response: EnhancedEvaluateResumeResponse
   rawText: string
   jsonString: string
+  fromCache?: boolean
 }
 
 export async function evaluateResumeText(input: EvaluationTextInput): Promise<EvaluationTextResult> {
+  const cacheKey = evaluationCacheKey(input)
+  try {
+    const cached = await persistentKv.get(cacheKey)
+    if (cached) {
+      logInfo("[evaluate-engine]", "Cache hit — returning cached evaluation", { cacheKey })
+      const response = JSON.parse(cached) as EnhancedEvaluateResumeResponse
+      return { response, rawText: cached, jsonString: cached, fromCache: true }
+    }
+  } catch {
+    // Cache miss or error — proceed with AI call
+  }
+
   const criteria = normalizeWeights(input.criteria && input.criteria.length > 0 ? input.criteria : defaultCriteria())
 
   logInfo("[evaluate-engine]", "AI evaluation starting", { textLength: input.resumeText.length, hasJobDescription: !!input.jobDescription, hasTargetRole: !!input.targetRole })
@@ -189,9 +227,45 @@ Extract the following information from the resume to enable document generation:
 - experience: Array of work experiences with company name, role/title, start date, end date (null if current), isCurrent flag, and description
 - education: Array of education entries with school name, degree, field of study, start date, end date, and GPA
 - skills: Array of technical and professional skills
+
+SCORE ANCHORS — use these to calibrate your scores; never assign a score that contradicts an anchor:
+
+achievement_impact:
+  10: Every bullet opens with a power verb and describes a concrete outcome with a measurable result.
+   7: Most bullets use action verbs; some still describe duties without outcomes.
+   4: Majority of bullets describe duties ("Responsible for", "Managed") with no outcomes.
+   1: Pure job description language; no achievements, no verbs.
+
+quantification_metrics:
+  10: ≥80% of bullets contain at least one number (%, $, count, time, ratio).
+   7: 50–79% of bullets quantified.
+   4: 20–49% of bullets quantified.
+   1: <20% of bullets quantified; mostly qualitative language.
+
+ats_optimization:
+  10: Standard headings, single column, no tables for layout, all contact fields present.
+   7: Minor deviations (one non-standard heading or a single layout table).
+   4: Multiple ATS-hostile patterns (multi-column, icons, non-standard headings).
+   1: Heavy graphics, sidebars, unusual fonts — would fail all major ATS parsers.
+
+format_readability:
+  10: Consistent font, generous whitespace, scan-readable in <10 seconds.
+   7: Minor inconsistencies (mixed bullet styles, slightly dense blocks).
+   4: Dense and hard to scan; inconsistent formatting throughout.
+   1: Wall of text, no visual hierarchy.
+
+clarity_conciseness:
+  10: Single page, no wasted space, crisp language, zero redundancy.
+   7: Single page but slightly dense or with minor redundancy.
+   4: Would require editing to fit one page, or visible empty space on the lower half.
+   1: Clearly multi-page or egregiously sparse.
 `
 
   const SYSTEM_PROMPT = `You are an expert resume evaluator and career coach. You analyze resumes with precision and consistency, scoring them against defined criteria. You always respond with valid JSON matching the requested schema exactly. You are objective and evidence-based — your scores reflect what is actually present in the resume, not what could be there. You provide specific, actionable feedback with concrete examples. When scoring, you consider the seniority level and target role context to set appropriate expectations.`
+
+  const useJsonSchema = supportsJsonSchema(EVALUATION_MODEL)
+
+  logInfo("[evaluate-engine]", "Model config", { model: EVALUATION_MODEL, useJsonSchema })
 
   const result = await chatWithLogging(
     {
@@ -199,20 +273,23 @@ Extract the following information from the resume to enable document generation:
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: `Here is the resume text to evaluate:\n\n"""\n${input.resumeText}\n"""\n\n${promptText}` },
       ],
-      temperature: 0.7,
-      response_format: {
-        type: "json_schema",
-        json_schema: {
-          name: "resume_evaluation",
-          schema: evaluationJsonSchema,
+      temperature: 0.1,
+      ...(useJsonSchema ? {
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "resume_evaluation",
+            schema: evaluationJsonSchema,
+          },
         },
-      },
+      } : {}),
     },
     { model: EVALUATION_MODEL, maxTokens: 16384 },
   )
 
   const choice = (result as any).choices[0]
-  const rawText = choice?.message?.content || ""
+  const rawText = choice?.message?.content || choice?.message?.reasoning || ""
+  const jsonString = useJsonSchema ? rawText : extractJsonFromText(rawText)
   const finishReason = choice?.finish_reason
 
   if (!rawText) {
@@ -227,12 +304,11 @@ Extract the following information from the resume to enable document generation:
     throw new EvaluationError("AI output was truncated — response too large for token limit")
   }
 
-  // JSON mode guarantees valid JSON, but parse to verify schema shape
   let parsed: z.infer<typeof EvaluationResponseSchema>
   try {
-    parsed = EvaluationResponseSchema.parse(JSON.parse(rawText))
+    parsed = EvaluationResponseSchema.parse(JSON.parse(jsonString))
   } catch (parseError) {
-    logError("[evaluate-engine]", "JSON mode produced invalid output", parseError)
+    logError("[evaluate-engine]", "Schema validation failed", parseError)
     throw new EvaluationError(
       `AI response schema validation failed: ${parseError instanceof Error ? parseError.message : "unknown error"}`
     )
@@ -278,10 +354,17 @@ Extract the following information from the resume to enable document generation:
     summary: parsed.summary || "",
     extractedData: parsed.extractedData,
     sourceResumeText: input.resumeText,
-    raw: process.env.NODE_ENV !== "production" ? rawText : undefined,
+    raw: process.env.NODE_ENV !== "production" ? jsonString : undefined,
   }
 
   logInfo("[evaluate-engine]", "AI evaluation complete", { overallScore: response.overallScore, readinessLevel: response.readinessLevel, criteriaCount: response.criteria.length, finishReason })
 
-  return { response, rawText, jsonString: rawText }
+  // Cache for 24h — same resume + same context = same scores
+  try {
+    await persistentKv.setnxex(cacheKey, JSON.stringify(response), 86400)
+  } catch {
+    // Non-fatal — cache write failure doesn't affect the response
+  }
+
+  return { response, rawText, jsonString }
 }

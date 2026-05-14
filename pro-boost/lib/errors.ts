@@ -151,8 +151,12 @@ export function handleApiError(
 
 	if (error instanceof Error) {
 		const message = error.message
+		const lower = message.toLowerCase()
 
-		if (isStripeError(error)) {
+		if (lower.includes("timed out") || lower.includes("timeout") || lower.includes("econnreset") || lower.includes("fetch failed")) {
+			publicMessage = "The AI service is taking too long to respond. Please try again in a moment."
+			statusCode = 504
+		} else if (isStripeError(error)) {
 			publicMessage =
 				"Payment processing error. Please try again later."
 		} else if (isJwtError(error)) {

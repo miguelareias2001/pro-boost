@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
 				{ error: "Authorization token required." },
 				{ status: 401 }
 			)
-			clearCreditCookie(response)
+			clearCreditCookie(req, response)
 			return response
 		}
 		logDebug("[balance]", "Balance check requested")

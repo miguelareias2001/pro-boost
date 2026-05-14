@@ -3,8 +3,6 @@ import type { PackId } from "./pricing"
 // Shared types for the Pro Boost application
 export type DocumentType = "resume"
 
-export type StyleType = "modern" | "classic" | "creative" | "minimal" | "corporate" | "vibrant"
-
 export interface FormData {
   // Personal information - always required
   fullName: string
@@ -42,7 +40,6 @@ export interface EducationEntry {
 export interface GeneratedFile {
   id: string
   type: DocumentType
-  style: StyleType
   variation: number
   filename: string
   content: string
@@ -63,15 +60,12 @@ export interface APIError {
 export interface GenerateDocumentRequest {
   type: DocumentType
   formData: FormData
-  style: StyleType
-  // variation is no longer needed as we only generate one per style
 }
 
 export interface GenerateDocumentResponse {
   content: string
   type: DocumentType
-  style: StyleType
-  variation: 1 // Always 1 since we only generate one version per style
+  variation: 1
   attempts?: ResumeWorkflowAttempt[]
   finalEvaluation?: EnhancedEvaluateResumeResponse
   reachedTarget?: boolean
@@ -173,7 +167,6 @@ export interface ResumeWorkflowAttempt {
 export interface ResumeWorkflowResponse {
   content: string
   type: DocumentType
-  style: StyleType
   variation: 1
   finalEvaluation: EnhancedEvaluateResumeResponse
   attempts: ResumeWorkflowAttempt[]

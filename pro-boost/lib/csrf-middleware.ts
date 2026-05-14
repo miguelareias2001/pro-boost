@@ -13,7 +13,7 @@
  *   Header: x-csrf-token (client reads cookie, sends as header)
  */
 
-import { CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "@/lib/csrf"
+import { getCsrfCookieName, CSRF_HEADER_NAME } from "@/lib/csrf"
 import { logDebug, logWarn } from "@/lib/logger"
 
 type CsrfResult = { valid: true } | { valid: false; error: string }
@@ -29,7 +29,7 @@ type CsrfResult = { valid: true } | { valid: false; error: string }
  */
 export function validateCsrfRequest(request: Request): CsrfResult {
   const cookieHeader = request.headers.get("cookie") ?? ""
-  const cookieValue = extractCookie(cookieHeader, CSRF_COOKIE_NAME)
+  const cookieValue = extractCookie(cookieHeader, getCsrfCookieName(request))
   const headerValue = request.headers.get(CSRF_HEADER_NAME)
 
   if (!cookieValue || !headerValue) {

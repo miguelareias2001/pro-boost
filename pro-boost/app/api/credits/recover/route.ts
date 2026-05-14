@@ -163,7 +163,7 @@ export async function POST(req: NextRequest) {
 					},
 					recovered: wasStuck === true,
 				})
-				setCreditCookie(response, creditToken)
+				setCreditCookie(req, response, creditToken)
 				return response
 			} finally {
 				await releaseMintLock(paymentIntentId)
@@ -228,7 +228,7 @@ export async function POST(req: NextRequest) {
 			},
 			recovered: false,
 		})
-		setCreditCookie(response, creditToken)
+		setCreditCookie(req, response, creditToken)
 		return response
 	} catch (error) {
 		return handleApiError(error, "Credit recovery")

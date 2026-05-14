@@ -13,15 +13,33 @@
  * The __Host- prefix enforces Secure, Path=/, no Domain attribute.
  */
 
-export const CSRF_COOKIE_NAME = "__Host-csrf-token"
 export const CSRF_HEADER_NAME = "x-csrf-token"
 
-/** Cookie options — httpOnly must be false so client JS can read it */
-export const CSRF_COOKIE_OPTIONS = {
-  httpOnly: false,
-  secure: true,
-  sameSite: "strict" as const,
-  path: "/",
+/** Returns true when the request is HTTPS (direct or behind a proxy). */
+function isHttpsRequest(request: Request): boolean {
+  const proto = request.headers.get("x-forwarded-proto")
+  if (proto) return proto === "https"
+  return request.url.startsWith("https://")
+}
+
+/**
+ * Cookie name is request-aware:
+ * - HTTPS → __Host- prefix (enforces Secure + Path=/ + no Domain)
+ * - HTTP  → plain name (works on localhost without Secure flag)
+ */
+export function getCsrfCookieName(request: Request): string {
+  return isHttpsRequest(request) ? "__Host-csrf-token" : "csrf-token"
+}
+
+/** Cookie options matched to the request's transport security. */
+export function getCsrfCookieOptions(request: Request) {
+  const secure = isHttpsRequest(request)
+  return {
+    httpOnly: false,
+    secure,
+    sameSite: "strict" as const,
+    path: "/",
+  }
 }
 
 /**
