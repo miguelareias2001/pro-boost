@@ -1,11 +1,14 @@
 import { describe, it, beforeEach } from "node:test"
 import assert from "node:assert/strict"
-import { acquireMintLock, releaseMintLock, cleanupStaleLocks } from "../lib/claim-lock"
+import { acquireMintLock, releaseMintLock } from "../lib/claim-lock"
 
 describe("claim-lock (in-memory mint lock)", () => {
-	beforeEach(() => {
-		// Force cleanup of any stale locks between tests
-		cleanupStaleLocks()
+	beforeEach(async () => {
+		// Release any leftover locks between tests
+		await releaseMintLock("pi_test1").catch(() => {})
+		await releaseMintLock("pi_test2").catch(() => {})
+		await releaseMintLock("pi_race").catch(() => {})
+		await releaseMintLock("pi_error_test").catch(() => {})
 	})
 
 	it("acquires first lock successfully", async () => {

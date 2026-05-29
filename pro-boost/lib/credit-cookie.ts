@@ -1,13 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { logDebug } from "./logger"
+import { isHttpsRequest } from "./request-utils"
 
 const CREDIT_COOKIE_MAX_AGE = 90 * 24 * 60 * 60 // 90 days in seconds
-
-function isHttpsRequest(request: NextRequest): boolean {
-  const proto = request.headers.get("x-forwarded-proto")
-  if (proto) return proto === "https"
-  return request.url.startsWith("https://")
-}
 
 export function getCreditCookieName(request: NextRequest): string {
   return isHttpsRequest(request) ? "__Host-credit-token" : "credit-token"

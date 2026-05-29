@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback, Suspense } from "react"
+import { useState, useEffect, useCallback, useMemo, Suspense } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
@@ -31,6 +31,7 @@ import {
 	Download,
 } from "lucide-react"
 import { toast } from "sonner"
+import { useTheme } from "next-themes"
 
 /* -------------------------------------------------------------------------- */
 /*  Turnstile hook (unchanged)                                                */
@@ -138,6 +139,17 @@ function CardPaymentForm(props: {
 	const { ready: turnstileReady, getToken: getTurnstileToken } = useTurnstile()
 	const [csrfToken, setCsrfToken] = useState<string | null>(null)
 	const [csrfLoading, setCsrfLoading] = useState(true)
+	const { resolvedTheme } = useTheme()
+	const isDark = resolvedTheme === "dark"
+	const cardStyle = useMemo(() => ({
+		base: {
+			fontSize: "16px",
+			fontFamily: "system-ui, sans-serif",
+			color: isDark ? "#f7f9fb" : "#030c1b",
+			"::placeholder": { color: isDark ? "#7d8ea6" : "#6e7b8d" },
+		},
+		invalid: { color: isDark ? "#802e2e" : "#e63c3c" },
+	}), [isDark])
 	const { phase, progress } = usePaymentProgress(loading)
 
 	// Fetch CSRF token on mount
@@ -267,15 +279,7 @@ function CardPaymentForm(props: {
 				<CardElement
 					options={{
 						hidePostalCode: true,
-						style: {
-							base: {
-								fontSize: "16px",
-								fontFamily: "system-ui, sans-serif",
-								color: "hsl(var(--foreground))",
-								"::placeholder": { color: "hsl(var(--muted-foreground))" },
-							},
-							invalid: { color: "hsl(var(--destructive))" },
-						},
+						style: cardStyle,
 					}}
 				/>
 			</div>

@@ -8,7 +8,7 @@
 
 Pro Boost is a credit-based SaaS application that evaluates and improves resumes using AI. Users purchase credit packs, spend one credit to evaluate their resume against 10 professional criteria, and receive an AI-generated improved version.
 
-**AI Provider:** Together AI — Qwen/Qwen3.5-9B
+**AI Provider:** LLMBase API — deepseek/deepseek-v4-flash
 **Payments:** Stripe (EUR)
 **Only Resumes:** No business cards, no email signatures, no other document types.
 
@@ -52,7 +52,7 @@ USER FLOW (3 steps):
 | `docs/01-DOCUMENT-SELECTION.md` | Document Selection | Home page, credit pack display, purchase flow entry |
 | `docs/02-FORM-DATA-COLLECTION.md` | Form Data | Resume text input, file upload, form validation patterns |
 | `docs/03-STYLE-SELECTION.md` | Style Selection | 6 resume style variants, previews, selection constraints |
-| `docs/04-AI-DOCUMENT-GENERATION.md` | AI Generation | Together AI prompts, Qwen model config, HTML output constraints |
+| `docs/04-AI-DOCUMENT-GENERATION.md` | AI Generation | LLMBase prompts, deepseek/deepseek-v4-flash model config, HTML output constraints |
 | `docs/05-PAYMENT-PROCESSING.md` | Payment | Stripe integration, EUR pricing, webhook handling, credit packs |
 | `docs/06-DOCUMENT-DOWNLOAD.md` | Download | Resume download, PDF generation (jspdf), file previews |
 | `docs/07-RESUME-EVALUATION.md` | Evaluation | AI scoring against 10 criteria (each 0-10), 0-100 weighted overall scoring, feedback generation |

@@ -14,10 +14,12 @@ describe("XSS Regression Tests", () => {
     assert.ok(!result.includes("alert"), `alert should be stripped, got: ${result}`)
   })
 
-  it("strips SVG with onload payload", () => {
+  it("strips SVG onload event handler while preserving SVG structure", () => {
     const result = sanitize('<svg onload="alert(1)"><circle r="50"/></svg>')
-    assert.ok(!result.includes("<svg"), `svg tag should be stripped, got: ${result}`)
     assert.ok(!result.includes("onload"), `onload should be stripped, got: ${result}`)
+    // SVG tags are allowed for resume graphics — only event handlers must be removed
+    assert.ok(result.includes("<svg"), `svg tag should be preserved for graphics, got: ${result}`)
+    assert.ok(result.includes("circle"), `circle element should be preserved, got: ${result}`)
   })
 
   it("neutralizes javascript: URI in href", () => {

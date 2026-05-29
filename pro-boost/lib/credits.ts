@@ -18,7 +18,7 @@
 import { SignJWT, jwtVerify } from "jose"
 import { z } from "zod"
 import { CREDIT_PACKS, type PackId } from "./pricing"
-import { isConsumed, markConsumed, getConsumedValue, getReplacementToken, cleanup } from "./consumed-tokens"
+import { isConsumed, markConsumed, getConsumedValue, getReplacementToken } from "./consumed-tokens"
 import { getStripeTokenState } from "./stripe-credits"
 import { AppError, AuthError, ConfigurationError } from "./errors"
 import { logWarn, logError, logInfo, logAudit } from "./logger"
@@ -136,9 +136,6 @@ export async function verifyCreditToken(
 export async function useCredit(
 	token: string
 ): Promise<{ newToken: string; creditsRemaining: number; resolvedCreditsUsed: number }> {
-	// Trigger periodic cleanup of old consumed entries
-	cleanup()
-
 	const payload = await verifyCreditToken(token)
 
 	// Guard: check if this specific token has already been consumed (race condition)

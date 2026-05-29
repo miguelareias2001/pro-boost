@@ -122,7 +122,10 @@ function isJwtError(error: unknown): boolean {
 /** Detect API quota / rate-limit errors */
 function isQuotaError(message: string): boolean {
 	const lower = message.toLowerCase()
-	return lower.includes("quota") || lower.includes("rate limit") || lower.includes("429")
+	console.error("[ERROR-DEBUG] Checking isQuotaError for message:", message)
+	const result = lower.includes("quota") || lower.includes("rate limit") || lower.includes("429")
+	console.error("[ERROR-DEBUG] isQuotaError result:", result)
+	return result
 }
 
 // ---------------------------------------------------------------------------

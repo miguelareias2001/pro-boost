@@ -156,24 +156,25 @@ const PoliticaDePrivacidadePage: NextPage = () => {
       {/* Secção 5: Como Utilizamos os Seus Dados */}
       <LegalSection title="5. Como Utilizamos os Seus Dados">
         <p className="mb-4">
-          O conteúdo do seu documento é enviado para a API da Together AI para gerar o
-          resultado solicitado. Implementamos as seguintes salvaguardas:
+          O conteúdo do seu documento é enviado para a API da LLMBase (LLMBase GmbH, Alemanha)
+          para gerar o resultado solicitado. A LLMBase opera inteiramente dentro da UE.
+          Implementamos as seguintes salvaguardas:
         </p>
         <ul className="list-disc pl-5 space-y-1">
-          <li>Os dados são transmitidos de forma segura através de HTTPS</li>
+          <li>Os dados são transmitidos de forma segura através de HTTPS para servidores localizados na UE (Alemanha, Suíça, Países Baixos, Finlândia)</li>
           <li>
-            A Together AI não utiliza os seus dados para treinar os seus modelos para o seu
-            pedido específico
+            A LLMBase não utiliza os seus dados para treinar modelos — retenção de dados
+            zero por defeito
           </li>
           <li>
-            Os dados são retidos pela Together AI de acordo com a sua{" "}
+            O tratamento dos dados está sujeito à{" "}
             <a
-              href="https://www.together.ai/privacy"
+              href="https://llmbase.ai/privacy"
               target="_blank"
               rel="noopener noreferrer"
               className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
             >
-              política de utilização de dados
+              política de privacidade da LLMBase
             </a>
           </li>
         </ul>
@@ -184,9 +185,72 @@ const PoliticaDePrivacidadePage: NextPage = () => {
         </p>
       </LegalSection>
 
-      {/* Secção 6: Partilha de Dados */}
-      <LegalSection title="6. Partilha de Dados">
-        <p className="font-semibold mb-2">6.1 Stripe (Processamento de Pagamentos)</p>
+      {/* Secção 6: Processamento de Fotos */}
+      <LegalSection title="6. Processamento de Fotos">
+        <p>
+          Quando carrega um currículo PDF que contém uma foto, o nosso sistema extrai automaticamente
+          a foto para incluir no seu currículo gerado.
+        </p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li><strong>Finalidade:</strong> Incluir a sua foto no documento de currículo gerado</li>
+          <li><strong>Processamento:</strong> As fotos são extraídas automaticamente dos PDFs carregados</li>
+          <li><strong>Retenção:</strong> As fotos não são armazenadas nos nossos servidores após a geração</li>
+          <li><strong>Base Legal:</strong> Art. 6.º(1)(b) RGPD — Execução do contrato</li>
+        </ul>
+        <p className="text-muted-foreground mt-2">
+          <strong>Sem Reconhecimento Facial:</strong> Não realizamos reconhecimento facial, análise biométrica
+          ou qualquer perfilagem automatizada com base em fotos. As fotos são usadas apenas para geração de documentos.
+        </p>
+      </LegalSection>
+
+      {/* Secção 7: Decisões Automatizadas */}
+      <LegalSection title="7. Decisões Automatizadas">
+        <p className="mb-4">
+          O nosso sistema de avaliação de currículos toma decisões automatizadas sobre a qualidade
+          do currículo com base em critérios predefinidos. Esta secção explica como funciona
+          e quais são os seus direitos.
+        </p>
+
+        <p className="font-semibold mb-2">Natureza das Decisões Automatizadas</p>
+        <ul className="list-disc pl-5 space-y-1 mb-4">
+          <li>O seu currículo é pontuado contra 12 critérios objetivos</li>
+          <li>Cada critério recebe uma pontuação de 0-10</li>
+          <li>Uma pontuação geral (0-100) é calculada usando média ponderada</li>
+          <li>O sistema fornece feedback e sugestões de melhoria</li>
+        </ul>
+
+        <p className="font-semibold mb-2">Critérios e Lógica</p>
+        <p className="mb-4">
+          Os critérios de avaliação medem a eficácia do currículo incluindo alinhamento de palavras-chave,
+          evidência de competências, realizações quantificáveis, compatibilidade ATS, formato, linguagem,
+          relevância, marca profissional, educação, literacia em IA, consistência e brevidade.
+          Para uma explicação detalhada de cada critério, consulte o nosso{" "}
+          <a href="/pt/pontuacao-curriculo" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+            Guia de Pontuação de Currículos
+          </a>.
+        </p>
+
+        <p className="font-semibold mb-2">Significado e Consequências</p>
+        <p className="mb-4">
+          A pontuação da avaliação fornece orientação para melhorar o seu currículo. Não determina
+          a elegibilidade para emprego nem garante resultados profissionais. A pontuação é uma
+          ferramenta informativa para ajudar a compreender pontos fortes e fracos do seu currículo.
+        </p>
+
+        <p className="font-semibold mb-2">Direito a Revisão Humana</p>
+        <p>
+          Tem direito a solicitar revisão humana da avaliação automatizada e a contestar os resultados.
+          Para solicitar revisão humana, contacte-nos em{" "}
+          <a href={`mailto:${CONTACT.email}`} className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+            {CONTACT.email}
+          </a>{" "}
+          com o assunto "Pedido de Revisão Humana". Forneceremos uma revisão dentro de 14 dias.
+        </p>
+      </LegalSection>
+
+      {/* Secção 8: Partilha de Dados */}
+      <LegalSection title="8. Partilha de Dados">
+        <p className="font-semibold mb-2">8.1 Stripe (Processamento de Pagamentos)</p>
         <p className="mb-4">
           Os pagamentos são processados pela Stripe, Inc. A Stripe é um processador de
           pagamentos{" "}
@@ -202,21 +266,21 @@ const PoliticaDePrivacidadePage: NextPage = () => {
           privacidade da Stripe aplica-se aos dados de pagamento.
         </p>
 
-        <p className="font-semibold mb-2">6.2 Together AI (Geração de Documentos)</p>
+        <p className="font-semibold mb-2">8.2 LLMBase (Geração de Documentos)</p>
         <p className="mb-4">
-          Utilizamos a API da Together AI para a avaliação e geração de
-          currículos por IA. O conteúdo do seu documento é enviado para os servidores
-          da Together AI para processamento. Isto pode envolver transferência de dados para fora
-          do EEE.
+          Utilizamos a API da LLMBase (LLMBase GmbH, Alemanha) para a avaliação e geração de
+          currículos por IA. O conteúdo do seu documento é enviado para servidores da LLMBase
+          localizados dentro da União Europeia (Alemanha, Suíça, Países Baixos, Finlândia).
+          Nenhuns dados são transferidos para fora do EEE para processamento de IA.
         </p>
 
-        <p className="font-semibold mb-2">6.3 Fornecedor de Alojamento</p>
+        <p className="font-semibold mb-2">8.3 Fornecedor de Alojamento</p>
         <p className="mb-4">
           O nosso website está alojado na {BUSINESS.hostingProvider}, que pode ter acesso
           a registos do servidor para fins de apoio técnico.
         </p>
 
-        <p className="font-semibold mb-2">6.4 Não Venda de Dados</p>
+        <p className="font-semibold mb-2">8.4 Não Venda de Dados</p>
         <p>
           Não vendemos, alugamos ou comercializamos as suas informações pessoais com
           terceiros para fins de marketing.
@@ -224,11 +288,13 @@ const PoliticaDePrivacidadePage: NextPage = () => {
       </LegalSection>
 
       {/* Secção 7: Transferências Internacionais */}
-      <LegalSection title="7. Transferências Internacionais de Dados">
+      <LegalSection title="9. Transferências Internacionais de Dados">
         <p>
-          Alguns serviços que utilizamos (Together AI) podem processar dados fora do Espaço
-          Económico Europeu (EEE). Quando os dados são transferidos para fora do EEE,
-          asseguramos que existem salvaguardas adequadas, incluindo:
+          O nosso processamento de IA (LLMBase, alojado na UE) não transfere dados para
+          fora do EEE. Alguns outros serviços que utilizamos (por exemplo, Stripe para
+          pagamentos) podem processar dados fora do Espaço Económico Europeu (EEE).
+          Quando os dados são transferidos para fora do EEE, asseguramos que existem
+          salvaguardas adequadas, incluindo:
         </p>
         <ul className="list-disc pl-5 space-y-1">
           <li>
@@ -244,33 +310,33 @@ const PoliticaDePrivacidadePage: NextPage = () => {
       </LegalSection>
 
       {/* Secção 8: Retenção de Dados */}
-      <LegalSection title="8. Retenção de Dados">
-        <p className="font-semibold mb-2">8.1 Dados do Lado do Cliente</p>
+      <LegalSection title="10. Retenção de Dados">
+        <p className="font-semibold mb-2">10.1 Dados do Lado do Cliente</p>
         <p className="mb-4">
           Os documentos gerados são descarregados para o seu dispositivo e não são
           armazenados nos nossos servidores.
         </p>
 
-        <p className="font-semibold mb-2">8.2 Dados de Formulário</p>
+        <p className="font-semibold mb-2">10.2 Dados de Formulário</p>
         <p className="mb-4">
           Os dados introduzidos nos formulários são temporariamente armazenados no localStorage
           do seu navegador para conveniência durante a sua sessão. Estes dados não são
           transmitidos para os nossos servidores.
         </p>
 
-        <p className="font-semibold mb-2">8.3 Registos de Pagamento</p>
+        <p className="font-semibold mb-2">10.3 Registos de Pagamento</p>
         <p className="mb-4">
           Os registos de pagamento são retidos pela Stripe de acordo com a sua política de
           retenção de dados e pela lei fiscal portuguesa ({DATA_RETENTION.paymentData.period} para
           fins contabilísticos).
         </p>
 
-        <p className="font-semibold mb-2">8.4 Tokens de Crédito</p>
+        <p className="font-semibold mb-2">10.4 Tokens de Crédito</p>
         <p className="mb-4">
           Os tokens JWT de crédito têm um período de validade de {DATA_RETENTION.creditTokens.period}.
         </p>
 
-        <p className="font-semibold mb-2">8.5 Consentimento de Cookies</p>
+        <p className="font-semibold mb-2">10.5 Consentimento de Cookies</p>
         <p>
           A sua preferência de consentimento de cookies é armazenada durante{" "}
           {DATA_RETENTION.consentCookies.period}. Consulte a nossa{" "}
@@ -285,7 +351,7 @@ const PoliticaDePrivacidadePage: NextPage = () => {
       </LegalSection>
 
       {/* Secção 9: Os Seus Direitos */}
-      <LegalSection title="9. Os Seus Direitos (RGPD)">
+      <LegalSection title="11. Os Seus Direitos (RGPD)">
         <p className="mb-4">
           Nos termos do RGPD, tem os seguintes direitos relativamente aos seus dados pessoais:
         </p>
@@ -359,7 +425,7 @@ const PoliticaDePrivacidadePage: NextPage = () => {
       </LegalSection>
 
       {/* Secção 10: Segurança */}
-      <LegalSection title="10. Segurança">
+      <LegalSection title="12. Segurança">
         <p className="mb-4">
           Implementamos medidas técnicas e organizativas adequadas para proteger os seus dados:
         </p>
@@ -385,7 +451,7 @@ const PoliticaDePrivacidadePage: NextPage = () => {
       </LegalSection>
 
       {/* Secção 11: Menores de Idade */}
-      <LegalSection title="11. Menores de Idade">
+      <LegalSection title="13. Menores de Idade">
         <p>
           O nosso serviço não se destina a menores de 16 anos. Não recolhemos
           intencionalmente informações pessoais de menores de 16 anos. Se é pai,
@@ -395,7 +461,7 @@ const PoliticaDePrivacidadePage: NextPage = () => {
       </LegalSection>
 
       {/* Secção 12: Cookies */}
-      <LegalSection title="12. Cookies">
+      <LegalSection title="14. Cookies">
         <p>
           Utilizamos apenas cookies essenciais necessários para o funcionamento do site. Não
           utilizamos cookies de análise ou marketing. Para informações detalhadas,
@@ -411,7 +477,7 @@ const PoliticaDePrivacidadePage: NextPage = () => {
       </LegalSection>
 
       {/* Secção 13: Alterações a esta Política */}
-      <LegalSection title="13. Alterações a esta Política de Privacidade">
+      <LegalSection title="15. Alterações a esta Política de Privacidade">
         <p className="mb-4">
           Podemos atualizar esta política de privacidade periodicamente. Notificá-lo-emos de
           quaisquer alterações materiais através de:
@@ -432,7 +498,7 @@ const PoliticaDePrivacidadePage: NextPage = () => {
       </LegalSection>
 
       {/* Secção 14: Contacto */}
-      <LegalSection title="14. Contacto">
+      <LegalSection title="16. Contacto">
         <p className="mb-4">
           Para questões, preocupações ou pedidos relacionados com esta política
           de privacidade ou os seus dados pessoais:

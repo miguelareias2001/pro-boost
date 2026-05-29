@@ -5,7 +5,7 @@
  * "Credit Consumed Before AI Work Completes — No Rollback on Failure"
  *
  * Rather than mocking the full Next.js pipeline (NextRequest, FormData,
- * Together AI client), these tests exercise the same credit functions
+ * LLMBase AI client), these tests exercise the same credit functions
  * in the same order as the route handler. This verifies the credit
  * consumption ordering fix without fragile mocking.
  *

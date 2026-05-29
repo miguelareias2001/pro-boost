@@ -1,12 +1,13 @@
 import { type NextRequest, NextResponse, connection } from "next/server"
 import { getPackPriceInCents, type PackId, CREDIT_PACKS } from "@/lib/pricing"
-import { rateLimit, getClientIp } from "@/lib/rate-limit"
+import { getClientIp } from "@/lib/rate-limit"
 import { handleApiError } from "@/lib/errors"
 import { verifyTurnstile } from "@/lib/turnstile"
 import { validateEmail } from "@/lib/validate-email"
 import { stripe } from "@/lib/stripe"
 import { validateCsrfRequest } from "@/lib/csrf-middleware"
 import { logInfo, logWarn, logAudit } from "@/lib/logger"
+import { checkRateLimit, RATE_LIMITS } from "@/lib/request-utils"
 
 export async function POST(req: NextRequest) {
 	try {
@@ -18,9 +19,10 @@ export async function POST(req: NextRequest) {
 
 		// Verify Turnstile CAPTCHA (skip if not configured — dev mode)
 		const turnstileToken = req.headers.get("x-turnstile-token")
+		const clientIp = getClientIp(req, { remoteAddress: (connection as any)?.remoteAddress })
 		const turnstileResult = await verifyTurnstile(
 			turnstileToken || "",
-			getClientIp(req, { remoteAddress: (connection as any)?.remoteAddress })
+			clientIp
 		)
 
 		if (!turnstileResult.success) {
@@ -31,24 +33,16 @@ export async function POST(req: NextRequest) {
 			)
 		}
 
-		// Rate limit by IP — 5 payment attempts per minute
-		const clientIp = getClientIp(req, { remoteAddress: (connection as any)?.remoteAddress })
-		const { allowed, retryAfterMs } = await rateLimit(
+		// Rate limit by IP
+		const rateLimitResponse = await checkRateLimit(
 			`payment-intent:${clientIp}`,
-			5,
-			60 * 1000
+			RATE_LIMITS.paymentIntent.max,
+			RATE_LIMITS.paymentIntent.windowMs,
+			"Too many payment attempts.",
 		)
-
-		if (!allowed) {
-			const retryAfterSeconds = Math.ceil(retryAfterMs / 1000)
+		if (rateLimitResponse) {
 			logWarn("[payment-intent]", "Rate limited by IP", { clientIp })
-			return NextResponse.json(
-				{ error: `Too many payment attempts. Please try again in ${retryAfterSeconds} seconds.` },
-				{
-					status: 429,
-					headers: { "Retry-After": String(retryAfterSeconds) },
-				}
-			)
+			return rateLimitResponse
 		}
 
 		// Guard: Stripe must be configured
@@ -92,38 +86,28 @@ export async function POST(req: NextRequest) {
 			)
 		}
 
-		// Rate limit by email — 3 payment attempts per email per 5 minutes
-		const emailRateLimit = await rateLimit(
+		// Rate limit by email
+		const emailRateLimitResponse = await checkRateLimit(
 			`payment-intent-email:${validatedEmail}`,
-			3,
-			5 * 60 * 1000
+			RATE_LIMITS.paymentIntentEmail.max,
+			RATE_LIMITS.paymentIntentEmail.windowMs,
+			"Too many payment attempts for this email.",
 		)
-
-		if (!emailRateLimit.allowed) {
-			const retryAfterSeconds = Math.ceil(emailRateLimit.retryAfterMs / 1000)
+		if (emailRateLimitResponse) {
 			logWarn("[payment-intent]", "Rate limited by email", { validatedEmail })
-			return NextResponse.json(
-				{ error: `Too many payment attempts for this email. Please try again in ${retryAfterSeconds} seconds.` },
-				{
-					status: 429,
-					headers: { "Retry-After": String(retryAfterSeconds) },
-				}
-			)
+			return emailRateLimitResponse
 		}
 
-		// Global rate limit — 100 payment intents per minute across all users
-		const globalRateLimit = await rateLimit(
+		// Global rate limit
+		const globalRateLimitResponse = await checkRateLimit(
 			"payment-intent:global",
-			100,
-			60 * 1000
+			RATE_LIMITS.paymentIntentGlobal.max,
+			RATE_LIMITS.paymentIntentGlobal.windowMs,
+			"Service is experiencing high demand.",
 		)
-
-		if (!globalRateLimit.allowed) {
+		if (globalRateLimitResponse) {
 			logWarn("[payment-intent]", "Global rate limit hit")
-			return NextResponse.json(
-				{ error: "Service is experiencing high demand. Please try again in a moment." },
-				{ status: 429 }
-			)
+			return globalRateLimitResponse
 		}
 
 		const validPackId = packId as PackId
@@ -136,6 +120,8 @@ export async function POST(req: NextRequest) {
 		const paymentIntent = await stripe.paymentIntents.create({
 			amount: expectedAmount,
 			currency: "eur",
+			receipt_email: validatedEmail,
+			description: `Pro Boost ${pack.label} Pack — ${pack.credits} credit${pack.credits !== 1 ? "s" : ""}`,
 			metadata: {
 				type: "credit_pack",
 				pack_id: validPackId,

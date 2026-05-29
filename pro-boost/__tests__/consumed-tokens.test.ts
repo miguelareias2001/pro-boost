@@ -17,7 +17,6 @@ import {
 	markConsumed,
 	getConsumedValue,
 	getReplacementToken,
-	cleanup,
 } from "../lib/consumed-tokens"
 
 // Unique counter to generate distinct JTIs per test (no cross-test collisions)
@@ -150,13 +149,5 @@ describe("consumed-tokens: isConsumed", () => {
 		await markConsumed(jti, nextJti()) // Duplicate — returns false but state unchanged
 
 		assert.strictEqual(await isConsumed(jti), true, "JTI remains consumed after duplicate attempt")
-	})
-})
-
-describe("consumed-tokens: cleanup", () => {
-	it("removes entries older than TTL (24 hours)", () => {
-		// We can't easily mock Date.now in this context, but we can verify
-		// cleanup is callable and doesn't throw
-		assert.doesNotThrow(() => cleanup(), "cleanup should not throw")
 	})
 })

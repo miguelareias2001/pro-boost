@@ -228,28 +228,19 @@ async function attemptClaimingRecovery(
 	}
 
 	try {
-		// Step 2: Write our own claimId via CAS
-		const claimId = crypto.randomUUID()
-		await stripe.paymentIntents.update(pi.id, {
-			metadata: { token_minted: `claiming:${claimId}` },
-		})
+		// Step 2: Atomic CAS claim
+		const claim = await atomicStripeClaim(pi.id)
 
-		// Step 3: Re-read to verify our claimId won the race
-		const claimed = await stripe.paymentIntents.retrieve(pi.id)
-
-		// Another process finalized it while we were writing
-		if (claimed.metadata.token_minted === "true") {
-			return {
-				paymentIntentId: claimed.id,
-				email,
-				packId: claimed.metadata.pack_id,
-				creditsTotal: Number(claimed.metadata.credits_total) || 0,
-				creditsUsed: Number(claimed.metadata.credits_used) || 0,
+		if (!claim.won) {
+			if (claim.paymentIntent?.metadata.token_minted === "true") {
+				return {
+					paymentIntentId: claim.paymentIntent.id,
+					email,
+					packId: claim.paymentIntent.metadata.pack_id,
+					creditsTotal: Number(claim.paymentIntent.metadata.credits_total) || 0,
+					creditsUsed: Number(claim.paymentIntent.metadata.credits_used) || 0,
+				}
 			}
-		}
-
-		// Another claimId won — we lost the race
-		if (claimed.metadata.token_minted !== `claiming:${claimId}`) {
 			logWarn(
 				"[stripe-credits]",
 				`Lost CAS race for stuck PI ${pi.id} — another process claimed it`
@@ -257,7 +248,8 @@ async function attemptClaimingRecovery(
 			return null
 		}
 
-		// Step 4: We won — extract metadata and mint the token
+		// Step 3: We won — extract metadata and mint the token
+		const claimed = claim.paymentIntent!
 		const packId = claimed.metadata.pack_id as PackId
 		const creditsTotal = Number(claimed.metadata.credits_total) || 0
 		const customerEmail = claimed.metadata.customer_email
@@ -368,4 +360,35 @@ export function calculateTotalRemaining(
 		(sum, record) => sum + (record.creditsTotal - record.creditsUsed),
 		0
 	)
+}
+
+/**
+ * Atomic compare-and-swap claim on a PaymentIntent.
+ * Writes a unique claimId to token_minted, then re-reads to verify we won the race.
+ * Returns { won: true, paymentIntent } if our claim succeeded,
+ * or { won: false } if another process claimed it or finalized it first.
+ */
+export async function atomicStripeClaim(
+	paymentIntentId: string
+): Promise<{ won: boolean; paymentIntent?: Stripe.PaymentIntent }> {
+	if (!stripe) return { won: false }
+
+	const claimId = crypto.randomUUID()
+	await stripe.paymentIntents.update(paymentIntentId, {
+		metadata: { token_minted: `claiming:${claimId}` },
+	})
+
+	const claimed = await stripe.paymentIntents.retrieve(paymentIntentId)
+
+	// Another process already finalized it
+	if (claimed.metadata.token_minted === "true") {
+		return { won: false, paymentIntent: claimed }
+	}
+
+	// Another claimId won — we lost the race
+	if (claimed.metadata.token_minted !== `claiming:${claimId}`) {
+		return { won: false }
+	}
+
+	return { won: true, paymentIntent: claimed }
 }

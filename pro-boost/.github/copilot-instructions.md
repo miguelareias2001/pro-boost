@@ -4,7 +4,7 @@
 
 **Pro Boost** is a credit-based SaaS application for resume evaluation and optimization. Users buy credit packs via Stripe, spend one credit per evaluation + generation cycle, and receive scored feedback plus an improved resume. **Only resumes** — no business cards, no email signatures.
 
-**AI:** Together AI (`together-ai` SDK), model `Qwen/Qwen3.5-9B`. NOT Google Gemini.
+**AI:** LLMBase API (`openai` SDK with LLMBase baseURL), model `deepseek/deepseek-v4-flash`. NOT Google Gemini. NOT Together AI.
 
 ## 3-Step Workflow
 
@@ -17,7 +17,7 @@ Each credit = 1 evaluation + 1 generation.
 ## Tech Stack
 
 - Next.js 15 (App Router), TypeScript (strict)
-- Together AI SDK (`together-ai` ^0.39.0) — Qwen/Qwen3.5-9B
+- OpenAI SDK (`openai` ^4.104.0) — LLMBase-compatible client
 - Stripe (EUR, PaymentIntents)
 - @vercel/kv (rate limiting, token dedup)
 - jose (JWT credit tokens, HS256)
@@ -48,7 +48,7 @@ Each credit = 1 evaluation + 1 generation.
 | GET | `/api/cron/cleanup-payment-intents` | Cancel abandoned PaymentIntents |
 
 ### Core Library
-- `lib/together-client.ts` — Together AI singleton, REASONING_DISABLED option
+- `lib/ai-client.ts` — LLMBase client singleton, `chatWithLogging`, model constants
 - `lib/pricing.ts` — CREDIT_PACKS, euroToCents()
 - `lib/credits.ts` — JWT credit lifecycle (mint, verify, use, balance)
 - `lib/credit-cookie.ts` — __Host-credit-token cookie helpers
@@ -73,30 +73,29 @@ format_readability (10%), structure_sections (10%), achievement_impact (12%), qu
 ## AI Generation Pattern
 
 ```typescript
-// CRITICAL: Qwen3.5 is hybrid reasoning — disable reasoning for structured output
-import Together from "together-ai"
+// LLMBase via OpenAI-compatible SDK
+import OpenAI from "openai"
 
-const together = new Together({ timeout: 180_000, maxRetries: 1 })
-const response = await together.chat.completions.create({
-  model: "Qwen/Qwen3.5-9B",
+const client = new OpenAI({ apiKey: process.env.LLMBASE_API_KEY, baseURL: "https://api.llmbase.ai/v1" })
+const response = await client.chat.completions.create({
+  model: "deepseek/deepseek-v4-flash",
   messages: [...],
   max_tokens: 4096,
-  reasoning: { enabled: false },  // ALWAYS for structured output
 })
 // Response in: response.choices[0].message.content
 ```
 
 ## Environment Variables
 
-Required: `TOGETHER_API_KEY`, `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `JWT_SECRET`
-Optional: `TURNSTILE_SECRET_KEY`, `CRON_SECRET`, `TOGETHER_MODEL_GENERATION`, `TOGETHER_MODEL_EVALUATION`, `NEXT_PUBLIC_APP_URL`
+Required: `LLMBASE_API_KEY`, `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `JWT_SECRET`
+Optional: `TURNSTILE_SECRET_KEY`, `CRON_SECRET`, `LLMBASE_MODEL_GENERATION`, `LLMBASE_MODEL_EVALUATION`, `NEXT_PUBLIC_APP_URL`
 
 ## Key Gotchas
 
-1. **Qwen reasoning:** Always pass `{ reasoning: { enabled: false } }` for JSON/HTML output
+1. **LLMBase output:** Content always in `message.content` — no reasoning toggle needed
 2. **Stripe cents:** €5.99 = 599 (use `euroToCents()`)
 3. **DocumentType = "resume"** only — no other types
-4. **Not Gemini:** No `@ai-sdk/google`, no `GOOGLE_GENERATIVE_AI_API_KEY`
+4. **Not Gemini/Together AI:** No `@ai-sdk/google`, no `together-ai`, no `GOOGLE_GENERATIVE_AI_API_KEY`
 5. **Build ignores TS/ESLint errors** — fix them anyway
 6. **Cookie prefix:** `__Host-` requires Secure, Path=/, no Domain
 

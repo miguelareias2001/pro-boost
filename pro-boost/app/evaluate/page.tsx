@@ -127,6 +127,9 @@ function EvaluatePageContent() {
 		formData.append("targetRole", targetRole)
 		if (seniority) formData.append("seniority", seniority)
 
+		const controller = new AbortController()
+		const timeoutId = setTimeout(() => controller.abort(), 290_000)
+
 		try {
 			const res = await fetch("/api/evaluate-resume", {
 				method: "POST",
@@ -134,6 +137,7 @@ function EvaluatePageContent() {
 					...(csrfToken && { "x-csrf-token": csrfToken }),
 				},
 				body: formData,
+				signal: controller.signal,
 			})
 
 			const data = await res.json()
@@ -185,12 +189,19 @@ function EvaluatePageContent() {
 					if (res.ok) {
 						const data = await res.json()
 						setBalance(data)
+						window.dispatchEvent(new Event("credit:balance-changed"))
 					}
 				})
 				.catch(() => {})
 
-			// Save extracted data for the generate page
+			// Validate extracted data before saving — critical fields must exist
+			const REQUIRED_FIELDS = ['fullName', 'email', 'phone', 'address']
 			if (data.extractedData) {
+				const missing = REQUIRED_FIELDS.filter((f) => !data.extractedData?.[f])
+				if (missing.length > 0) {
+					console.warn('[evaluate] Extraction missing critical fields', { missing, extractedData: data.extractedData })
+					// Still save — generation will handle missing fields gracefully
+				}
 				localStorage.setItem("formData", JSON.stringify(data.extractedData))
 			}
 
@@ -203,18 +214,25 @@ function EvaluatePageContent() {
 			})
 			saveEvaluationSummary(summary)
 		} catch (err: unknown) {
-			const errorMessage = err instanceof Error ? err.message : "An unexpected error occurred"
-			setEvaluationError(errorMessage)
-			toast.error("Evaluation failed", { description: errorMessage })
+			if (err instanceof Error && err.name === "AbortError") {
+				const msg = "Evaluation timed out — the AI service is under heavy load. Please try again in a moment."
+				setEvaluationError(msg)
+				toast.error("Evaluation timed out", { description: msg })
+			} else {
+				const errorMessage = err instanceof Error ? err.message : "An unexpected error occurred"
+				setEvaluationError(errorMessage)
+				toast.error("Evaluation failed", { description: errorMessage })
+			}
 			setResult(null)
 		} finally {
+			clearTimeout(timeoutId)
 			setLoading(false)
 		}
 	}
 
 	const handleGenerateImproved = () => {
 		if (!result) return
-		router.push("/form")
+		router.push("/generate")
 	}
 
 	const isSubmitDisabled = loading || (!selectedFile && resumeText.trim().length < 50) || !balance
@@ -442,7 +460,7 @@ function EvaluatePageContent() {
 
 							<TabsContent value="roadmap" className="mt-4">
 								<ImprovementRoadmap
-									items={result.improvementRoadmap.map((r) => ({
+									items={result.improvementRoadmap.filter((r) => r.impact).map((r) => ({
 										priority: r.impact,
 										area: r.action,
 										suggestion: `Estimated time: ${r.estimatedTime}`,

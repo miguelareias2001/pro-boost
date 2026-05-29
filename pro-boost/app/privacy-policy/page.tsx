@@ -100,17 +100,18 @@ const PrivacyPolicyPage: NextPage = () => {
       </LegalSection>
 
       {/* Section 5: AI Processing */}
-      <LegalSection title="5. AI Processing (Together AI)">
+      <LegalSection title="5. AI Processing (LLMBase)">
         <p>
-          Your document content is sent to Together AI's API to generate the requested output.
-          We implement the following safeguards:
+          Your document content is sent to LLMBase's API (LLMBase GmbH, Germany) to generate
+          the requested output. LLMBase operates entirely within the EU. We implement the
+          following safeguards:
         </p>
         <ul className="list-disc pl-5 space-y-1">
-          <li>Data is transmitted securely via HTTPS</li>
-          <li>Together AI does not use your data to train their models for your specific request</li>
-          <li>Data is retained by Together AI according to their{" "}
-            <a href="https://www.together.ai/privacy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
-              data usage policy
+          <li>Data is transmitted securely via HTTPS to EU-based servers (Germany, Switzerland, Netherlands, Finland)</li>
+          <li>LLMBase does not use your data to train models — zero data retention by default</li>
+          <li>Data processing is subject to LLMBase's{" "}
+            <a href="https://llmbase.ai/privacy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+              privacy policy
             </a>
           </li>
         </ul>
@@ -119,10 +120,72 @@ const PrivacyPolicyPage: NextPage = () => {
           political opinions, criminal records, biometric data) unless absolutely necessary for your document.
         </p>
       </LegalSection>
+      {/* Section 6: Photo Processing */}
+      <LegalSection title="6. Photo Processing">
+        <p>
+          When you upload a resume PDF containing a photo, our system automatically extracts
+          the photo to include it in your generated resume.
+        </p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li><strong>Purpose:</strong> To include your photo in the generated resume document</li>
+          <li><strong>Processing:</strong> Photos are extracted automatically from uploaded PDFs</li>
+          <li><strong>Retention:</strong> Photos are not stored on our servers after generation</li>
+          <li><strong>Legal Basis:</strong> Art. 6(1)(b) GDPR — Contract performance</li>
+        </ul>
+        <p className="text-muted-foreground mt-2">
+          <strong>No Facial Recognition:</strong> We do not perform facial recognition, biometric analysis,
+          or any automated profiling based on photos. Photos are used solely for document generation.
+        </p>
+      </LegalSection>
 
-      {/* Section 6: Data Sharing */}
-      <LegalSection title="6. Data Sharing and Third Parties">
-        <p className="font-semibold mb-2">6.1 Stripe (Payment Processing)</p>
+      {/* Section 7: Automated Decision-Making */}
+      <LegalSection title="7. Automated Decision-Making">
+        <p className="mb-4">
+          Our resume evaluation system makes automated decisions about resume quality based
+          on predefined criteria. This section explains how this works and your rights.
+        </p>
+
+        <p className="font-semibold mb-2">Nature of Automated Decisions</p>
+        <ul className="list-disc pl-5 space-y-1 mb-4">
+          <li>Your resume is scored against 12 objective criteria</li>
+          <li>Each criterion receives a score from 0-10</li>
+          <li>An overall score (0-100) is calculated using weighted averaging</li>
+          <li>The system provides feedback and suggestions for improvement</li>
+        </ul>
+
+        <p className="font-semibold mb-2">Criteria and Logic</p>
+        <p className="mb-4">
+          The evaluation criteria measure resume effectiveness including keyword alignment,
+          skills evidence, quantifiable achievements, ATS compatibility, format, language,
+          relevance, professional branding, education, AI literacy, consistency, and brevity.
+          For a detailed explanation of each criterion, see our{" "}
+          <a href="/resume-scoring" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+            Resume Scoring Guide
+          </a>.
+        </p>
+
+        <p className="font-semibold mb-2">Significance and Consequences</p>
+        <p className="mb-4">
+          The evaluation score provides guidance for improving your resume. It does not determine
+          eligibility for employment or guarantee job outcomes. The score is an informational
+          tool to help you understand strengths and weaknesses in your resume.
+        </p>
+
+        <p className="font-semibold mb-2">Your Right to Human Review</p>
+        <p>
+          You have the right to request human review of the automated evaluation and to contest
+          the results. To request human review, contact us at{" "}
+          <a href={`mailto:${CONTACT.email}`} className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+            {CONTACT.email}
+          </a>{" "}
+          with the subject line "Human Review Request". We will provide a review within 14 days.
+        </p>
+      </LegalSection>
+
+
+      {/* Section 8: Data Sharing */}
+      <LegalSection title="8. Data Sharing and Third Parties">
+        <p className="font-semibold mb-2">8.1 Stripe (Payment Processing)</p>
         <p className="mb-4">
           Payments are processed by Stripe, Inc. Stripe is a{" "}
           <a href="https://stripe.com/privacy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
@@ -132,31 +195,33 @@ const PrivacyPolicyPage: NextPage = () => {
           to payment data.
         </p>
 
-        <p className="font-semibold mb-2">6.2 Together AI (Document Generation)</p>
+        <p className="font-semibold mb-2">8.2 LLMBase (Document Generation)</p>
         <p className="mb-4">
-          We use Together AI's API for AI-powered resume evaluation and generation. Your document content is sent
-          to Together AI servers for processing. This may involve data transfer outside the EEA.
+          We use LLMBase's API (LLMBase GmbH, Germany) for AI-powered resume evaluation and generation.
+          Your document content is sent to LLMBase servers located within the European Union (Germany,
+          Switzerland, Netherlands, Finland). No data is transferred outside the EEA for AI processing.
         </p>
 
-        <p className="font-semibold mb-2">6.3 Hosting Provider</p>
+        <p className="font-semibold mb-2">8.3 Hosting Provider</p>
         <p className="mb-4">
           Our website is hosted by {BUSINESS.hostingProvider}, which may have
           access to server logs for technical support purposes.
         </p>
 
-        <p className="font-semibold mb-2">6.4 No Sale of Data</p>
+        <p className="font-semibold mb-2">8.4 No Sale of Data</p>
         <p>
           We do not sell, rent, or trade your personal information with third parties for their
           marketing purposes.
         </p>
       </LegalSection>
 
-      {/* Section 7: International Data Transfers */}
-      <LegalSection title="7. International Data Transfers">
+      {/* Section 9: International Data Transfers */}
+      <LegalSection title="9. International Data Transfers">
         <p>
-          Some services we use (Together AI) may process data outside the European Economic Area (EEA).
-          When data is transferred outside the EEA, we ensure appropriate safeguards are in place,
-          including:
+          Our AI processing (LLMBase, EU-hosted) does not transfer data outside the EEA.
+          Some other services we use (e.g., Stripe for payments) may process data outside
+          the European Economic Area (EEA). When data is transferred outside the EEA, we
+          ensure appropriate safeguards are in place, including:
         </p>
         <ul className="list-disc pl-5 space-y-1">
           <li>Standard Contractual Clauses (SCCs) approved by the European Commission</li>
@@ -166,26 +231,26 @@ const PrivacyPolicyPage: NextPage = () => {
       </LegalSection>
 
       {/* Section 8: Data Retention */}
-      <LegalSection title="8. Data Retention">
-        <p className="font-semibold mb-2">8.1 Client-Side Data</p>
+      <LegalSection title="10. Data Retention">
+        <p className="font-semibold mb-2">10.1 Client-Side Data</p>
         <p className="mb-4">
           Generated documents are downloaded to your device and not stored on our servers unless
           you create an account (coming soon).
         </p>
 
-        <p className="font-semibold mb-2">8.2 Form Data</p>
+        <p className="font-semibold mb-2">10.2 Form Data</p>
         <p className="mb-4">
           Form inputs are temporarily stored in your browser's localStorage for convenience during
           your session. This data is not transmitted to our servers.
         </p>
 
-        <p className="font-semibold mb-2">8.3 Payment Records</p>
+        <p className="font-semibold mb-2">10.3 Payment Records</p>
         <p className="mb-4">
           Payment records are retained by Stripe according to their data retention policy and
           Portuguese tax law (typically 10 years for accounting purposes).
         </p>
 
-        <p className="font-semibold mb-2">8.4 Cookie Consent</p>
+        <p className="font-semibold mb-2">10.4 Cookie Consent</p>
         <p>
           Your cookie consent preference is stored for 180 days. See our{" "}
           <a href="/cookies" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
@@ -196,7 +261,7 @@ const PrivacyPolicyPage: NextPage = () => {
       </LegalSection>
 
       {/* Section 9: GDPR Rights */}
-      <LegalSection title="9. Your GDPR Rights">
+      <LegalSection title="11. Your GDPR Rights">
         <p className="mb-4">
           Under the GDPR, you have the following rights regarding your personal data:
         </p>
@@ -229,7 +294,7 @@ const PrivacyPolicyPage: NextPage = () => {
       </LegalSection>
 
       {/* Section 10: Cookies */}
-      <LegalSection title="10. Cookies and Tracking">
+      <LegalSection title="12. Cookies and Tracking">
         <p>
           We use only essential cookies required for the site to function. We do not use analytics
           or marketing cookies. For detailed information, see our{" "}
@@ -240,7 +305,7 @@ const PrivacyPolicyPage: NextPage = () => {
       </LegalSection>
 
       {/* Section 11: Security */}
-      <LegalSection title="11. Security Measures">
+      <LegalSection title="13. Security Measures">
         <p className="mb-4">
           We implement appropriate technical and organizational measures to protect your data:
         </p>
@@ -256,7 +321,7 @@ const PrivacyPolicyPage: NextPage = () => {
       </LegalSection>
 
       {/* Section 12: Children */}
-      <LegalSection title="12. Children's Privacy">
+      <LegalSection title="14. Children's Privacy">
         <p>
           Our service is not intended for children under 16 years of age. We do not knowingly
           collect personal information from children under 16. If you are a parent or guardian
@@ -265,7 +330,7 @@ const PrivacyPolicyPage: NextPage = () => {
       </LegalSection>
 
       {/* Section 13: Changes */}
-      <LegalSection title="13. Changes to This Privacy Policy">
+      <LegalSection title="15. Changes to This Privacy Policy">
         <p className="mb-4">
           We may update this privacy policy from time to time. We will notify you of any material
           changes by:
@@ -280,7 +345,7 @@ const PrivacyPolicyPage: NextPage = () => {
       </LegalSection>
 
       {/* Section 14: Contact */}
-      <LegalSection title="14. Contact Us">
+      <LegalSection title="16. Contact Us">
         <p className="mb-4">
           For questions, concerns, or requests regarding this privacy policy or your personal data:
         </p>

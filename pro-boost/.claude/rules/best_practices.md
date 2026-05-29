@@ -1,15 +1,15 @@
 # Pro Boost Best Practices
 
-> **Claude**: Consult this file before making any changes to this project. Always read existing code first.
+> **Claude:** Consult this file before making changes. Always read existing code first.
 
 ## General Principles
 
-- **Use Context7 MCP for all external dependencies** — Before writing or modifying code that uses any library or framework, you MUST query Context7 MCP to fetch current, version-specific documentation. Never assume API behavior from training data.
+- **Use Context7 MCP for all external dependencies** — Query Context7 MCP for current, version-specific documentation before writing/modifying code. Never assume API behavior from training data.
 - **Always read existing code before suggesting changes**
 - Maintain consistency with existing patterns
-- Avoid over-engineering - keep solutions simple
-- Never create unnecessary files - prefer editing existing ones
-- Don't add features beyond what's requested
+- Avoid over-engineering — keep solutions simple
+- Never create unnecessary files — prefer editing existing ones
+- Don't add features beyond requested
 - Security-first mindset (CSP headers, no OWASP vulnerabilities)
 - TypeScript strict mode must be maintained
 
@@ -89,8 +89,7 @@ pro-boost/
 │   ├── utils.ts         # Utility functions (cn)
 │   └── evaluate/        # Resume evaluation utilities
 ├── hooks/               # Custom React hooks
-├── styles/              # Global style overrides
-└── docs/               # Domain documentation
+└── styles/              # Global style overrides
 ```
 
 ---
@@ -446,7 +445,7 @@ class ErrorBoundaryClass extends React.Component<Props, State> {
 
 ### Native Form State Management
 
-The codebase uses native React state for form handling with manual validation:
+Native React state for form handling with manual validation:
 
 ```tsx
 // Native form state management
@@ -687,7 +686,7 @@ export default function RootLayout({ children }) {
 ### Environment Variables
 
 ```bash
-TOGETHER_API_KEY=xxx                          # Together AI (NOT Google)
+LLMBASE_API_KEY=xxx                          # LLMBase API key
 STRIPE_SECRET_KEY=sk_test_...
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
 STRIPE_WEBHOOK_SECRET=whsec_...
@@ -700,11 +699,11 @@ JWT_SECRET=your-random-secret-min-32-chars
 
 ### 3-Step Credit-Based Workflow
 
-The application follows a 3-step process: buy credits → evaluate resume → generate improved resume.
+Application follows 3-step process: buy credits → evaluate resume → generate improved resume.
 
 #### Step 1: Buy Credits
 ```tsx
-// Home page: user selects a credit pack
+// Home page: user selects credit pack
 // 4 packs: Trial (1cr/€2), Starter (3cr/€5.99), Standard (10cr/€17.99), Professional (25cr/€39.99)
 
 // Checkout page: Stripe Elements payment
@@ -761,8 +760,8 @@ const result = await fetch("/api/generate-document", {
 - **Output**: Pure HTML only with inline CSS
 - **No external dependencies**: All styling must be inline
 - **Strict output format**: Enforced via prompts + sanitize-html
-- **Reasoning disabled**: Always pass `{ reasoning: { enabled: false } }` for Qwen structured output
-- **Together AI SDK**: Use `together-ai` package, NOT `@ai-sdk/google` or Vercel AI SDK
+- **Reasoning**: Not needed — `deepseek/deepseek-v4-flash` outputs directly to `message.content`
+- **AI SDK**: Use `openai` package with LLMBase baseURL, NOT `together-ai`, `@ai-sdk/google`, or Vercel AI SDK
 
 ---
 
@@ -775,14 +774,6 @@ const result = await fetch("/api/generate-document", {
 | AI Output | Pure HTML with inline CSS only |
 | Security | CSP headers, no inline scripts |
 | Accessibility | WCAG AA contrast requirements |
-
----
-
-## Documentation Files
-
-- **CLAUDE.md**: Main developer guidance
-- **docs/00-INDEX.md**: Complete project overview
-- **docs/01-08-*.md**: Domain-specific documentation
 
 ---
 

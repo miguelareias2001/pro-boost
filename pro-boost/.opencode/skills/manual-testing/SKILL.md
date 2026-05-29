@@ -15,7 +15,7 @@ This skill provides a comprehensive manual testing methodology for the Pro Boost
 
 ## Project Context
 
-**Pro Boost** is a credit-based SaaS that evaluates and improves resumes using Together AI (Qwen3.5-9B). The consumer journey has three phases: purchase credits → evaluate resume → generate improved resume.
+**Pro Boost** is a credit-based SaaS that evaluates and improves resumes using DeepSeek API (deepseek-v4-flash). The consumer journey has three phases: purchase credits → evaluate resume → generate improved resume.
 
 **Credit Packs:**
 | Pack | Credits | Price | Per-Credit |
@@ -54,7 +54,7 @@ Ensure these are set in `.env.local`:
 ```
 STRIPE_SECRET_KEY=sk_test_...
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
-TOGETHER_API_KEY=...
+DEEPSEEK_API_KEY=...
 JWT_SECRET=your-32-char-secret
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
@@ -291,7 +291,7 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 ### Test 2.6: AI Quota/Error Handling
 
 **Steps:**
-1. Trigger evaluation when Together AI quota is exceeded (simulate by using invalid API key in dev)
+1. Trigger evaluation when DeepSeek quota is exceeded (simulate by using invalid API key in dev)
 2. Or wait for actual quota error in production testing
 
 **Expected Results:**
@@ -333,7 +333,7 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 
 **Expected Results:**
 - Auto-generation starts immediately (progress bar visible)
-- "Gemini AI Powered" label shown (note: uses Together AI internally)
+- Auto-generation starts immediately (progress bar visible)
 - Steps progress: "Generating resume styles..."
 - Files generated count increments
 
@@ -574,8 +574,8 @@ For rapid validation after deployment:
 **Symptom:** Evaluation succeeds but all scores are 0
 
 **Fix:**
-1. Verify `TOGETHER_API_KEY` is valid
-2. Check Together AI account has available credits/quota
+1. Verify `DEEPSEEK_API_KEY` is valid
+2. Check DeepSeek account has available quota
 3. Review server logs for AI API errors
 
 ---

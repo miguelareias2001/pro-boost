@@ -175,12 +175,12 @@ Credits used: 1 of 1 (Trial pack)
 ### Evaluation stuck
 - AI evaluation can take 30-150 seconds
 - Check browser console for errors
-- Verify `TOGETHER_API_KEY` is set in `.env.local`
+- Verify `LLMBASE_API_KEY` is set in `.env.local`
 
 ### Generation stuck
 - AI generation can take 3-30 seconds
 - Check console for errors
-- Verify Together AI API access
+- Verify LLMBase API access
 
 ---
 

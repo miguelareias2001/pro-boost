@@ -182,7 +182,7 @@ describe("Issue #31 — handleApiError: Stripe error detection", () => {
 	})
 
 	it("detects StripeAPIError by duck-typing and returns payment message", async () => {
-		const stripeError = Object.assign(new Error("Stripe API timeout"), {
+		const stripeError = Object.assign(new Error("Stripe API connection error"), {
 			type: "StripeAPIError",
 		})
 		const response = handleApiError(stripeError, "Test")

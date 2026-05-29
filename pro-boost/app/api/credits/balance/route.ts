@@ -1,16 +1,13 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getCreditBalance } from "@/lib/credits"
 import { handleApiError } from "@/lib/errors"
-import { getCreditCookie, clearCreditCookie } from "@/lib/credit-cookie"
+import { clearCreditCookie } from "@/lib/credit-cookie"
 import { logDebug, logInfo, logWarn } from "@/lib/logger"
+import { extractCreditToken } from "@/lib/request-utils"
 
 export async function GET(req: NextRequest) {
 	try {
-		// Read token from HttpOnly cookie (preferred) or Authorization header (fallback for migration)
-		const token = getCreditCookie(req) ?? (() => {
-			const authHeader = req.headers.get("Authorization")
-			return authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null
-		})()
+		const token = extractCreditToken(req)
 
 		// Guard: token required
 		if (!token) {

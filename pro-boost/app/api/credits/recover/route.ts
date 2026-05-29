@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse, connection } from "next/server"
 import { mintCreditToken } from "@/lib/credits"
-import { rateLimit, getClientIp } from "@/lib/rate-limit"
+import { getClientIp } from "@/lib/rate-limit"
 import { acquireMintLock, releaseMintLock } from "@/lib/claim-lock"
 import type { PackId } from "@/lib/pricing"
 import { handleApiError } from "@/lib/errors"
@@ -9,6 +9,8 @@ import { stripe } from "@/lib/stripe"
 import { setCreditCookie } from "@/lib/credit-cookie"
 import { validateCsrfRequest } from "@/lib/csrf-middleware"
 import { logError, logInfo, logWarn, logAudit } from "@/lib/logger"
+import { checkRateLimit, requireStripe, RATE_LIMITS } from "@/lib/request-utils"
+import { atomicStripeClaim } from "@/lib/stripe-credits"
 
 export async function POST(req: NextRequest) {
 	try {
@@ -18,38 +20,27 @@ export async function POST(req: NextRequest) {
 			return NextResponse.json({ error: csrfResult.error }, { status: 403 })
 		}
 
-		// Rate limit by IP — 5 recovery attempts per hour
+		// Rate limit by IP
 		const clientIp = getClientIp(req, { remoteAddress: (connection as any)?.remoteAddress })
-		const { allowed, retryAfterMs } = await rateLimit(
+		const rateLimitResponse = await checkRateLimit(
 			`recover:${clientIp}`,
-			5,
-			60 * 60 * 1000
+			RATE_LIMITS.recover.max,
+			RATE_LIMITS.recover.windowMs,
+			"Too many recovery attempts.",
 		)
-
-		if (!allowed) {
-			const retryAfterSeconds = Math.ceil(retryAfterMs / 1000)
+		if (rateLimitResponse) {
 			logWarn("[recover]", "Rate limited", { clientIp })
-			return NextResponse.json(
-				{ error: `Too many recovery attempts. Please try again in ${retryAfterSeconds} seconds.` },
-				{
-					status: 429,
-					headers: { "Retry-After": String(retryAfterSeconds) },
-				}
-			)
+			return rateLimitResponse
 		}
 
 		// Guard: Stripe must be configured
-		if (!stripe) {
-			return NextResponse.json(
-				{ error: "Payment processing is not configured. Please try again later." },
-				{ status: 500 }
-			)
-		}
+		const stripeResponse = requireStripe()
+		if (stripeResponse) return stripeResponse
 
 		const body = await req.json()
 		const { email, paymentIntentId } = body as { email?: string; paymentIntentId?: string }
 
-		// Guard: valid email format (replaces previous weak includes check)
+		// Guard: valid email format
 		const emailCheck = validateEmail(email)
 		if (!emailCheck.valid) {
 			return NextResponse.json(
@@ -69,7 +60,7 @@ export async function POST(req: NextRequest) {
 		logInfo("[recover]", "Credit recovery requested", { paymentIntentId })
 
 		// Retrieve the specific PaymentIntent from Stripe
-		const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId)
+		const paymentIntent = await stripe!.paymentIntents.retrieve(paymentIntentId)
 
 		// Guard: payment must have succeeded
 		if (paymentIntent.status !== "succeeded") {
@@ -99,7 +90,6 @@ export async function POST(req: NextRequest) {
 		}
 
 		// If token was never minted (edge case: confirm endpoint wasn't called), mint it now
-		// Uses the same three-phase atomic claim pattern as confirm endpoint
 		const minted = paymentIntent.metadata.token_minted
 		const wasStuck = minted?.startsWith("claiming:")
 		if (minted !== "true") {
@@ -125,14 +115,9 @@ export async function POST(req: NextRequest) {
 
 			try {
 				// Phase 2: Atomic claim via Stripe CAS
-				const claimId = crypto.randomUUID()
-				await stripe.paymentIntents.update(paymentIntentId, {
-					metadata: { token_minted: `claiming:${claimId}` },
-				})
+				const claim = await atomicStripeClaim(paymentIntentId)
 
-				const claimed = await stripe.paymentIntents.retrieve(paymentIntentId)
-
-				if (claimed.metadata.token_minted !== `claiming:${claimId}`) {
+				if (!claim.won) {
 					return NextResponse.json(
 						{ error: "Credits already claimed for this purchase." },
 						{ status: 409 }
@@ -140,6 +125,7 @@ export async function POST(req: NextRequest) {
 				}
 
 				// Phase 3: Mint FIRST, then finalize (correct ordering)
+				const claimed = claim.paymentIntent!
 				const creditToken = await mintCreditToken({
 					purchaseId: claimed.id,
 					email: normalizedEmail,
@@ -148,7 +134,7 @@ export async function POST(req: NextRequest) {
 					creditsUsed: 0,
 				})
 
-				await stripe.paymentIntents.update(paymentIntentId, {
+				await stripe!.paymentIntents.update(paymentIntentId, {
 					metadata: { token_minted: "true", credit_token: creditToken },
 				})
 
@@ -209,7 +195,7 @@ export async function POST(req: NextRequest) {
 		})
 
 		// Update Stripe metadata with fresh token for recovery consistency
-		await stripe.paymentIntents.update(paymentIntentId, {
+		await stripe!.paymentIntents.update(paymentIntentId, {
 			metadata: {
 				...paymentIntent.metadata,
 				token_minted: "true",

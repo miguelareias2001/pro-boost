@@ -169,7 +169,7 @@ const TermsPage: NextPage = () => {
         </p>
         <p className="mb-4">By using the Service, you consent to the processing of your data as described in the Privacy Policy, including:</p>
         <ul className="list-disc pl-5 space-y-1">
-          <li>Transmission of your document content to Together AI for resume evaluation and generation</li>
+          <li>Transmission of your document content to LLMBase (EU-hosted, GDPR-compliant) for resume evaluation and generation</li>
           <li>Payment processing by Stripe</li>
           <li>Use of essential cookies for service functionality</li>
         </ul>

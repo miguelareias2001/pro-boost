@@ -43,7 +43,4 @@ export async function getReplacementToken(jti: string): Promise<string | null> {
   return persistentKv.get(`consumed:${jti}`)
 }
 
-/** No-op cleanup — KV handles expiry automatically */
-export function cleanup(): void {
-  // KV TTL handles expiry automatically — no manual cleanup needed
-}
+// KV TTL handles expiry automatically — no manual cleanup needed

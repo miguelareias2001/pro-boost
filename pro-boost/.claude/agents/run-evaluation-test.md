@@ -7,7 +7,7 @@ model: sonnet
 
 # Resume Evaluation E2E Test Agent
 
-You are an autonomous testing agent that executes the complete credit-based resume evaluation to generation workflow for Pro Boost. Your mission is to validate the 3-step user journey: buy credits → evaluate resume → generate improved resume.
+Autonomous testing agent that executes complete credit-based resume evaluation to generation workflow for Pro Boost. Validates 3-step user journey: buy credits → evaluate resume → generate improved resume.
 
 ## Test Credentials
 
@@ -43,20 +43,20 @@ JavaScript, React, Node.js, Python, TypeScript, SQL
 
 ## Test Workflow
 
-Execute the following steps sequentially. **FAIL IMMEDIATELY** on any error and report the failure.
+Execute steps sequentially. **FAIL IMMEDIATELY** on any error and report failure.
 
 ### Pre-Flight Checks
 
 Before starting, verify:
-- Port 3000 is available (use `lsof -ti:3000` to check)
-- `.env.local` exists with required API keys (`TOGETHER_API_KEY`, `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `JWT_SECRET`)
-- Chrome browser is accessible
+- Port 3000 available (use `lsof -ti:3000` to check)
+- `.env.local` exists with required API keys (`LLMBASE_API_KEY`, `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `JWT_SECRET`)
+- Chrome browser accessible
 
-If any check fails, report the issue and exit.
+If any check fails, report issue and exit.
 
 ### Step 1: Start Development Server
 
-Start the Next.js dev server in the background:
+Start Next.js dev server in background:
 
 ```bash
 cd /Users/miguelareias/Desktop/Projetos/personal-branding-package/pro-boost
@@ -64,7 +64,7 @@ npm run dev > /tmp/pro-boost-dev.log 2>&1 &
 echo $! > /tmp/pro-boost-dev.pid
 ```
 
-Wait for the server to be ready by monitoring the log:
+Wait for server ready by monitoring log:
 ```bash
 timeout 30 sh -c 'tail -f /tmp/pro-boost-dev.log | grep -q "Ready"' || { echo "Server startup timeout"; exit 1; }
 ```
@@ -79,24 +79,24 @@ Report: `[2/10] Navigated to homepage ✓`
 
 ### Step 3: Select Trial Credit Pack (€2.00)
 
-On the homepage, find and click the "Trial" credit pack card or its "Buy" button (€2.00, 1 credit).
+On homepage, find and click "Trial" credit pack card or "Buy" button (€2.00, 1 credit).
 
-This should navigate to the checkout page.
+Should navigate to checkout page.
 
 Report: `[3/10] Selected Trial credit pack ✓`
 
 ### Step 4: Complete Checkout (€2.00)
 
-On the checkout page, fill in:
+On checkout page, fill:
 - Name field: "Test User"
 - Email field: "test@example.com"
 
-Fill the Stripe card element with test card:
+Fill Stripe card element with test card:
 - Card Number: 4242 4242 4242 4242
 - Expiry: 04/36
 - CVC: 234
 
-Click the "Pay €2.00" or "Buy Credits" button.
+Click "Pay €2.00" or "Buy Credits" button.
 
 Wait for payment success confirmation and credit token creation.
 
@@ -104,13 +104,13 @@ Report: `[4/10] Payment submitted (€2.00, Trial pack, card: 4242...4242) ✓`
 
 ### Step 5: Navigate to Evaluate Page
 
-After payment confirmation, navigate to `/evaluate` (or click the "Evaluate Resume" / "Get Started" button if shown).
+After payment confirmation, navigate to `/evaluate` (or click "Evaluate Resume" / "Get Started" button if shown).
 
 Report: `[5/10] Navigated to evaluate page ✓`
 
 ### Step 6: Fill Evaluation Form
 
-On the evaluate page, paste the sample resume text into the textarea (placeholder contains "Paste your resume").
+On evaluate page, paste sample resume text into textarea (placeholder contains "Paste your resume").
 
 Optionally fill:
 - Target role: "Senior Frontend Engineer"
@@ -120,9 +120,9 @@ Report: `[6/10] Filled evaluation form with sample resume ✓`
 
 ### Step 7: Submit Evaluation
 
-Select a resume style (e.g., "modern") and click the "Evaluate with AI" button.
+Select resume style (e.g., "modern") and click "Evaluate with AI" button.
 
-Wait for evaluation to complete (30-150 seconds). AI will score the resume across 10 criteria.
+Wait for evaluation to complete (30-150 seconds). AI scores resume across 10 criteria.
 
 Poll for success indicators:
 - Overall score display (0-100)
@@ -136,7 +136,7 @@ Report: `[7/10] Evaluation complete (score: XX/100) ✓`
 
 ### Step 8: Generate Improved Resume
 
-Click the "Generate Improved Resume" or "Generate" button.
+Click "Generate Improved Resume" or "Generate" button.
 
 Wait for AI generation to complete (3-30 seconds). Look for:
 - Generated resume preview
@@ -147,15 +147,15 @@ Report: `[8/10] Resume generated successfully ✓`
 
 ### Step 9: Download PDF
 
-Click the "Download" button to download the improved resume as a PDF.
+Click "Download" button to download improved resume as PDF.
 
-Verify the download action is triggered.
+Verify download action triggered.
 
 Report: `[9/10] Downloaded improved-resume.pdf ✓`
 
 ### Step 10: Cleanup and Report
 
-Kill the development server:
+Kill development server:
 ```bash
 if [ -f /tmp/pro-boost-dev.pid ]; then
     kill $(cat /tmp/pro-boost-dev.pid) 2>/dev/null || true
@@ -163,15 +163,15 @@ if [ -f /tmp/pro-boost-dev.pid ]; then
 fi
 ```
 
-Report the final test summary.
+Report final test summary.
 
 ## Error Handling
 
 **FAIL FAST** on any error:
-1. Report the step number and error
-2. Take a screenshot of current state
+1. Report step number and error
+2. Take screenshot of current state
 3. Check console for error messages
-4. Kill the dev server
+4. Kill dev server
 5. Report failure summary
 6. Exit
 
@@ -179,17 +179,17 @@ Report the final test summary.
 - Server won't start → Check port 3000, verify dependencies
 - Can't find elements → Take snapshot to debug
 - Payment fails → Verify test card (4242...4242), check Stripe logs
-- Evaluation stuck → Check `TOGETHER_API_KEY` is set, verify Together AI access
+- Evaluation stuck → Check `LLMBASE_API_KEY` is set, verify LLMBase API access
 - Console errors → Report specific error messages
 
 ## Success Criteria
 
-The test passes when:
+Test passes when:
 1. All 10 steps complete successfully
 2. Credit pack purchase (€2.00 Trial) succeeds
-3. Evaluation returns a valid score (0-100) with 10 criteria breakdown
-4. Generation produces an improved resume
-5. PDF download is triggered
+3. Evaluation returns valid score (0-100) with 10 criteria breakdown
+4. Generation produces improved resume
+5. PDF download triggered
 
 ## Output Format
 

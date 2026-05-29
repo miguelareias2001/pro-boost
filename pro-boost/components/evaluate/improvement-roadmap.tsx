@@ -45,7 +45,7 @@ export function ImprovementRoadmap({ items }: ImprovementRoadmapProps) {
               PRIORITY_STYLES[item.priority]
             )}
           >
-            {item.priority.charAt(0).toUpperCase() + item.priority.slice(1)}
+            {item.priority ? item.priority.charAt(0).toUpperCase() + item.priority.slice(1) : "Unknown"}
           </span>
           <div className="min-w-0">
             <p className="font-medium text-sm">{item.area}</p>

@@ -1,17 +1,18 @@
 import { extractTextFromFile } from "@/lib/extract-text"
 import { verifyCreditToken, useCredit, getReplacementCreditToken, refreshCreditToken, mintCreditToken, type CreditPayload } from "@/lib/credits"
-import { setCreditCookie, getCreditCookie, clearCreditCookie } from "@/lib/credit-cookie"
+import { setCreditCookie, clearCreditCookie } from "@/lib/credit-cookie"
 import { backupCreditUsage, getStripeTokenState } from "@/lib/stripe-credits"
-import { handleApiError, PaymentError } from "@/lib/errors"
+import { handleApiError } from "@/lib/errors"
 import { logError, logWarn, logInfo } from "@/lib/logger"
 import { evaluateResumeText } from "@/lib/evaluate/engine"
 import { validateCsrfRequest } from "@/lib/csrf-middleware"
+import { extractCreditToken } from "@/lib/request-utils"
 
 import { type NextRequest, NextResponse } from "next/server"
 import type { EvaluateResumeRequest } from "@/lib/types"
 
 export const runtime = "nodejs"
-export const maxDuration = 300 // 5 minutes for Vercel/serverless
+export const maxDuration = 120 // 2 minutes — single call should be faster
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   let creditToken: string | undefined
@@ -23,10 +24,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     // --- Credit verification ---
-    creditToken = getCreditCookie(req) ?? (() => {
-      const authHeader = req.headers.get("Authorization")
-      return authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : undefined
-    })()
+    creditToken = extractCreditToken(req) ?? undefined
 
     if (!creditToken) {
       const response = NextResponse.json({ error: "Credit token required. Please purchase credits to continue." }, { status: 401 })
@@ -53,8 +51,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const targetRole = formData.get("targetRole") as string | undefined
     const seniority = formData.get("seniority") as EvaluateResumeRequest["seniority"] | undefined
 
-    if (!process.env.TOGETHER_API_KEY) {
-      return NextResponse.json({ error: "Together AI API key not configured" }, { status: 500 })
+    if (!process.env.LLMBASE_API_KEY) {
+      return NextResponse.json({ error: "LLMBase API key not configured" }, { status: 500 })
     }
 
     // --- Extract resume text (file upload or paste) ---
@@ -101,36 +99,27 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const creditResult = await useCredit(creditToken)
       newToken = creditResult.newToken
 
-      // Await Stripe backup so metadata is authoritative before response.
-      // Uses resolvedCreditsUsed from useCredit() (Stripe cross-checked) to prevent stale writes.
-      try {
-        const newPayload = await verifyCreditToken(newToken)
-        const backupResult = await backupCreditUsage(
-          creditPayload.purchaseId,
-          creditResult.resolvedCreditsUsed + 1,
-          creditPayload.packId,
-          creditPayload.creditsTotal,
-          creditPayload.email,
-          newPayload.jti,
-        )
-        if (!backupResult.ok) {
-          logWarn("[evaluate]", `Stripe backup skipped for PI ${creditPayload.purchaseId}`)
-        }
-      } catch (backupError) {
-        // Stripe backup failed — credit WAS consumed, but backup didn't persist.
-        // Log prominently for manual reconciliation; still return the evaluation.
-        if (backupError instanceof PaymentError) {
-          logError(
-            "[evaluate]",
-            `Stripe backup failed for PI ${creditPayload.purchaseId}. Manual reconciliation may be needed.`,
-            backupError
+      // Fire Stripe backup async — non-critical metadata, don't block the response.
+      // Credit is already consumed (newToken is valid); backup is only for reconciliation.
+      verifyCreditToken(newToken)
+        .then((newPayload) =>
+          backupCreditUsage(
+            creditPayload.purchaseId,
+            creditResult.resolvedCreditsUsed + 1,
+            creditPayload.packId,
+            creditPayload.creditsTotal,
+            creditPayload.email,
+            newPayload.jti,
           )
-        } else {
-          logError("[evaluate]", "Unexpected error during backup:", backupError)
-        }
-        // Intentionally continue — the credit was consumed (newToken is valid),
-        // only the Stripe metadata backup failed.
-      }
+        )
+        .then((backupResult) => {
+          if (!backupResult.ok) {
+            logWarn("[evaluate]", `Stripe backup skipped for PI ${creditPayload.purchaseId}`)
+          }
+        })
+        .catch((backupError) => {
+          logError("[evaluate]", `Stripe backup failed for PI ${creditPayload.purchaseId} (non-fatal)`, backupError)
+        })
     } catch (creditError) {
       // Credit consumption failed (e.g., race condition, stale KV after restart, previous attempt consumed credit)
       // The evaluation succeeded — try multiple recovery strategies before giving up
@@ -189,6 +178,27 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     setCreditCookie(req, nextResponse, newToken)
     return nextResponse
   } catch (error) {
+    // Log detailed error for debugging
+    console.error("[evaluate-resume] ERROR TYPE:", error?.constructor?.name)
+    console.error("[evaluate-resume] DETAILED ERROR:", error)
+    console.error("[evaluate-resume] ERROR MESSAGE:", error instanceof Error ? error.message : String(error))
+    console.error("[evaluate-resume] ERROR KEYS:", error ? Object.keys(error) : 'none')
+
+    // Write to file for post-mortem
+    try {
+      const fs = await import('fs')
+      const logFile = '/tmp/evaluate-error.log'
+      const errorData = {
+        timestamp: new Date().toISOString(),
+        type: error?.constructor?.name,
+        message: error instanceof Error ? error.message : String(error),
+        fullError: String(error),
+        keys: error ? Object.keys(error) : 'none',
+        stack: error instanceof Error ? error.stack : undefined,
+      }
+      fs.appendFileSync(logFile, JSON.stringify(errorData, null, 2) + '\n')
+    } catch {}
+
     return handleApiError(error, "Resume evaluation")
   }
 }

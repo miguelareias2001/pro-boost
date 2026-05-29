@@ -35,6 +35,10 @@ export function CreditBalance() {
 
 	useEffect(() => {
 		fetchBalance()
+
+		const handleBalanceChange = () => fetchBalance()
+		window.addEventListener("credit:balance-changed", handleBalanceChange)
+		return () => window.removeEventListener("credit:balance-changed", handleBalanceChange)
 	}, [fetchBalance])
 
 	if (loading) {

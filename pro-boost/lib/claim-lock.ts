@@ -30,7 +30,4 @@ export async function releaseMintLock(paymentIntentId: string): Promise<void> {
   await persistentKv.del(`lock:${paymentIntentId}`)
 }
 
-/** No-op — KV TTL handles stale lock cleanup automatically */
-export function cleanupStaleLocks(): void {
-  // KV TTL handles expiry automatically — no manual cleanup needed
-}
+// KV TTL handles stale lock cleanup automatically

@@ -1,49 +1,71 @@
 /**
- * Vercel KV client wrapper with circuit-breaker fallback
+ * Railway Redis client wrapper with circuit-breaker fallback
  *
  * Provides persistent state storage for serverless environments.
- * Falls back to in-memory Maps when KV is unavailable (dev or outage).
+ * Falls back to in-memory Maps when Redis is unavailable (dev or outage).
  */
 
-import { kv } from "@vercel/kv"
+import Redis from "ioredis"
 import { logWarn, logError } from "./logger"
 
-/** Track whether KV is available */
-let kvAvailable: boolean | null = null
+/** Track whether Redis is available */
+let redisAvailable: boolean | null = null
 let lastCheck = 0
 const CHECK_INTERVAL = 30_000 // re-check every 30s
+
+/** Singleton Redis client */
+let redisClient: Redis | null = null
+
+function getRedis(): Redis {
+	if (!redisClient) {
+		const url = process.env.REDIS_URL
+		if (!url) {
+			throw new Error("REDIS_URL not set — Railway Redis plugin required")
+		}
+		redisClient = new Redis(url, {
+			maxRetriesPerRequest: 3,
+			retryStrategy: (times) => Math.min(times * 50, 2000),
+			enableReadyCheck: true,
+		})
+
+		redisClient.on("error", (err) => {
+			logError("[kv]", "Redis connection error", { message: err.message })
+		})
+	}
+	return redisClient
+}
+
+async function isRedisAvailable(): Promise<boolean> {
+	const now = Date.now()
+	if (redisAvailable !== null && now - lastCheck < CHECK_INTERVAL) {
+		return redisAvailable
+	}
+
+	try {
+		await getRedis().ping()
+		redisAvailable = true
+	} catch {
+		redisAvailable = false
+		logWarn("[kv]", "Unavailable — using in-memory fallback. State will NOT persist across instances.")
+	}
+	lastCheck = now
+	return redisAvailable
+}
 
 /**
  * In-memory fallback stores.
  *
- * ⚠️ SECURITY TRADE-OFF: When KV is unavailable, the in-memory fallback
+ * ⚠️ SECURITY TRADE-OFF: When Redis is unavailable, the in-memory fallback
  * is per-process — each serverless instance maintains its own isolated Map.
  * This means token deduplication (consumed-tokens) and rate limiting are
  * only effective within a single instance. Cross-instance replay attacks
- * and rate limit bypasses become possible during KV outages.
+ * and rate limit bypasses become possible during Redis outages.
  *
  * This is an accepted trade-off: graceful degradation (app stays functional)
- * is preferred over hard failure (all requests rejected). The KV circuit
+ * is preferred over hard failure (all requests rejected). The Redis circuit
  * breaker re-checks availability every 30 seconds and recovers automatically.
  */
 const memoryFallback = new Map<string, { value: string; expiresAt?: number }>()
-
-async function isKvAvailable(): Promise<boolean> {
-	const now = Date.now()
-	if (kvAvailable !== null && now - lastCheck < CHECK_INTERVAL) {
-		return kvAvailable
-	}
-
-	try {
-		await kv.ping()
-		kvAvailable = true
-	} catch {
-		kvAvailable = false
-		logWarn("[kv]", "Unavailable — using in-memory fallback. State will NOT persist across instances.")
-	}
-	lastCheck = now
-	return kvAvailable
-}
 
 /** Clean up expired in-memory fallback entries */
 function cleanupMemory() {
@@ -58,8 +80,8 @@ function cleanupMemory() {
 export const persistentKv = {
 	/** Atomic increment — returns the new value */
 	async incr(key: string): Promise<number> {
-		if (await isKvAvailable()) {
-			return kv.incr(key) as Promise<number>
+		if (await isRedisAvailable()) {
+			return getRedis().incr(key) as Promise<number>
 		}
 		// Fallback: in-memory increment
 		cleanupMemory()
@@ -71,9 +93,9 @@ export const persistentKv = {
 
 	/** Set expiry on a key (seconds) */
 	async expire(key: string, seconds: number): Promise<boolean> {
-		if (await isKvAvailable()) {
-			const result = await kv.expire(key, seconds)
-			return typeof result === "boolean" ? result : result === 1
+		if (await isRedisAvailable()) {
+			const result = await getRedis().expire(key, seconds)
+			return result === 1
 		}
 		// Fallback: track expiry in memory
 		const entry = memoryFallback.get(key)
@@ -85,9 +107,9 @@ export const persistentKv = {
 
 	/** Set if not exists — returns true if set, false if already existed */
 	async setnx(key: string, value: string): Promise<boolean> {
-		if (await isKvAvailable()) {
-			const result = await kv.setnx(key, value)
-			return result === 1
+		if (await isRedisAvailable()) {
+			const result = await getRedis().set(key, value, "NX")
+			return result === "OK"
 		}
 		// Fallback
 		cleanupMemory()
@@ -98,8 +120,8 @@ export const persistentKv = {
 
 	/** Atomic set-if-not-exists with TTL — single command, no race window */
 	async setnxex(key: string, value: string, ttlSeconds: number): Promise<boolean> {
-		if (await isKvAvailable()) {
-			const result = await kv.set(key, value, { nx: true, ex: ttlSeconds })
+		if (await isRedisAvailable()) {
+			const result = await getRedis().set(key, value, "EX", ttlSeconds, "NX")
 			return result === "OK"
 		}
 		// Fallback: single JS operation is atomic in single-threaded model
@@ -111,8 +133,8 @@ export const persistentKv = {
 
 	/** Check if key exists — returns 1 if exists, 0 if not */
 	async exists(key: string): Promise<number> {
-		if (await isKvAvailable()) {
-			return kv.exists(key)
+		if (await isRedisAvailable()) {
+			return getRedis().exists(key)
 		}
 		cleanupMemory()
 		return memoryFallback.has(key) ? 1 : 0
@@ -120,8 +142,8 @@ export const persistentKv = {
 
 	/** Get value for a key */
 	async get(key: string): Promise<string | null> {
-		if (await isKvAvailable()) {
-			return kv.get<string>(key)
+		if (await isRedisAvailable()) {
+			return getRedis().get(key)
 		}
 		cleanupMemory()
 		return memoryFallback.get(key)?.value ?? null
@@ -129,8 +151,8 @@ export const persistentKv = {
 
 	/** Delete a key */
 	async del(key: string): Promise<number> {
-		if (await isKvAvailable()) {
-			return kv.del(key)
+		if (await isRedisAvailable()) {
+			return getRedis().del(key)
 		}
 		return memoryFallback.delete(key) ? 1 : 0
 	},

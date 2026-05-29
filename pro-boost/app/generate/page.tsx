@@ -30,6 +30,7 @@ import {
 	Circle,
 	Play,
 	Home,
+	FileEdit,
 } from "lucide-react"
 import type { GeneratedFile, GenerateDocumentResponse, ResumeWorkflowAttempt, EnhancedEvaluateResumeResponse } from "@/lib/types"
 import { loadEvaluationSummary, type EvaluationSummary } from "@/lib/evaluate/summary"
@@ -215,6 +216,16 @@ export default function GeneratePage() {
 			.catch(() => {})
 	}, [router])
 
+		// Redirect to evaluate if no form data (direct navigation)
+		useEffect(() => {
+			const timer = setTimeout(() => {
+				if (!formData && !isGenerating) {
+					router.push("/evaluate")
+				}
+			}, 1500)
+			return () => clearTimeout(timer)
+		}, [formData, isGenerating, router])
+
 	// Advance generation stages on a timer while waiting for the API response
 	useEffect(() => {
 		if (!isGenerating) return
@@ -354,9 +365,10 @@ export default function GeneratePage() {
 
 	useEffect(() => {
 		if (formData && csrfToken && !generationStartedRef.current) {
-			// Don't auto-start — wait for user to click "Start Generation"
+			generationStartedRef.current = true
+			startGeneration()
 		}
-	}, [formData, csrfToken])
+	}, [formData, csrfToken, startGeneration])
 
 	const handleStartGeneration = () => {
 		if (generationStartedRef.current) return
@@ -430,6 +442,12 @@ export default function GeneratePage() {
 		router.push("/evaluate?reEvaluate=true")
 	}
 
+		const handleEditAndRegenerate = () => {
+			if (evaluationContext) {
+				sessionStorage.setItem("evaluation_summary", JSON.stringify(evaluationContext))
+			}
+			router.push("/form")
+		}
 	return (
 		<div className="min-h-screen bg-gradient-to-br from-background via-primary/5 to-background">
 			<div className="container mx-auto px-4 py-8 md:py-12 max-w-5xl">
@@ -451,6 +469,9 @@ export default function GeneratePage() {
 						: "Our AI is crafting your optimized resume based on evaluation feedback"
 					}
 				</p>
+
+				{/* AI Transparency Notice */}
+				<AiTransparencyNotice variant="banner" className="mb-6" />
 
 				{/* Evaluation Context Card */}
 				{evaluationContext && (
@@ -509,36 +530,6 @@ export default function GeneratePage() {
 					</Card>
 				)}
 
-				{/* Ready to Start Card */}
-				{generationStage === "ready" && !error && (
-					<Card className="mb-6 rounded-xl border bg-card animate-scaleIn">
-						<CardContent className="pt-6 pb-6">
-							<div className="text-center space-y-4">
-								<div className="flex justify-center">
-									<div className="bg-primary/10 p-4 rounded-full">
-										<Sparkles className="h-8 w-8 text-primary" />
-									</div>
-								</div>
-								<div>
-									<h3 className="text-lg font-semibold mb-1">Ready to generate?</h3>
-									<p className="text-sm text-muted-foreground">
-										One optimized resume will be generated based on your evaluation feedback.
-									</p>
-								</div>
-								<p className="text-xs text-muted-foreground">Usually takes 30–90 seconds</p>
-								<Button
-									onClick={handleStartGeneration}
-									disabled={!isReadyToStart}
-									size="lg"
-									className="mt-2"
-								>
-									<Play className="mr-2 h-4 w-4" />
-									Start Generation
-								</Button>
-							</div>
-						</CardContent>
-					</Card>
-				)}
 
 				{/* Generation Progress Section */}
 				{isGenerating && (
@@ -622,6 +613,9 @@ export default function GeneratePage() {
 					</div>
 				)}
 
+				{/* AI Transparency Notice - Delivery Disclosure */}
+				<AiTransparencyNotice variant="banner" className="mb-6" />
+
 				{/* Generated Files Grid */}
 				{generatedFiles.length > 0 && (
 					<div className="grid md:grid-cols-2 gap-4 mb-6">
@@ -687,7 +681,10 @@ export default function GeneratePage() {
 									<Download className="h-4 w-4 mr-2" />
 									{isExporting ? "Exporting…" : "Download All"}
 								</Button>
-								<Button variant="outline" onClick={() => router.push("/evaluate")}>
+							<Button variant="outline" onClick={handleEditAndRegenerate}>
+								<FileEdit className="h-4 w-4 mr-2" />
+								Edit Data & Regenerate
+							</Button>								<Button variant="outline" onClick={() => router.push("/evaluate")}>
 									<RefreshCw className="h-4 w-4 mr-2" />
 									New Evaluation
 								</Button>

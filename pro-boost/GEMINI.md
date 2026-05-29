@@ -4,9 +4,9 @@ Configuration for Google Gemini AI assistant when working on this repository.
 
 ## Project Overview
 
-**Pro Boost — AI Resume Optimizer** is a credit-based SaaS application that evaluates and improves resumes using Together AI (Qwen/Qwen3.5-9B). Users purchase credit packs via Stripe, spend one credit per evaluation + generation cycle, and receive scored feedback plus an improved resume. Only resumes — no business cards, no email signatures.
+**Pro Boost — AI Resume Optimizer** is a credit-based SaaS application that evaluates and improves resumes using LLMBase API (deepseek/deepseek-v4-flash). Users purchase credit packs via Stripe, spend one credit per evaluation + generation cycle, and receive scored feedback plus an improved resume. Only resumes — no business cards, no email signatures.
 
-**AI Provider:** Together AI (`together-ai` SDK), model `Qwen/Qwen3.5-9B`. Not Google Gemini. Not OpenAI.
+**AI Provider:** **LLMBase.ai** (LLMBase GmbH, Germany — EU-only servers, GDPR-compliant). OpenAI-SDK-compatible at `https://api.llmbase.ai/v1`. Model: `deepseek/deepseek-v4-flash` routed via LLMBase. Not direct DeepSeek. Not Google Gemini. Not Together AI.
 
 ## Tech Stack
 
@@ -15,7 +15,7 @@ Configuration for Google Gemini AI assistant when working on this repository.
 | Framework | Next.js (App Router) | ^15.5.14 |
 | Language | TypeScript (strict) | ^5.9.3 |
 | React | React + React DOM | ^18.3.1 |
-| AI | together-ai | ^0.39.0 |
+| AI | openai (LLMBase-compatible) | ^4.104.0 |
 | Payments | stripe | ^22.0.0 |
 | JWT | jose | ^6.2.2 |
 | Validation | zod | ^3.25.76 |
@@ -92,7 +92,7 @@ docs/             — Domain-specific documentation (11 files)
 
 | File | Purpose |
 |------|---------|
-| `lib/together-client.ts` | Together AI client singleton, `GENERATION_MODEL`, `EVALUATION_MODEL`, `REASONING_DISABLED` |
+| `lib/ai-client.ts` | LLMBase client singleton, `GENERATION_MODEL`, `EVALUATION_MODEL`, `chatWithLogging` |
 | `lib/pricing.ts` | `CREDIT_PACKS` config, `euroToCents()`, `formatPrice()`, `getPackPriceInCents()` |
 | `lib/credits.ts` | `mintCreditToken()`, `verifyCreditToken()`, `useCredit()`, `getCreditBalance()` — JWT credit lifecycle |
 | `lib/credit-cookie.ts` | `__Host-credit-token` cookie: `setCreditCookie()`, `getCreditCookie()`, `clearCreditCookie()` |
@@ -157,7 +157,7 @@ interface CreditPayload {
 ## Environment Variables
 
 ### Required
-- `TOGETHER_API_KEY` — Together AI API key
+- `LLMBASE_API_KEY` — LLMBase API key
 - `STRIPE_SECRET_KEY` — Stripe server-side key
 - `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — Stripe client-side key
 - `STRIPE_WEBHOOK_SECRET` — Stripe webhook signing secret
@@ -166,7 +166,7 @@ interface CreditPayload {
 ### Optional
 - `TURNSTILE_SECRET_KEY` / `NEXT_PUBLIC_TURNSTILE_SITE_KEY` — CAPTCHA
 - `CRON_SECRET` — Protects cron cleanup endpoint
-- `TOGETHER_MODEL_GENERATION` / `TOGETHER_MODEL_EVALUATION` — Model overrides
+- `LLMBASE_MODEL_GENERATION` / `LLMBASE_MODEL_EVALUATION` — Model overrides (default: `deepseek/deepseek-v4-flash`)
 - `NEXT_PUBLIC_APP_URL` — Public URL for redirects
 - `NODE_ENV` — development | production | test
 - `ENABLE_DEBUG_LOGGING` — Verbose logs
@@ -197,8 +197,7 @@ npm test           # Run test suite (__tests__/*.test.ts via tsx)
 - If KV is unavailable, the system degrades gracefully (in-memory maps, Stripe cross-check)
 
 ### AI Model Calls
-- Use `REASONING_DISABLED` option when calling Qwen for structured JSON/HTML output
-- Qwen3.5 is a hybrid reasoning model — without disabling reasoning, output goes to `message.reasoning` instead of `message.content`
+- LLMBase always returns content in `message.content` — no reasoning toggle needed
 - Always sanitize AI HTML output through `sanitize-html` with `SANITIZE_CONFIG`
 
 ### Stripe Integration
@@ -217,7 +216,7 @@ npm test           # Run test suite (__tests__/*.test.ts via tsx)
 
 ## Key Gotchas
 
-1. **Qwen reasoning mode:** Always pass `REASONING_DISABLED` for structured output — otherwise response lands in `message.reasoning`, not `message.content`
+1. **LLMBase output:** Content always lands in `message.content` — no reasoning toggle needed
 2. **Stripe amounts in cents:** €5.99 = 599 (use `euroToCents()`)
 3. **JWT race conditions:** Two concurrent requests with the same JWT → `useCredit()` detects JTI replay and returns the winning request's replacement token
 4. **KV cold starts:** Vercel KV may be empty after cold start; `getStripeTokenState()` cross-checks Stripe metadata as fallback

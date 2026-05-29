@@ -246,8 +246,8 @@ const TermosPage: NextPage = () => {
         </p>
         <ul className="list-disc pl-5 space-y-1">
           <li>
-            Transmissão do conteúdo do seu documento à Together AI para avaliação
-            e geração do currículo
+            Transmissão do conteúdo do seu documento à LLMBase (alojada na UE, conforme RGPD)
+            para avaliação e geração do currículo
           </li>
           <li>Processamento de pagamentos pela Stripe</li>
           <li>Utilização de cookies essenciais para a funcionalidade do serviço</li>

@@ -15,12 +15,7 @@
 
 export const CSRF_HEADER_NAME = "x-csrf-token"
 
-/** Returns true when the request is HTTPS (direct or behind a proxy). */
-function isHttpsRequest(request: Request): boolean {
-  const proto = request.headers.get("x-forwarded-proto")
-  if (proto) return proto === "https"
-  return request.url.startsWith("https://")
-}
+import { isHttpsRequest } from "./request-utils"
 
 /**
  * Cookie name is request-aware:
@@ -59,8 +54,9 @@ export function generateCsrfToken(): string {
  * Returns true if both strings are equal length and content.
  *
  * Uses manual XOR comparison (Web Crypto compatible, no Node.js imports needed).
+ * Internal use only — API routes should use validateCsrfRequest() from csrf-middleware.ts.
  */
-export function validateCsrfToken(cookieValue: string | null, headerValue: string | null): boolean {
+function validateCsrfToken(cookieValue: string | null, headerValue: string | null): boolean {
   if (!cookieValue || !headerValue) return false
   if (cookieValue.length !== headerValue.length) return false
 

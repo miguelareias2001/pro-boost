@@ -3,11 +3,12 @@ import type { GenerateDocumentRequest } from "@/lib/types"
 import { verifyCreditToken } from "@/lib/credits"
 import { getStripeCreditsUsed } from "@/lib/stripe-credits"
 import { handleApiError } from "@/lib/errors"
-import { getCreditCookie, clearCreditCookie } from "@/lib/credit-cookie"
+import { clearCreditCookie } from "@/lib/credit-cookie"
 import { validateCsrfRequest } from "@/lib/csrf-middleware"
 import { runResumeImprovementWorkflow } from "@/lib/workflow/resume-workflow"
 import { generateResumeHtml } from "@/lib/workflow/resume-generation"
 import { logInfo, logWarn } from "@/lib/logger"
+import { extractCreditToken } from "@/lib/request-utils"
 
 export const runtime = "nodejs"
 export const maxDuration = 300 // 5 minutes for Vercel/serverless
@@ -21,11 +22,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     // --- Credit verification (credit already consumed at evaluation time) ---
-    // Read token from HttpOnly cookie (preferred) or Authorization header (fallback for migration)
-    const creditToken = getCreditCookie(req) ?? (() => {
-      const authHeader = req.headers.get("Authorization")
-      return authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null
-    })()
+    const creditToken = extractCreditToken(req)
 
     if (!creditToken) {
       logWarn("[generate]", "No credit token provided")
@@ -65,9 +62,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     const { formData, evaluationContext }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
 
+    // Extract language from evaluation context (detected during resume evaluation)
+    const language = evaluationContext?.detectedLanguage || "en"
+
     // Validate required environment variable
-    if (!process.env.TOGETHER_API_KEY) {
-      return NextResponse.json({ error: "Together AI API key not configured" }, { status: 500 })
+    if (!process.env.LLMBASE_API_KEY) {
+      return NextResponse.json({ error: "LLMBase API key not configured" }, { status: 500 })
     }
 
     logInfo("[generate]", "Document generation requested", { hasEvaluationContext: !!evaluationContext })
@@ -79,7 +79,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       if (initialScore >= SKIP_WORKFLOW_THRESHOLD) {
         logInfo("[generate]", "High initial score — skipping iterative workflow", { initialScore })
         try {
-          const content = await generateResumeHtml({ formData, evaluationContext, iteration: 0, maxIterations: 1 })
+          const content = await generateResumeHtml({ formData, evaluationContext, iteration: 0, maxIterations: 1, language })
           return NextResponse.json({ content, type: "resume", variation: 1 })
         } catch (fastGenError) {
           return handleApiError(fastGenError, "Fast-path generation")
@@ -91,6 +91,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         const workflowResult = await runResumeImprovementWorkflow({
           formData,
           evaluationContext,
+          language,
         })
 
         logInfo("[generate]", "Improvement workflow complete", { reachedTarget: workflowResult.reachedTarget, finalScore: workflowResult.finalEvaluation.overallScore })
@@ -106,6 +107,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       evaluationContext,
       iteration: 0,
       maxIterations: 1,
+      language,
     })
 
     return NextResponse.json({

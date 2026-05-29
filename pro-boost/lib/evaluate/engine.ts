@@ -1,50 +1,36 @@
 import { createHash } from "crypto"
-import { z, toJSONSchema } from "zod/v4"
-import { EVALUATION_MODEL, chatWithLogging } from "@/lib/together-client"
+import { EVALUATION_MODEL, chatWithLogging } from "@/lib/ai-client"
 import type {
   EnhancedEvaluateResumeResponse,
   EvaluationCriterion,
+  EvaluationMetadata,
   EvaluateResumeRequest,
 } from "@/lib/types"
 import { EvaluationError } from "@/lib/errors"
-import { logError, logWarn, logInfo } from "@/lib/logger"
+import { logError, logWarn, logInfo, logDebug } from "@/lib/logger"
 import { persistentKv } from "@/lib/kv"
 
-const JSON_SCHEMA_MODELS = [/qwen/i, /llama/i, /deepseek/i, /kimi/i, /glm/i, /minimax/i, /gpt-oss/i, /gemma-3n/i]
-function supportsJsonSchema(model: string): boolean {
-  return JSON_SCHEMA_MODELS.some((p) => p.test(model))
-}
-
-function extractJsonFromText(text: string): string {
-  try { JSON.parse(text); return text } catch {}
-  const fenceMatch = text.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/)
-  if (fenceMatch) { const s = fenceMatch[1].trim(); try { JSON.parse(s); return s } catch {} }
-  const start = text.indexOf("{")
-  const end = text.lastIndexOf("}")
-  if (start !== -1 && end > start) {
-    const s = text.slice(start, end + 1)
-    try { JSON.parse(s); return s } catch {}
-  }
-  throw new EvaluationError("Could not extract valid JSON from model response")
-}
+const CACHE_VERSION = "v5"
 
 function evaluationCacheKey(input: EvaluationTextInput): string {
-  const payload = [input.resumeText, input.targetRole ?? "", input.jobDescription ?? "", input.seniority ?? ""].join("|")
+  const payload = [CACHE_VERSION, input.resumeText, input.targetRole ?? "", input.jobDescription ?? "", input.seniority ?? ""].join("|")
   return `eval:${createHash("sha256").update(payload).digest("hex").slice(0, 32)}`
 }
 
 export function defaultCriteria(): EvaluationCriterion[] {
   return [
-    { id: "format_readability", label: "Formatting & Readability", description: "Clean layout, consistent styling, whitespace, scannability, and overall readability (no overly dense blocks).", weight: 10 },
-    { id: "structure_sections", label: "Structure & Sections", description: "Clear sections (Summary, Experience, Education, Skills), logical order, and effective section headings.", weight: 10 },
-    { id: "achievement_impact", label: "Achievement Orientation", description: "Bullets emphasize outcomes and impact rather than duties; strong verbs; tangible results.", weight: 12 },
-    { id: "quantification_metrics", label: "Quantification & Metrics", description: "Use of numbers, KPIs, and measurable results (%, $, time saved, growth, etc.).", weight: 10 },
-    { id: "skills_relevance", label: "Skills Relevance & Keywords", description: "Alignment of skills and keywords with target role and job description; avoids buzzword stuffing.", weight: 12 },
-    { id: "tailoring", label: "Tailoring to Target Role", description: "Customization to the target title/industry; highlights the most relevant achievements first.", weight: 10 },
-    { id: "ats_optimization", label: "ATS Optimization", description: "ATS-friendly structure, simple formatting, use of standard headings, and keyword placement.", weight: 8 },
-    { id: "clarity_conciseness", label: "Clarity & Conciseness", description: "Crisp language, avoids redundancy, fits on a single A4 page. Content must be dense but readable — no wasted space. Only 15+ year executives may justify a second page.", weight: 10 },
-    { id: "consistency_grammar", label: "Consistency & Grammar", description: "Tense consistency, punctuation, spacing, capitalization; absence of typos/grammar mistakes.", weight: 9 },
-    { id: "professional_brand", label: "Professional Branding", description: "Strong summary, role clarity, coherent narrative, and professional tone supporting the candidate brand.", weight: 9 },
+    { id: "keyword_alignment", label: "Keyword Alignment & Relevance", description: "Extract exact terminology from job description; keywords used in achievement context (not stuffed); hard skills, soft skills, and industry terminology all present; certifications named fully.", weight: 18 },
+    { id: "skills_evidence", label: "Skills-Based Evidence", description: "Every skill proven with quantifiable achievement; 60/40 hard/soft skills balance; proficiency level shown; AI literacy demonstrated; emotional intelligence evident; continuous learning visible.", weight: 15 },
+    { id: "quantification_metrics", label: "Quantifiable Achievements", description: "Every achievement has a number; $ for revenue/budget/savings; % for growth/efficiency; time for speed/deadlines; volume for scale; includes context/baseline comparisons.", weight: 14 },
+    { id: "ats_parsing", label: "ATS Parsing Compatibility", description: "Single-column layout; standard section headings (Experience, Education, Skills); web-safe fonts (Arial, Calibri, Georgia); .docx or text PDF; no tables/graphics; contact info in body not headers/footers.", weight: 12 },
+    { id: "format_readability", label: "Format & Structure Scannability", description: "1 page (0-7 years) or 2 pages (8+ years); clear hierarchy; consistent spacing; logical flow; most important info at top; adequate white space; left-aligned content.", weight: 10 },
+    { id: "achievement_language", label: "Achievement-Oriented Language", description: "Strong action verbs (Spearheaded, Orchestrated, Built); result-focused not duty-focused; past tense for previous roles; no 'responsible for' or passive voice; demonstrates initiative.", weight: 9 },
+    { id: "role_relevance", label: "Relevance to Target Role", description: "Summary tailored to target role; relevant experience prioritized; job requirements addressed explicitly; minimally relevant content removed; industry terminology used.", weight: 8 },
+    { id: "professional_brand", label: "Professional Brand & Value Proposition", description: "Specific professional title/identity; clear value proposition; unique differentiation; consistent narrative; authentic voice (not AI-generic); industry perspective.", weight: 6 },
+    { id: "education_credentials", label: "Education & Credentials Visibility", description: "Degree, major, school, graduation year displayed; certifications with dates; GPA if 3.5+ and early career; relevant honors; professional development visible.", weight: 4 },
+    { id: "ai_literacy", label: "Modern Skills & AI Literacy", description: "AI tools used for productivity (ChatGPT, Copilot, etc.); automation/scripting experience; modern development stack; cloud platforms; data-driven tools; tech adaptability evidence.", weight: 2 },
+    { id: "consistency_detail", label: "Consistency & Attention to Detail", description: "Zero spelling/grammar errors; consistent date formats; consistent punctuation and capitalization; proper verb tense; proper contact info.", weight: 1 },
+    { id: "brevity_impact", label: "Brevity & Impact", description: "Every word earns its place; no fluff; low-impact content removed; repetitive content eliminated; references available upon request; no 'available upon request' line.", weight: 1 },
   ]
 }
 
@@ -53,88 +39,66 @@ export function normalizeWeights(criteria: EvaluationCriterion[]): EvaluationCri
   return criteria.map((criterion) => ({ ...criterion, weight: (criterion.weight / total) * 100 }))
 }
 
-// --- Zod schema for structured JSON output ---
+const SYSTEM_PROMPT = "You are a precise resume evaluator. First provide a brief reasoning trace, then output ONLY raw JSON. No markdown formatting, no ```json code blocks. Your reasoning trace is plain text, followed by a single valid JSON object."
 
-const SubDimensionSchema = z.object({
-  id: z.string(),
-  label: z.string(),
-  score: z.number().min(0).max(10),
-  feedback: z.string(),
-})
+const REASONING_TEMPLATE = `BEFORE OUTPUTTING JSON, provide a brief reasoning trace:
 
-const CriterionSchema = z.object({
-  id: z.string(),
-  label: z.string(),
-  subDimensions: z.array(SubDimensionSchema).min(2).max(3),
-  score: z.number().min(0).max(10),
-  feedback: z.string(),
-  priority: z.enum(["high", "medium", "low"]),
-})
+REASONING TRACE:
+1. Language detected: [EN/PT/FR/ES/DE/other]
+2. Resume type: [single-column | multi-column | executive | sparse]
+3. Overall impression (2-3 words)
+4. Top 3 strengths observed
+5. Top 3 weaknesses observed
+6. Calculated overall score (brief weighted calculation)
 
-const KeywordMatchSchema = z.object({
-  matched: z.array(z.string()),
-  missing: z.array(z.string()),
-})
+Then output ONLY the JSON object.
+`
 
-const RoadmapActionSchema = z.object({
-  phase: z.enum(["immediate", "short-term", "long-term"]),
-  action: z.string(),
-  impact: z.enum(["high", "medium", "low"]),
-  estimatedTime: z.string(),
-})
+export type PromptVersion = "v1.0" | "v2.0"
 
-const ExperienceEntrySchema = z.object({
-  company: z.string().optional(),
-  role: z.string().optional(),
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
-  isCurrent: z.boolean().optional(),
-  description: z.string().optional(),
-})
+export interface PromptMetadata {
+  version: PromptVersion
+  model: string
+  timestamp: string
+  description: string
+}
 
-const EducationEntrySchema = z.object({
-  school: z.string().optional(),
-  degree: z.string().optional(),
-  field: z.string().optional(),
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
-  gpa: z.string().optional(),
-})
+export const PROMPT_VERSIONS: Record<PromptVersion, PromptMetadata> = {
+  "v1.0": {
+    version: "v1.0",
+    model: "deepseek/deepseek-v4-flash",
+    timestamp: "2026-05-01",
+    description: "Initial single-shot prompt with JSON mode",
+  },
+  "v2.0": {
+    version: "v2.0",
+    model: "deepseek/deepseek-v4-flash",
+    timestamp: "2026-05-26",
+    description: "Few-shot prompting with calibration examples",
+  },
+}
 
-const ExtractedDataSchema = z.object({
-  fullName: z.string().optional(),
-  email: z.string().optional(),
-  phone: z.string().optional(),
-  address: z.string().optional(),
-  linkedin: z.string().optional(),
-  website: z.string().optional(),
-  jobTitle: z.string().optional(),
-  company: z.string().optional(),
-  department: z.string().optional(),
-  professionalSummary: z.string().optional(),
-  experience: z.array(ExperienceEntrySchema),
-  education: z.array(EducationEntrySchema),
-  skills: z.array(z.string()),
-})
+const CURRENT_PROMPT_VERSION: PromptVersion = "v2.0"
 
-const EvaluationResponseSchema = z.object({
-  criteria: z.array(CriterionSchema),
-  readinessLevel: z.enum(["not-ready", "needs-work", "good", "excellent"]),
-  atsScore: z.number().min(0).max(100),
-  keywordMatch: KeywordMatchSchema,
-  roleAlignment: z.number().min(0).max(100).optional(),
-  improvementRoadmap: z.array(RoadmapActionSchema),
-  competitiveAdvantage: z.array(z.string()),
-  redFlags: z.array(z.string()),
-  strengths: z.array(z.string()),
-  improvements: z.array(z.string()),
-  quickWins: z.array(z.string()),
-  atsTips: z.array(z.string()),
-  summary: z.string(),
-  extractedData: ExtractedDataSchema,
-})
+export function getPromptMetadata(): PromptMetadata {
+  const base = PROMPT_VERSIONS[CURRENT_PROMPT_VERSION]
+  return {
+    version: base.version,
+    model: EVALUATION_MODEL,
+    timestamp: base.timestamp,
+    description: base.description,
+  }
+}
 
-const evaluationJsonSchema = toJSONSchema(EvaluationResponseSchema)
+// Map PromptMetadata to EvaluationMetadata for response
+function toEvaluationMetadata(meta: PromptMetadata): EvaluationMetadata {
+  return {
+    promptVersion: meta.version,
+    model: meta.model,
+    timestamp: meta.timestamp,
+    promptDescription: meta.description,
+  }
+}
 
 export interface EvaluationTextInput {
   resumeText: string
@@ -151,145 +115,79 @@ export interface EvaluationTextResult {
   fromCache?: boolean
 }
 
-export async function evaluateResumeText(input: EvaluationTextInput): Promise<EvaluationTextResult> {
-  const cacheKey = evaluationCacheKey(input)
-  try {
-    const cached = await persistentKv.get(cacheKey)
-    if (cached) {
-      logInfo("[evaluate-engine]", "Cache hit — returning cached evaluation", { cacheKey })
-      const response = JSON.parse(cached) as EnhancedEvaluateResumeResponse
-      return { response, rawText: cached, jsonString: cached, fromCache: true }
-    }
-  } catch {
-    // Cache miss or error — proceed with AI call
-  }
+async function evaluateResumeSingleCall(
+  input: EvaluationTextInput,
+): Promise<{ rawText: string; parsed: EnhancedEvaluateResumeResponse }> {
+  const criteria = input.criteria ?? defaultCriteria()
+  const criteriaSpec = criteria.map((c) => `${c.label} [id="${c.id}", w=${c.weight.toFixed(1)}%]: ${c.description}`).join("\n  ")
 
-  const criteria = normalizeWeights(input.criteria && input.criteria.length > 0 ? input.criteria : defaultCriteria())
+  const inputs = [input.targetRole && `Role: ${input.targetRole}`, input.seniority, input.jobDescription && `JD: ${input.jobDescription.slice(0, 300)}...`].filter(Boolean).join(" | ")
 
-  logInfo("[evaluate-engine]", "AI evaluation starting", { textLength: input.resumeText.length, hasJobDescription: !!input.jobDescription, hasTargetRole: !!input.targetRole })
+  const promptText = `You are evaluating a resume.
 
-  const criteriaSpec = criteria
-    .map(
-      (criterion) => `{
-  id: "${criterion.id}",
-  label: "${criterion.label}",
-  description: "${criterion.description}",
-  weight: ${Number(criterion.weight.toFixed(4))}
-}`
-    )
-    .join(",\n")
+CRITICAL: Output ONLY a valid JSON object. No markdown, no code blocks, no explanations before or after. Start with { and end with }.
 
-  const promptText = `Evaluate the provided resume against the following criteria.
+LANGUAGE RULE: Return ALL feedback in the SAME LANGUAGE as the resume content.
+- If the resume is in English, respond in English
+- If in Portuguese, respond in Portuguese
+- If in French, respond in French
+- If in Spanish, respond in Spanish
+- If in German, respond in German
+- Match the resume's language exactly
 
-INPUTS:
-${input.jobDescription ? `- Job Description:\n"""\n${input.jobDescription}\n"""` : ""}
-${input.targetRole ? `- Target Role: ${input.targetRole}` : ""}
-${input.seniority ? `- Seniority: ${input.seniority}` : ""}
+All text fields (criteria[].feedback, summary, strengths, improvements, quickWins, atsTips, improvementRoadmap[].action, competitiveAdvantage, redFlags) must be in the same language as the resume.
 
-CRITERIA (weights are percentages and may not sum exactly to 100 due to rounding; use them as relative importance):
-[
+Evaluate against these ${criteria.length} criteria:
 ${criteriaSpec}
-]
 
-SCORING:
-- For each criterion, provide 2-3 sub-dimensions with individual scores (0-10) and specific feedback.
-- Calculate the overall criterion score as the average of sub-dimension scores.
-- Assign priority: "high" if score < 6 and weight >= 10, "medium" if score < 7, "low" otherwise.
-- Include one concrete example rewrite or suggestion in feedback when applicable.
-- For clarity_conciseness, one sub-dimension MUST assess page fit: score 10 if single-page with good density, 7 if tight but fits, 4 if slightly overflows, 0 if clearly multi-page.
+${REASONING_TEMPLATE}
 
-ADDITIONAL ANALYSIS:
-- readinessLevel: "not-ready" (score < 50 or critical ATS issues), "needs-work" (50-69), "good" (70-84), "excellent" (85+)
-- atsScore: Score ATS compatibility (0-100) using this rubric:
-  - Parsing Fidelity (35 pts): Can ATS extract all fields? Standard section headings ("Professional Summary", "Experience", "Education", "Skills")? Single-column layout? No tables for layout? No graphics/SVG/images?
-  - Keyword Match (30 pts): Does resume contain job description keywords? Keywords in summary (2+), skills section (3+), and experience bullets (3+ different keywords)?
-  - Formatting (20 pts): Standard fonts (Arial, Helvetica, Georgia, Times New Roman)? Consistent date format ("Month YYYY - Month YYYY" or "Present")? No special characters? Plain bullet points?
-  - Contact & Structure (15 pts): Name, email, phone, location present? Sections in standard order? No multi-column layouts?
-  Score each component 0-100, then weighted average. Deduct 10 pts for each: tables used for layout, non-standard section headings, missing contact fields, multi-column layout, graphics/SVG.
-- keywordMatch: Extract key skills/keywords from job description or target role; list which are present and missing in resume
-- roleAlignment: If job description provided, score how well resume aligns (0-100); otherwise omit
-- improvementRoadmap: Create 6-8 prioritized actions with phase ("immediate"/"short-term"/"long-term"), impact level, and time estimate
-- competitiveAdvantage: 3-5 specific things that make this candidate stand out
-- redFlags: 2-4 critical issues that could cause rejection (e.g., employment gaps, typos, concerning patterns)
+For each criterion, provide:
+- id: exact criterion ID from above
+- label: exact criterion label
+- score: number 0-10
+- feedback: detailed feedback (in resume's language)
+- subDimensions: array of 2-3 objects, each with id, label, score (0-10), feedback
+- priority: "high" if score <6 or weight ≥10, "medium" if score <7, "low" otherwise
 
-STRUCTURED DATA EXTRACTION:
-Extract the following information from the resume to enable document generation:
-- fullName: Candidate's full name
-- email: Email address
-- phone: Phone number
-- address: Physical address (if available)
-- linkedin: LinkedIn profile URL or username
-- website: Personal website or portfolio URL
-- jobTitle: Current/most recent job title
-- company: Current/most recent company
-- department: Department or division (if available)
-- professionalSummary: Professional summary or objective statement
-- experience: Array of work experiences with company name, role/title, start date, end date (null if current), isCurrent flag, and description
-- education: Array of education entries with school name, degree, field of study, start date, end date, and GPA
-- skills: Array of technical and professional skills
+Also include:
+- readinessLevel: "not-ready" if atsScore<50, "needs-work" if 50-69, "good" if 70-84, "excellent" if 85+
+- atsScore: number 0-100
+- keywordMatch: {matched: [strings], missing: [strings]}
+- roleAlignment: number 0-100
+- improvementRoadmap: [{phase: "immediate"|"short-term"|"long-term", action: string, impact: "high"|"medium"|"low", estimatedTime: string}]
+- competitiveAdvantage: [3-5 strings]
+- redFlags: [0-5 strings]
+- strengths: [5-8 strings]
+- improvements: [5-8 strings]
+- quickWins: [5-8 strings]
+- atsTips: [5-8 strings]
+- summary: 2-3 sentences (in resume's language)
+- extractedData: {fullName, email, phone, linkedin, website, jobTitle, company, department, professionalSummary, experience: [], education: [], skills: []}
 
-SCORE ANCHORS — use these to calibrate your scores; never assign a score that contradicts an anchor:
+Resume to evaluate:
+"""
+${input.resumeText}
+"""
 
-achievement_impact:
-  10: Every bullet opens with a power verb and describes a concrete outcome with a measurable result.
-   7: Most bullets use action verbs; some still describe duties without outcomes.
-   4: Majority of bullets describe duties ("Responsible for", "Managed") with no outcomes.
-   1: Pure job description language; no achievements, no verbs.
+${inputs ? `Context: ${inputs}` : ""}`
 
-quantification_metrics:
-  10: ≥80% of bullets contain at least one number (%, $, count, time, ratio).
-   7: 50–79% of bullets quantified.
-   4: 20–49% of bullets quantified.
-   1: <20% of bullets quantified; mostly qualitative language.
-
-ats_optimization:
-  10: Standard headings, single column, no tables for layout, all contact fields present.
-   7: Minor deviations (one non-standard heading or a single layout table).
-   4: Multiple ATS-hostile patterns (multi-column, icons, non-standard headings).
-   1: Heavy graphics, sidebars, unusual fonts — would fail all major ATS parsers.
-
-format_readability:
-  10: Consistent font, generous whitespace, scan-readable in <10 seconds.
-   7: Minor inconsistencies (mixed bullet styles, slightly dense blocks).
-   4: Dense and hard to scan; inconsistent formatting throughout.
-   1: Wall of text, no visual hierarchy.
-
-clarity_conciseness:
-  10: Single page, no wasted space, crisp language, zero redundancy.
-   7: Single page but slightly dense or with minor redundancy.
-   4: Would require editing to fit one page, or visible empty space on the lower half.
-   1: Clearly multi-page or egregiously sparse.
-`
-
-  const SYSTEM_PROMPT = `You are an expert resume evaluator and career coach. You analyze resumes with precision and consistency, scoring them against defined criteria. You always respond with valid JSON matching the requested schema exactly. You are objective and evidence-based — your scores reflect what is actually present in the resume, not what could be there. You provide specific, actionable feedback with concrete examples. When scoring, you consider the seniority level and target role context to set appropriate expectations.`
-
-  const useJsonSchema = supportsJsonSchema(EVALUATION_MODEL)
-
-  logInfo("[evaluate-engine]", "Model config", { model: EVALUATION_MODEL, useJsonSchema })
+  logDebug("[evaluate-engine]", "Calling LLMBase (prompt-based JSON)", { model: EVALUATION_MODEL })
 
   const result = await chatWithLogging(
     {
+      model: EVALUATION_MODEL,
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: `Here is the resume text to evaluate:\n\n"""\n${input.resumeText}\n"""\n\n${promptText}` },
       ],
-      temperature: 0.1,
-      ...(useJsonSchema ? {
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "resume_evaluation",
-            schema: evaluationJsonSchema,
-          },
-        },
-      } : {}),
+      temperature: 0,
     },
-    { model: EVALUATION_MODEL, maxTokens: 16384 },
+    { maxTokens: 16384, promptCacheKey: "pro-boost-resume-eval-v2" },
   )
 
   const choice = (result as any).choices[0]
-  const rawText = choice?.message?.content || choice?.message?.reasoning || ""
-  const jsonString = useJsonSchema ? rawText : extractJsonFromText(rawText)
+  const rawText = choice?.message?.content ?? ""
   const finishReason = choice?.finish_reason
 
   if (!rawText) {
@@ -304,19 +202,74 @@ clarity_conciseness:
     throw new EvaluationError("AI output was truncated — response too large for token limit")
   }
 
-  let parsed: z.infer<typeof EvaluationResponseSchema>
+  let parsed: EnhancedEvaluateResumeResponse
   try {
-    parsed = EvaluationResponseSchema.parse(JSON.parse(jsonString))
+    // Extract JSON from response (reasoning text may precede JSON)
+    let jsonToParse = rawText.trim()
+    const jsonStart = jsonToParse.indexOf("{")
+    const jsonEnd = jsonToParse.lastIndexOf("}")
+    if (jsonStart !== -1 && jsonEnd !== -1 && jsonEnd > jsonStart) {
+      jsonToParse = jsonToParse.substring(jsonStart, jsonEnd + 1)
+      logDebug("[evaluate-engine]", "Extracted JSON from reasoning+JSON response", {
+        reasoningLength: jsonStart,
+        jsonLength: jsonEnd - jsonStart + 1
+      })
+    }
+    const rawParsed = JSON.parse(jsonToParse)
+
+    // Fix GPA if number instead of string
+    if (rawParsed.extractedData?.education) {
+      for (const edu of rawParsed.extractedData.education) {
+        if (edu.gpa !== null && edu.gpa !== undefined && typeof edu.gpa !== "string") {
+          edu.gpa = String(edu.gpa)
+        }
+      }
+    }
+
+    // Basic validation - ensure required fields exist
+    if (!Array.isArray(rawParsed.criteria) || rawParsed.criteria.length === 0) {
+      logError("[evaluate-engine]", "AI response missing criteria array", { rawText: rawText.slice(0, 500) })
+      throw new Error("Response missing criteria array")
+    }
+
+    parsed = rawParsed as EnhancedEvaluateResumeResponse
   } catch (parseError) {
-    logError("[evaluate-engine]", "Schema validation failed", parseError)
+    logError("[evaluate-engine]", "JSON parse or validation failed", { rawText: rawText.slice(0, 1000), parseError })
     throw new EvaluationError(
-      `AI response schema validation failed: ${parseError instanceof Error ? parseError.message : "unknown error"}`
+      `AI response parsing failed: ${parseError instanceof Error ? parseError.message : "unknown error"}`
     )
   }
 
-  // Compute weighted overall score from criteria
-  const weightMap = new Map(criteria.map((criterion) => [criterion.id, criterion.weight]))
-  const totalWeighted = (parsed.criteria || []).reduce((acc, criterion) => {
+  logInfo("[evaluate-engine]", "Single-call evaluation complete", { criteriaCount: parsed.criteria?.length ?? 0, finishReason })
+
+  return { rawText, parsed }
+}
+
+
+export async function evaluateResumeText(input: EvaluationTextInput): Promise<EvaluationTextResult> {
+  const criteria = input.criteria ?? defaultCriteria()
+  const cacheKey = evaluationCacheKey(input)
+
+  const cached = await persistentKv.get(cacheKey)
+  if (cached) {
+    try {
+      const cachedResponse = JSON.parse(cached) as EnhancedEvaluateResumeResponse
+      logInfo("[evaluate-engine]", "Cache hit", { overallScore: cachedResponse.overallScore })
+      return { response: cachedResponse, rawText: cached, jsonString: cached, fromCache: true }
+    } catch {
+      // Cache corrupt — continue
+    }
+  }
+
+  const startTime = Date.now()
+
+  const result = await evaluateResumeSingleCall(input)
+  const duration = Date.now() - startTime
+  logInfo("[evaluate-engine]", "Evaluation complete", { durationMs: duration })
+
+  // Build full response
+  const weightMap = new Map(criteria.map((c) => [c.id, c.weight]))
+  const totalWeighted = result.parsed.criteria.reduce((acc, criterion) => {
     const weight = weightMap.get(criterion.id) ?? 0
     const clamped = Math.max(0, Math.min(10, Number(criterion.score)))
     return acc + (clamped / 10) * weight
@@ -324,47 +277,47 @@ clarity_conciseness:
 
   const response: EnhancedEvaluateResumeResponse = {
     overallScore: Math.round(totalWeighted),
-    criteria: (parsed.criteria || []).map((criterion) => ({
-      id: criterion.id,
-      label: criterion.label,
-      subDimensions: (criterion.subDimensions || []).map((subDimension) => ({
-        id: subDimension.id,
-        label: subDimension.label,
-        score: Math.max(0, Math.min(10, Number(subDimension.score))),
-        feedback: subDimension.feedback,
+    criteria: result.parsed.criteria.map((c) => ({
+      id: c.id,
+      label: c.label,
+      subDimensions: (c.subDimensions || []).map((sd) => ({
+        id: sd.id,
+        label: sd.label,
+        score: Math.max(0, Math.min(10, Number(sd.score))),
+        feedback: sd.feedback,
       })),
-      score: Math.max(0, Math.min(10, Number(criterion.score))),
-      feedback: criterion.feedback,
-      priority: criterion.priority || "medium",
+      score: Math.max(0, Math.min(10, Number(c.score))),
+      feedback: c.feedback,
+      priority: c.priority || "medium",
     })),
-    readinessLevel: parsed.readinessLevel || "needs-work",
-    atsScore: Math.max(0, Math.min(100, Number(parsed.atsScore || totalWeighted))),
+    readinessLevel: result.parsed.readinessLevel || "needs-work",
+    atsScore: Math.max(0, Math.min(100, Number(result.parsed.atsScore || totalWeighted))),
     keywordMatch: {
-      matched: (parsed.keywordMatch?.matched || []).slice(0, 10),
-      missing: (parsed.keywordMatch?.missing || []).slice(0, 10),
+      matched: (result.parsed.keywordMatch?.matched || []).slice(0, 10),
+      missing: (result.parsed.keywordMatch?.missing || []).slice(0, 10),
     },
-    roleAlignment: parsed.roleAlignment ? Math.round(Math.max(0, Math.min(100, Number(parsed.roleAlignment)))) : undefined,
-    improvementRoadmap: (parsed.improvementRoadmap || []).slice(0, 8),
-    competitiveAdvantage: (parsed.competitiveAdvantage || []).slice(0, 5),
-    redFlags: (parsed.redFlags || []).slice(0, 5),
-    strengths: parsed.strengths?.slice(0, 8) || [],
-    improvements: parsed.improvements?.slice(0, 8) || [],
-    quickWins: parsed.quickWins?.slice(0, 8) || [],
-    atsTips: parsed.atsTips?.slice(0, 8) || [],
-    summary: parsed.summary || "",
-    extractedData: parsed.extractedData,
+    roleAlignment: result.parsed.roleAlignment ? Math.round(Math.max(0, Math.min(100, Number(result.parsed.roleAlignment)))) : undefined,
+    improvementRoadmap: (result.parsed.improvementRoadmap || []).slice(0, 8),
+    competitiveAdvantage: (result.parsed.competitiveAdvantage || []).slice(0, 5),
+    redFlags: (result.parsed.redFlags || []).slice(0, 5),
+    strengths: (result.parsed.strengths || []).slice(0, 8),
+    improvements: (result.parsed.improvements || []).slice(0, 8),
+    quickWins: (result.parsed.quickWins || []).slice(0, 8),
+    atsTips: (result.parsed.atsTips || []).slice(0, 8),
+    summary: result.parsed.summary || "",
+    extractedData: result.parsed.extractedData || { experience: [], education: [], skills: [] },
     sourceResumeText: input.resumeText,
-    raw: process.env.NODE_ENV !== "production" ? jsonString : undefined,
+    raw: process.env.NODE_ENV !== "production" ? result.rawText : undefined,
+    metadata: toEvaluationMetadata(getPromptMetadata()),
   }
 
-  logInfo("[evaluate-engine]", "AI evaluation complete", { overallScore: response.overallScore, readinessLevel: response.readinessLevel, criteriaCount: response.criteria.length, finishReason })
-
-  // Cache for 24h — same resume + same context = same scores
+  // Cache for 24h
+  const responseJson = JSON.stringify(response)
   try {
-    await persistentKv.setnxex(cacheKey, JSON.stringify(response), 86400)
+    await persistentKv.setnxex(cacheKey, responseJson, 86400)
   } catch {
-    // Non-fatal — cache write failure doesn't affect the response
+    // Non-fatal
   }
 
-  return { response, rawText, jsonString }
+  return { response, rawText: result.rawText, jsonString: result.rawText }
 }

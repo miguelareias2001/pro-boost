@@ -16,7 +16,7 @@ import sanitizeHtml from "sanitize-html"
  * `list-style-image: url(...)`, and similar CSS-based data theft vectors.
  * Legitimate inline styles (colors, fonts, spacing) are preserved.
  */
-export function stripCssUrlFunctions(style: string): string {
+function stripCssUrlFunctions(style: string): string {
   if (!style) return style
 
   const cleaned = style

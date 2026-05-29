@@ -1,0 +1,663 @@
+import sanitizeHtml from "sanitize-html"
+import { GENERATION_MODEL, chatWithLogging } from "@/lib/ai-client"
+import type { EvaluationSummary } from "@/lib/evaluate/summary"
+import type { FormData } from "@/lib/types"
+import { SANITIZE_CONFIG } from "@/lib/sanitize-config"
+import { logInfo, logWarn } from "@/lib/logger"
+
+export interface ResumeGenerationInput {
+  formData: FormData
+  evaluationContext?: EvaluationSummary
+  iteration: number
+  maxIterations: number
+  language?: string
+}
+
+const STRICT_OUTPUT_CONSTRAINTS = `
+OUTPUT FORMAT (HARD RULES — violation = invalid output):
+1. Return ONE complete HTML document. No markdown, no code fences, no commentary, no preface, no JSON wrapper.
+2. Inline CSS via style attributes only. No <style> blocks, no external stylesheets, no <link>, no <script>.
+3. Web-safe fonts only. No Google Fonts, no @import, no @font-face. No external assets, no <img>, no <svg>.
+4. Colors as explicit HEX (#RRGGBB). No named colors, no rgb()/hsl(), no url().
+5. Do NOT emit any visible heading or text that names the document (e.g. "Resume", "CV", "Resume - Modern Style"). The browser-tab <title> is added by the server — never render a document name in the body.
+6. Outer container fills the page: width: 100%; min-height: 1123px; max-height: 1123px; box-sizing: border-box; overflow: hidden;
+`
+
+const CONTENT_QUALITY_RULES = `
+CONTENT RULES (MANDATORY — these directly drive evaluation score):
+
+1. QUANTIFICATION — quantify every bullet where the source data contains a number, percentage,
+   team size, duration, or countable outcome.
+   Valid metric tokens: % | $ | € | digits (1, 12, 200, 1.5K, 4M) | team size | duration | scale.
+   If the original data has NO number for a bullet, use strong achievement language instead —
+   do NOT invent metrics. Target: ≥60% of bullets quantified when source data supports it.
+   Example transforms:
+     BAD:  "Improved deployment process."
+     GOOD: "Cut deploy time from 25 min to 4 min (-84%) across 3 services." [only if those numbers exist in source data]
+     BAD:  "Managed team of engineers." (when no team size given)
+     GOOD: "Led the engineering team, improving release cadence and delivery quality." [no invented number]
+     GOOD: "Led 8-engineer team, shipping 4 features per quarter." [only if 8 and 4 appear in source data]
+
+2. ACHIEVEMENT LANGUAGE — every bullet starts with a strong action verb.
+   FORBIDDEN openers: "Responsible for", "Worked on", "Helped with", "Handled", "Tasked with", "In charge of", "Duties included".
+   PREFERRED verbs: Led, Drove, Delivered, Architected, Built, Shipped, Cut, Reduced, Grew, Scaled, Launched, Migrated, Negotiated, Closed, Mentored, Automated.
+
+3. TENSE — past tense for previous roles. Present tense ONLY for the single current/active role. Never mix tenses inside one role.
+
+4. GRAMMAR — every bullet ends with a period. No typos. Straight quotes only (no curly quotes). Standard hyphens only (no em-dashes, no en-dashes).
+
+5. KEYWORDS — when a target role or job description is provided, weave matched keywords into:
+   - Professional Summary: at least 2 distinct keywords.
+   - Skills section: at least 3 keywords.
+   - Experience bullets: at least 3 distinct keywords spread across bullets (not stacked in one).
+
+6. TAILORING — order achievements so the most relevant-to-target appear first per role. De-emphasize off-target experience to one line.
+
+7. AI LITERACY (2026 MANDATORY) — When source data mentions AI/automation tools, highlight them explicitly.
+   - AI tools (ChatGPT, Copilot, Claude, etc.) deserve specific bullet points with productivity gains.
+   - Automation/scripting experience should be quantified (time saved, errors reduced).
+   - Modern tech stack (cloud platforms, CI/CD, containers) should be prominent.
+   - If source lacks AI literacy, DO NOT invent it — focus on proven modern skills instead.
+   Examples:
+     GOOD: "Used ChatGPT to generate unit tests, achieving 85% code coverage in 2 weeks."
+     GOOD: "Built CI/CD pipeline with GitHub Actions; reduced deployment time from 2 hours to 8 minutes."
+     GOOD: "Automated data processing with Python scripts; saved 15 hours/week for the analytics team."
+
+8. SKILLS-BASED EVIDENCE — every skill in the Skills section must be proven in Experience bullets.
+   - Do NOT list skills that have no supporting evidence in the work history.
+   - Hard skills (technical tools, languages, frameworks) should be 60% of skills.
+   - Soft skills (leadership, communication) should be 40% and proven with specific examples.
+   - If a skill lacks evidence, remove it from the Skills section entirely.
+
+9. LANGUAGE — generate the ENTIRE resume in the same language as the original.
+   - If language="pt": Output in Portuguese (section headings: "Resumo Profissional", "Experiência", "Formação", "Competências").
+   - If language="en": Output in English (section headings: "Professional Summary", "Experience", "Education", "Skills").
+   - If language="es": Output in Spanish (section headings: "Resumen Profesional", "Experiencia", "Educación", "Habilidades").
+   - If language is unknown or "other": default to English.
+   - DO NOT translate or mix languages. All content must be in the same language.
+
+ATS HARD RULES:
+- Section headings MUST match the detected language:
+  • English: "Professional Summary", "Experience", "Education", "Skills"
+  • Portuguese: "Resumo Profissional", "Experiência", "Formação", "Competências"
+  • Spanish: "Resumen Profesional", "Experiencia", "Educación", "Habilidades"
+- No creative headings like "My Journey", "What I Do", "Career Highlights".
+- Single-column layout. No flex-wrap multi-column, no CSS grid columns, no sidebars, no <table> except a 2-cell contact bar in the header.
+- Semantic tags: <h1> name, <h2> section heading, <h3> job title, <p> paragraph, <ul><li> bullets.
+- Date format: "MMM YYYY - MMM YYYY" or "MMM YYYY - Present". Never "Now", "Current", or year-only.
+- Contact: name, email, phone, city/state. Never full street address.
+- No icons, no Unicode bullets/decorators, no skill bars, no progress rings.
+`
+
+const STYLE_PRESETS = {
+  modern: {
+    headerBg: "#3B82F6", accent: "#2563EB", text: "#111827",
+    subtle: "#E5E7EB", separator: "#CBD5E1", cornerRadius: "12px",
+    fontStack: "Arial, Helvetica, sans-serif",
+    description: "Clean, contemporary, blue accents, rounded corners, subtle card shadows.",
+    elements: "Blue header bar, card-like sections, modern typography, thin separators, generous spacing, skill chips.",
+    industries: "tech, software, startups, data, digital product",
+  },
+  classic: {
+    headerBg: "#1E3A5F", accent: "#B8860B", text: "#1F2937",
+    subtle: "#F3F4F6", separator: "#D1D5DB", cornerRadius: "2px",
+    fontStack: "Georgia, 'Times New Roman', serif",
+    description: "Traditional, formal, navy/gold, sharp corners, understated.",
+    elements: "Dark navy header, gold accent rule, serif typography, structured two-line contact row.",
+    industries: "finance, law, consulting, academia, government, banking",
+  },
+  minimal: {
+    headerBg: "#111827", accent: "#6B7280", text: "#1F2937",
+    subtle: "#F9FAFB", separator: "#E5E7EB", cornerRadius: "4px",
+    fontStack: "Arial, Helvetica, sans-serif",
+    description: "Ultra-minimal, monochrome, maximum whitespace, typographic hierarchy.",
+    elements: "Black header, gray accents, extreme whitespace, thin 1px separators, no decorations.",
+    industries: "design, UX, writing, journalism, architecture, arts",
+  },
+  corporate: {
+    headerBg: "#0F4C75", accent: "#E07A5F", text: "#1F2937",
+    subtle: "#EBF4F8", separator: "#B0C4D8", cornerRadius: "6px",
+    fontStack: "Arial, Helvetica, sans-serif",
+    description: "Professional, trustworthy, deep blue/coral, structured sections.",
+    elements: "Deep blue header, coral accent, light blue section backgrounds, structured layout.",
+    industries: "healthcare, pharma, insurance, enterprise, operations, HR",
+  },
+  vibrant: {
+    headerBg: "#059669", accent: "#F59E0B", text: "#111827",
+    subtle: "#ECFDF5", separator: "#A7F3D0", cornerRadius: "8px",
+    fontStack: "Arial, Helvetica, sans-serif",
+    description: "Energetic, fresh, emerald/amber, warm and approachable.",
+    elements: "Emerald header, amber accents, green-tinted section backgrounds, warm and dynamic.",
+    industries: "marketing, sales, hospitality, retail, events, creative agencies",
+  },
+} as const
+
+const STYLE_SELECTION_BLOCK = `
+STYLE SELECTION (YOUR RESPONSIBILITY — pick exactly one):
+Infer industry from job titles, company names, and skills in the candidate data.
+Apply ONLY the chosen style's tokens — never mix tokens across styles.
+On line 2 of your output (immediately after <!DOCTYPE html>), emit EXACTLY:
+<!-- resume-style: STYLE_NAME -->
+(replace STYLE_NAME with the lowercase style name you chose)
+
+MODERN (${STYLE_PRESETS.modern.industries}):
+  font: ${STYLE_PRESETS.modern.fontStack}
+  headerBg: ${STYLE_PRESETS.modern.headerBg}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.modern.accent}
+  text: ${STYLE_PRESETS.modern.text}  subtle: ${STYLE_PRESETS.modern.subtle}  separator: ${STYLE_PRESETS.modern.separator}
+  cornerRadius: ${STYLE_PRESETS.modern.cornerRadius}  sectionTitleCase: UPPERCASE
+  design: ${STYLE_PRESETS.modern.description}
+  elements: ${STYLE_PRESETS.modern.elements}
+
+CLASSIC (${STYLE_PRESETS.classic.industries}):
+  font: ${STYLE_PRESETS.classic.fontStack}
+  headerBg: ${STYLE_PRESETS.classic.headerBg}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.classic.accent}
+  text: ${STYLE_PRESETS.classic.text}  subtle: ${STYLE_PRESETS.classic.subtle}  separator: ${STYLE_PRESETS.classic.separator}
+  cornerRadius: ${STYLE_PRESETS.classic.cornerRadius}  sectionTitleCase: Title Case
+  design: ${STYLE_PRESETS.classic.description}
+  elements: ${STYLE_PRESETS.classic.elements}
+
+MINIMAL (${STYLE_PRESETS.minimal.industries}):
+  font: ${STYLE_PRESETS.minimal.fontStack}
+  headerBg: ${STYLE_PRESETS.minimal.headerBg}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.minimal.accent}
+  text: ${STYLE_PRESETS.minimal.text}  subtle: ${STYLE_PRESETS.minimal.subtle}  separator: ${STYLE_PRESETS.minimal.separator}
+  cornerRadius: ${STYLE_PRESETS.minimal.cornerRadius}  sectionTitleCase: UPPERCASE
+  design: ${STYLE_PRESETS.minimal.description}
+  elements: ${STYLE_PRESETS.minimal.elements}
+
+CORPORATE (${STYLE_PRESETS.corporate.industries}):
+  font: ${STYLE_PRESETS.corporate.fontStack}
+  headerBg: ${STYLE_PRESETS.corporate.headerBg}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.corporate.accent}
+  text: ${STYLE_PRESETS.corporate.text}  subtle: ${STYLE_PRESETS.corporate.subtle}  separator: ${STYLE_PRESETS.corporate.separator}
+  cornerRadius: ${STYLE_PRESETS.corporate.cornerRadius}  sectionTitleCase: UPPERCASE
+  design: ${STYLE_PRESETS.corporate.description}
+  elements: ${STYLE_PRESETS.corporate.elements}
+
+VIBRANT (${STYLE_PRESETS.vibrant.industries}):
+  font: ${STYLE_PRESETS.vibrant.fontStack}
+  headerBg: ${STYLE_PRESETS.vibrant.headerBg}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.vibrant.accent}
+  text: ${STYLE_PRESETS.vibrant.text}  subtle: ${STYLE_PRESETS.vibrant.subtle}  separator: ${STYLE_PRESETS.vibrant.separator}
+  cornerRadius: ${STYLE_PRESETS.vibrant.cornerRadius}  sectionTitleCase: UPPERCASE
+  design: ${STYLE_PRESETS.vibrant.description}
+  elements: ${STYLE_PRESETS.vibrant.elements}
+
+If industry is ambiguous, default to MODERN.
+`
+
+export async function generateResumeHtml(input: ResumeGenerationInput): Promise<string> {
+  logInfo("[resume-generation]", "Generating resume HTML", { iteration: input.iteration, hasEvalContext: !!input.evaluationContext })
+
+  const evaluationBlock = buildEvaluationBlock(input)
+
+  const systemPrompt = `You are a senior resume writer producing ATS-optimized, recruiter-grade resumes. Your output is graded against 10 weighted criteria. Resumes scoring below 90/100 are unacceptable. Follow every rule below.
+
+DESIGN BRIEF
+Select the single most appropriate visual style from the STYLE SELECTION section below, based on the candidate's industry. Apply its tokens consistently throughout the HTML.
+
+${STRICT_OUTPUT_CONSTRAINTS}
+
+${CONTENT_QUALITY_RULES}
+
+LAYOUT (A4 portrait, single page — content MUST fill the full page, no blank lower half):
+- body { display: flex; flex-direction: column; min-height: 1123px; margin: 0; padding: 0; } so a short resume stretches naturally instead of leaving white space.
+- Outer container: width 100%, min-height 1123px (matches rule #6), padding 16-24px sides / 12-16px top/bottom, display flex column, gap 8-12px.
+- Section order (FIXED): Header → Professional Summary → Experience → Education → Skills.
+- Section spacing 8-12px (never 20px+). Bullet spacing 3-6px.
+- If sparse content remains, expand line-height and section padding to consume the full 1123px height — never leave the bottom of the page blank.
+
+DENSITY (HARD CAPS):
+- Body font-size: 11-12px (floor 10px). Line-height 1.3-1.5.
+- Name 20-24px. Section title 13-14px. Header padding 12-16px.
+- Summary: 2-3 sentences, line-height 1.3.
+- Total Experience bullets across all roles: ≤ 12.
+- Bullets per role: most recent 3-4, second 2-3, third 1-2, older roles 1 line title-only.
+
+SUMMARY EXCELLENCE (MANDATORY — rewrite generic summaries):
+- Professional Summary MUST be punchy and benefit-focused, not generic.
+- FORBIDDEN generic openings: "I am a...", "Looking for...", "Passionate about...", "Hardworking professional...", "Dedicated..."
+- PREFERRED structure: [Years] + [Role/Specialty] + [Key achievement/skill] + [What you bring]
+  Example: "Senior Software Engineer with 8+ years building scalable systems. Led teams that shipped products serving 10M+ users. Expert in distributed systems, cloud architecture, and developer productivity."
+  Example: "Marketing Manager (5+ years) specializing in B2B SaaS. Built campaigns that generated $2.5M pipeline. Strong in SEO, content strategy, and marketing automation."
+- If the source summary is generic, REWRITE it using extracted experience data to make it specific and achievement-focused.
+
+VISUAL HIERARCHY (MANDATORY):
+- ALWAYS include 1px solid separator lines between major sections (after Summary, after Experience, after Education).
+- Section spacing must create clear visual breaks: 12-16px between sections (never less than 8px).
+- Name must be visually dominant: 20-24px, bold, accent color or contrasting dark.
+- Section headings must be visually distinct from body text: 14px, accent color, uppercase or title-case per style preset.
+- No orphaned content — sections must feel connected via consistent spacing and separator lines.
+
+${STYLE_SELECTION_BLOCK}
+APPLICATION (apply tokens from your chosen style inline on every relevant element):
+- Container: font-family: [chosen font]; color: [chosen text].
+- Header bar: background: [chosen headerBg]; color: #FFFFFF; border-radius: [chosen cornerRadius].
+- Section headings: color: [chosen accent]; case: [chosen sectionTitleCase].
+- Separators between sections: 1px solid line, color: [chosen separator].
+- Subtle color for skill chips/badges background.
+
+SENIORITY DEFAULTS (infer from years, default to mid):
+- Junior 0-2y: all experience, emphasize education+projects, summary 1-2 sentences.
+- Mid 3-5y: last 2-3 roles, summary 2 sentences, skills prominent.
+- Senior 6-10y: last 3-4 roles detailed, older trimmed, summary 2-3 sentences with impact.
+- Lead 10+y: last 3 roles detailed, older as one-liners, strategic summary 2-3 sentences.
+
+OVERFLOW TRIAGE (apply in order if content exceeds 1122px):
+1. Cut weakest bullets first.
+2. Condense summary to 2 sentences.
+3. Collapse older roles to one line.
+4. Reduce font toward 10px (never below).
+Never shrink font before cutting content.
+`
+
+  const detectedLanguage = input.evaluationContext?.detectedLanguage || input.language || "en"
+  const langName = detectedLanguage === "pt" ? "Portuguese"
+    : detectedLanguage === "es" ? "Spanish"
+    : detectedLanguage === "fr" ? "French"
+    : detectedLanguage === "de" ? "German"
+    : "English"
+
+  const prompt = `Produce one complete HTML document for a professional resume.
+
+LANGUAGE: ${langName} (${detectedLanguage})
+- ALL content must be in ${langName}.
+- Section headings for ${langName}:
+  ${detectedLanguage === "pt" ? '"Resumo Profissional", "Experiência", "Formação", "Competências"' :
+    detectedLanguage === "es" ? '"Resumen Profesional", "Experiencia", "Educación", "Habilidades"' :
+    detectedLanguage === "fr" ? '"Résumé Professionnel", "Expérience", "Formation", "Compétences"' :
+    detectedLanguage === "de" ? '"Professionelle Zusammenfassung", "Berufserfahrung", "Bildung", "Fähigkeiten"' :
+    '"Professional Summary", "Experience", "Education", "Skills"'}
+
+CRITICAL FACTUAL PRESERVATION RULES:
+- You MUST use ONLY the provided candidate data below
+- DO NOT invent, modify, or hallucinate any candidate information
+- If a field is missing/empty/contains [MISSING], omit it entirely from the output
+- Names, emails, phone numbers, locations MUST match the source exactly
+- Company names, dates, job titles MUST come from the provided data
+- All facts must be verifiable against the original resume text
+
+CANDIDATE DATA:
+- Name: ${input.formData.fullName || "[MISSING - omit name field from output]"}
+- Email: ${input.formData.email || "[MISSING - omit email field from output]"}
+- Phone: ${input.formData.phone || "[MISSING - omit phone field from output]"}
+- Location: ${input.formData.address || "[MISSING - omit location field from output]"}
+- Website: ${input.formData.website || ""}
+- LinkedIn: ${input.formData.linkedin || ""}
+- Professional Summary: ${input.formData.professionalSummary || ""}
+- Experience (JSON): ${JSON.stringify(input.formData.experience || [])}
+- Education (JSON): ${JSON.stringify(input.formData.education || [])}
+- Skills: ${(input.formData.skills || []).join(", ") || ""}
+
+ORIGINAL RESUME TEXT (for factual reference — extract facts from here, do not invent):
+${input.evaluationContext?.sourceResumeText || "[No source text available]"}
+
+REMINDER: Every fact in the generated resume must match the source text above. If a detail is not in the source, do not include it.
+
+${evaluationBlock}
+
+PRIORITY ORDER (include in order, stop when page-full):
+1. Name + contact (always: email, phone, city/state).
+2. Professional Summary (2-3 sentences, tailored to target role if known, must include 2+ keywords).
+3. Most recent role: 3-4 quantified bullets.
+4. Second role: 2-3 quantified bullets.
+5. Education: one line each.
+6. Skills: 6-8 items, include 3+ matched keywords.
+7. Older roles: 1-2 bullets max, or title-only if 4+ roles.
+8. Links: only if space remains.
+
+PRE-RETURN SELF-CHECK (verify silently before emitting HTML; if any item fails, fix and re-check):
+[ ] Every <li> inside Experience contains at least one digit, %, $, or quantified token.
+[ ] Section headings are EXACTLY: Professional Summary, Experience, Education, Skills.
+[ ] Single-column layout. No <table> except contact bar in header.
+[ ] Total Experience bullets ≤ 12.
+[ ] Dates use "MMM YYYY - MMM YYYY" or "MMM YYYY - Present".
+[ ] Body 11-12px, section titles 13-14px, name 20-24px.
+[ ] Outer container fills the page (height: 1080px; min-height: 1080px; overflow: hidden) and body uses flex column to stretch a short resume to fill the page.
+[ ] No visible "Resume", "CV" or "resume - X Style" heading anywhere — the document name only appears in the browser tab.
+[ ] Every bullet starts with an action verb and ends with a period.
+[ ] No duty language ("Responsible for", "Worked on", "Managed", "Handled").
+[ ] No <svg>, no <img>, no external fonts, no <style> tag.
+
+FEW-SHOT TRANSFORMATION EXAMPLES — follow these patterns:
+
+BEFORE (weak duty language):
+"Responsible for managing the sales team and tracking metrics.
+Worked on improving the website performance.
+Helped with customer onboarding process."
+
+AFTER (strong achievement-focused):
+"Led 12-person sales team; implemented CRM tracking that increased close rate by 23%.
+Optimized website load time from 4.2s to 1.1s (74% improvement), reducing bounce rate by 35%.
+Streamlined customer onboarding, cutting time-to-value from 5 days to 2 days (60% reduction)."
+
+BEFORE (vague responsibilities):
+"Managed software development projects.
+Collaborated with cross-functional teams.
+Responsible for code quality and testing."
+
+AFTER (specific, quantified):
+"Spearheaded delivery of 8 product features, shipping on time for 6 consecutive quarters.
+Partnered with Product, Design, and QA teams to implement agile ceremonies, increasing sprint velocity by 40%.
+Established code review standards and automated testing pipeline, reducing production bugs by 65%."
+
+CRITICAL PATTERN: Each bullet must follow [Strong Verb] + [What You Did] + [Measurable Result]
+
+OUTPUT: Emit ONLY the final HTML. No prose, no markdown, no checklist, no commentary.
+`
+
+  const callModel = async (extraSystem?: string): Promise<string> => {
+    const finalSystem = extraSystem ? `${systemPrompt}\n\n${extraSystem}` : systemPrompt
+    const result = await chatWithLogging(
+      {
+        messages: [
+          { role: "system", content: finalSystem },
+          { role: "user", content: prompt },
+        ],
+        temperature: input.iteration > 0 ? 0 : 0.1,
+        top_p: 0.9,
+      },
+      { model: GENERATION_MODEL, maxTokens: 10240, promptCacheKey: "pro-boost-resume-gen-v1" },
+    )
+
+    const finishReason = (result as any).choices[0]?.finish_reason
+    if (finishReason === "length") {
+      logWarn("[resume-generation]", "Generation truncated — output hit token limit", { iteration: input.iteration })
+      throw new Error("Generation truncated — output hit token limit")
+    }
+
+    let raw = ((result as any).choices[0]?.message?.content ?? "").trim()
+    if (!raw) throw new Error("AI response contained no content — model returned empty output")
+    raw = raw.replace(/```html\n?/gi, "").replace(/```\n?/g, "")
+    raw = sanitizeHtml(raw, SANITIZE_CONFIG)
+
+    if (!raw.includes("<!DOCTYPE html>") && !raw.match(/<html[\s>]/i)) {
+      logWarn("[resume-generation]", "Content wrapped in HTML shell — AI output missing document structure")
+      raw = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>Resume</title>\n</head>\n<body style="margin:0;padding:0;background:#ffffff;">\n  ${raw}\n</body>\n</html>`
+    }
+    return raw
+  }
+
+  let content = await callModel()
+  let validation = validateGeneratedResume(content)
+
+  // Validate that generated content matches source data (detect hallucinations)
+  let sourceValidation = validateContentMatchesSource(
+    content,
+    input.formData,
+    input.evaluationContext?.sourceResumeText
+  )
+
+  // Retry on hallucination detection (up to 2 retries)
+  let hallucinationRetry = 0
+  const MAX_HALLUCINATION_RETRIES = 2
+  while (!sourceValidation.ok && hallucinationRetry < MAX_HALLUCINATION_RETRIES) {
+    logWarn("[resume-generation]", `Hallucination detected — retry ${hallucinationRetry + 1}/${MAX_HALLUCINATION_RETRIES}`, { warnings: sourceValidation.warnings })
+    const corrective = `CORRECTIVE PASS — your previous output contains hallucinated information:
+
+${sourceValidation.warnings.map((w) => `- ${w}`).join("\n")}
+
+Regenerate the HTML using ONLY facts from the source data provided. Do not invent any names, companies, dates, or details. Output ONLY the corrected HTML.`
+    content = await callModel(corrective)
+    validation = validateGeneratedResume(content)
+    sourceValidation = validateContentMatchesSource(content, input.formData, input.evaluationContext?.sourceResumeText)
+    hallucinationRetry++
+  }
+
+  if (!sourceValidation.ok && hallucinationRetry >= MAX_HALLUCINATION_RETRIES) {
+    logWarn("[resume-generation]", "Hallucination validation still failing after retries — proceeding with warnings", { warnings: sourceValidation.warnings })
+  }
+
+  if (!validation.ok) {
+    logWarn("[resume-generation]", "Validator rejected first pass; issuing corrective retry", { issues: validation.issues })
+    const corrective = `CORRECTIVE PASS — your previous attempt failed validation with these issues:
+${validation.issues.map((i) => `- ${i}`).join("\n")}
+
+Regenerate the entire HTML, fixing every issue listed above. Do not skip any. Output ONLY the corrected HTML.`
+    content = await callModel(corrective)
+    validation = validateGeneratedResume(content)
+    if (!validation.ok) {
+      logWarn("[resume-generation]", "Validator still failing after corrective pass — proceeding anyway", { issues: validation.issues })
+    }
+  }
+
+  const styleComment = content.match(/<!--\s*resume-style:\s*(\w+)\s*-->/)?.[1] ?? "unknown"
+  logInfo("[resume-generation]", "Resume HTML generated", { style: styleComment, contentLength: content.length, validatorOk: validation.ok })
+
+  return content
+}
+
+interface ValidationResult {
+  ok: boolean
+  issues: string[]
+}
+
+/**
+ * Pre-flight check on generated HTML against rules that directly drive evaluation score.
+ * Cheap regex/heuristic — runs locally, no AI call.
+ */
+function validateGeneratedResume(html: string): ValidationResult {
+  const issues: string[] = []
+  const lower = html.toLowerCase()
+
+  // Support multiple languages for section headings
+  const headingSets = [
+    ["professional summary", "experience", "education", "skills"], // English
+    ["resumo profissional", "experiência", "formação", "competências"], // Portuguese
+    ["resumen profesional", "experiencia", "educación", "habilidades"], // Spanish
+    ["résumé professionnel", "expérience", "formation", "compétences"], // French
+    ["professionelle zusammenfassung", "berufserfahrung", "bildung", "fähigkeiten"], // German
+  ]
+
+  // Check if at least one heading set is fully present
+  const hasCompleteHeadingSet = headingSets.some(set =>
+    set.every(heading => lower.includes(heading))
+  )
+
+  if (!hasCompleteHeadingSet) {
+    issues.push("Missing required section headings. Must use one complete set: English (Professional Summary, Experience, Education, Skills), Portuguese (Resumo Profissional, Experiência, Formação, Competências), Spanish (Resumen Profesional, Experiencia, Educación, Habilidades), French (Résumé Professionnel, Expérience, Formation, Compétences), or German (Professionelle Zusammenfassung, Berufserfahrung, Bildung, Fähigkeiten).")
+  }
+
+  const dutyPhrases = ["responsible for", "worked on", "helped with", "duties included", "tasked with", "in charge of"]
+  for (const phrase of dutyPhrases) {
+    if (lower.includes(phrase)) {
+      issues.push(`Duty language detected: "${phrase}". Replace with action-verb + outcome + metric.`)
+    }
+  }
+
+  const liMatches = html.match(/<li\b[^>]*>[\s\S]*?<\/li>/gi) ?? []
+  if (liMatches.length === 0) {
+    issues.push("No <li> bullets found — Experience section appears empty.")
+  } else if (liMatches.length > 14) {
+    issues.push(`Too many bullets (${liMatches.length}). Cap at 12 across all roles.`)
+  }
+
+  const metricRegex = /(\d|%|\$|€|\bk\b|\bm\b|\bb\b)/i
+  const unquantified: string[] = []
+  for (const li of liMatches) {
+    const text = li.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+    if (!metricRegex.test(text)) {
+      unquantified.push(text.slice(0, 80))
+    }
+  }
+  if (unquantified.length > liMatches.length * 0.5) {
+    issues.push(`${unquantified.length}/${liMatches.length} bullets lack a metric — aim for ≥60% quantified: ${unquantified.slice(0, 3).map((t) => `"${t}"`).join(", ")}${unquantified.length > 3 ? ", …" : ""}.`)
+  }
+
+  if (/<style[\s>]/i.test(html)) {
+    issues.push("Found <style> block. Use inline style attributes only.")
+  }
+  if (/<script[\s>]/i.test(html)) {
+    issues.push("Found <script> tag. Scripts are forbidden.")
+  }
+  if (/<svg[\s>]/i.test(html)) {
+    issues.push("Found <svg> tag. SVG is forbidden.")
+  }
+
+  if (!/<!--\s*resume-style:\s*(modern|classic|minimal|corporate|vibrant)\s*-->/i.test(html)) {
+    issues.push("Missing or invalid style comment. Must emit <!-- resume-style: STYLE_NAME --> (one of: modern, classic, minimal, corporate, vibrant).")
+  }
+
+  return { ok: issues.length === 0, issues }
+}
+
+/**
+ * Validates that generated content matches the source resume data.
+ * Detects hallucinations (invented names, companies, facts).
+ */
+function validateContentMatchesSource(
+  html: string,
+  formData: ResumeGenerationInput["formData"],
+  sourceText?: string
+): { ok: boolean; warnings: string[] } {
+  const warnings: string[] = []
+  const htmlLower = html.toLowerCase()
+
+  // Extract name from HTML (likely in <h1> or at the start)
+  const h1Match = html.match(/<h1[^>]*>(.*?)<\/h1>/is)
+  const extractedName = h1Match ? h1Match[1].replace(/<[^>]+>/g, "").trim() : ""
+
+  // Check if the name from formData appears in the generated output
+  const expectedName = formData?.fullName?.trim().toLowerCase() || ""
+  if (expectedName && extractedName) {
+    const extractedNameLower = extractedName.toLowerCase()
+    // Simple check: expected name should be a substring of extracted name
+    if (!extractedNameLower.includes(expectedName) && !expectedName.includes(extractedNameLower)) {
+      warnings.push(`Name mismatch: expected "${formData.fullName}" but found "${extractedName}" in output`)
+    }
+  }
+
+  // If we have source text, verify companies appear in it
+  if (sourceText && formData?.experience) {
+    const sourceLower = sourceText.toLowerCase()
+    for (const exp of formData.experience) {
+      const company = exp.company?.trim().toLowerCase()
+      if (company && !sourceLower.includes(company)) {
+        warnings.push(`Company "${exp.company}" from experience not found in source resume text — may be hallucinated`)
+      }
+    }
+  }
+
+  return { ok: warnings.length === 0, warnings }
+}
+
+const CRITERION_FIX_TEMPLATES: Record<string, string> = {
+  keyword_alignment: "Extract exact terminology from job description. Place keywords in achievement context (not lists). Add hard skills, soft skills, and industry terminology. Use full certification names.",
+  skills_evidence: "Every skill in Skills section must be proven in Experience bullets. Aim for 60% hard/40% soft skills. Remove unproven skills. Add proficiency level context.",
+  quantification_metrics: "Add specific numbers, percentages, or scale indicators to bullets that currently lack them. Use ONLY numbers present in the source data — do not invent figures.",
+  ats_parsing: "Ensure single-column layout. Use standard section headings. Web-safe fonts only (Arial, Calibri, Georgia). No tables/graphics. Contact info in body, not headers/footers.",
+  format_readability: "Set line-height to 1.35, normalize all bullet symbols to plain dashes or dots, ensure consistent font-size hierarchy throughout. 1 page for 0-7 years experience, 2 pages for 8+ years.",
+  achievement_language: "Rewrite duty-language bullets as: [strong verb] + [what you did] + [measurable result]. Every bullet must start with a power verb (Led, Drove, Built, Cut, Grew, etc.).",
+  role_relevance: "Tailor Professional Summary to target role. Prioritize relevant experience. Address job requirements explicitly. Remove minimally relevant content.",
+  professional_brand: "Rewrite the Professional Summary to lead with the candidate's specific value proposition for the target role in the first sentence. Use specific professional title/identity.",
+  education_credentials: "Prominently display degrees with graduation year. List certifications with dates. Add relevant honors. Include professional development courses.",
+  ai_literacy: "Highlight AI tools (ChatGPT, Copilot, etc.) with specific productivity gains. Emphasize automation/scripting experience. Showcase modern tech stack (cloud, CI/CD, containers).",
+  consistency_detail: "Check throughout: past tense for previous roles, present tense only for current role. Every bullet ends with a period. No em-dashes or en-dashes. Consistent date formats.",
+  brevity_impact: "Trim the Professional Summary to 2 sentences. Condense older role bullets to 1 line each. Remove low-impact content. Every word must earn its place.",
+}
+
+function buildEvaluationBlock(input: ResumeGenerationInput): string {
+  const ctx = input.evaluationContext
+  if (!ctx) return ""
+
+  const isRetry = input.iteration > 0
+
+  // Sort weak criteria by weight (higher weight = higher impact on overall score)
+  // Weights: keyword_alignment=18, skills_evidence=15, quantification_metrics=14, etc.
+  const criteriaWeights: Record<string, number> = {
+    keyword_alignment: 18,
+    skills_evidence: 15,
+    quantification_metrics: 14,
+    ats_parsing: 12,
+    format_readability: 10,
+    achievement_language: 9,
+    role_relevance: 8,
+    professional_brand: 6,
+    education_credentials: 4,
+    ai_literacy: 2,
+    consistency_detail: 1,
+    brevity_impact: 1,
+  }
+
+  // Per-criterion fix directives — sorted by weight (highest impact first)
+  const fixDirectives: string[] = []
+  let fixIndex = 1
+
+  // Sort weak criteria by weight descending (highest impact fixes first)
+  const sortedWeakCriteria = [...(ctx.weakCriteria ?? [])].sort((a, b) => {
+    const weightA = criteriaWeights[a.id] || 0
+    const weightB = criteriaWeights[b.id] || 0
+    return weightB - weightA
+  })
+
+  for (const c of sortedWeakCriteria) {
+    const weight = criteriaWeights[c.id] || 0
+    const currentScore = c.score || 0
+    const potentialGain = Math.round((10 - currentScore) * weight / 10)
+    const subBullets = c.subDimensions.length > 0
+      ? c.subDimensions.map((sd) => `     • ${sd.label} (${sd.score}/10): ${sd.feedback}`).join("\n")
+      : `     • ${c.feedback}`
+    const actionTemplate = CRITERION_FIX_TEMPLATES[c.id] ?? "Rewrite the relevant section/bullets so this criterion scores 9+/10."
+    fixDirectives.push(
+      `${fixIndex}. [${c.label} — ${c.score}/10, weight=${weight}%, potential gain=+${potentialGain}pts, priority=${c.priority}]
+${subBullets}
+     ACTION: ${actionTemplate}`
+    )
+    fixIndex += 1
+  }
+  if (fixDirectives.length === 0) {
+    for (const w of ctx.topWeaknesses) {
+      fixDirectives.push(`${fixIndex}. ${w}`)
+      fixIndex += 1
+    }
+  }
+
+  // Concrete rewrite patterns - gives the model templates to copy.
+  const rewritePatterns = `REWRITE PATTERNS (apply where bullets lack metrics or use duty language):
+- "Managed team of engineers"        → "Led 8-engineer team, shipping 4 features/quarter."
+- "Responsible for deployments"      → "Owned CI/CD for 3 services; cut deploy time 25→4 min (-84%)."
+- "Worked on customer onboarding"    → "Rebuilt onboarding flow; lifted activation 32% over 90 days."
+- "Helped with sales reporting"      → "Automated weekly sales reports, saving 6 hours/week across 4 reps."
+- "Improved performance"             → "Optimized queries; cut p95 latency from 820ms to 140ms (-83%)."
+- "Used AI tools"                    → "Leveraged ChatGPT to generate unit tests, achieving 85% coverage in 2 weeks."
+- "Did automation work"              → "Built Python automation scripts; saved 15 hours/week for data team."
+- "Worked with cloud"                → "Migrated 3 applications to AWS EC2; reduced infrastructure costs by 40%."
+`
+
+  const keywordsBlock = ctx.missingKeywords.length > 0
+    ? `MISSING KEYWORDS — place EACH in the assigned location:
+${ctx.missingKeywords.slice(0, 8).map((kw, i) => {
+  const slot = i % 3 === 0 ? "Professional Summary" : i % 3 === 1 ? "Skills section" : "Experience bullet (most recent role)"
+  return `- "${kw}" → ${slot}`
+}).join("\n")}`
+    : "No specific missing keywords identified."
+
+  const strengthsBlock = ctx.strongCriteria?.length > 0
+    ? ctx.strongCriteria.slice(0, 3).map((c) => `- ${c.label} (${c.score}/10) — preserve.`).join("\n")
+    : ctx.topStrengths.slice(0, 3).map((s) => `- ${s}`).join("\n") || "- (none flagged)"
+
+  const redFlagsBlock = ctx.redFlags.length > 0
+    ? `\nCRITICAL RED FLAGS (must resolve in this attempt):\n${ctx.redFlags.map((f) => `- ${f}`).join("\n")}`
+    : ""
+
+  const quickWinsBlock = ctx.quickWins?.length > 0
+    ? `\nQUICK WINS:\n${ctx.quickWins.slice(0, 5).map((qw) => `- ${qw}`).join("\n")}`
+    : ""
+
+  const retryHeader = isRetry
+    ? `\n>>> RETRY ${input.iteration}/${input.maxIterations - 1} — previous attempt scored ${ctx.overallScore}/100 (ATS ${ctx.atsScore}/100). Target is 85+. Focus on highest-weight fixes first.\n`
+    : ""
+
+  return `
+=== EVALUATION FEEDBACK ===
+Current overall: ${ctx.overallScore}/100 (${ctx.readinessLevel}).  ATS: ${ctx.atsScore}/100.  Target: 90+.${retryHeader}
+
+PRIORITY FIXES (apply each):
+${fixDirectives.join("\n\n")}
+
+${rewritePatterns}
+
+${keywordsBlock}
+
+PRESERVE THESE STRENGTHS:
+${strengthsBlock}
+${redFlagsBlock}${quickWinsBlock}
+`
+}

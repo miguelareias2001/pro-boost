@@ -125,9 +125,9 @@ export const SUB_PROCESSORS = [
     privacyPolicy: "https://stripe.com/privacy",
   },
   {
-    name: "Together Computer, Inc.",
-    purpose: "AI content generation/evaluation (Together AI API)",
-    privacyPolicy: "https://www.together.ai/privacy",
+    name: "LLMBase (LLMBase GmbH, Germany)",
+    purpose: "AI inference for resume evaluation and generation (EU-hosted, GDPR-compliant)",
+    privacyPolicy: "https://llmbase.ai/privacy",
   },
   {
     name: BUSINESS.hostingProvider,

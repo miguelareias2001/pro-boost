@@ -17,6 +17,7 @@ export interface CriterionFeedback {
 export interface EvaluationSummary {
   overallScore: number
   readinessLevel: string
+  detectedLanguage?: string
   atsScore: number
   topWeaknesses: string[]
   topStrengths: string[]
@@ -89,6 +90,7 @@ export function createEvaluationSummary(response: EnhancedEvaluateResumeResponse
   return {
     overallScore: response.overallScore,
     readinessLevel: response.readinessLevel,
+    detectedLanguage: response.detectedLanguage || "en",
     atsScore: response.atsScore || 0,
     topWeaknesses,
     topStrengths,

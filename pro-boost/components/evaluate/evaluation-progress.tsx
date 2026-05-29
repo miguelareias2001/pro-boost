@@ -25,14 +25,17 @@ const MAX_PROGRESS = 90
 export function EvaluationProgress({ isActive }: EvaluationProgressProps) {
   const [progress, setProgress] = useState(0)
   const [messageIndex, setMessageIndex] = useState(0)
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const progressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const messageIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const elapsedIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   // Reset state when activation changes
   useEffect(() => {
     if (!isActive) {
       setProgress(0)
       setMessageIndex(0)
+      setElapsedSeconds(0)
       return
     }
 
@@ -51,9 +54,15 @@ export function EvaluationProgress({ isActive }: EvaluationProgressProps) {
       setMessageIndex((prev) => (prev + 1) % STATUS_MESSAGES.length)
     }, STATUS_CYCLE_MS)
 
+    // Track elapsed seconds
+    elapsedIntervalRef.current = setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1)
+    }, 1000)
+
     return () => {
       if (progressIntervalRef.current) clearInterval(progressIntervalRef.current)
       if (messageIntervalRef.current) clearInterval(messageIntervalRef.current)
+      if (elapsedIntervalRef.current) clearInterval(elapsedIntervalRef.current)
     }
   }, [isActive])
 
@@ -82,9 +91,15 @@ export function EvaluationProgress({ isActive }: EvaluationProgressProps) {
         {Math.round(progress)}%
       </p>
 
-      <p className="text-xs text-muted-foreground">
-        Usually takes 30-60 seconds
-      </p>
+      {elapsedSeconds >= 120 ? (
+        <p className="text-xs text-amber-600 dark:text-amber-400">
+          Taking longer than expected ({elapsedSeconds}s) — AI is retrying, please wait
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {elapsedSeconds > 0 ? `${elapsedSeconds}s elapsed · ` : ""}Usually 30–90s, up to 4 min on heavy load
+        </p>
+      )}
     </div>
   )
 }
