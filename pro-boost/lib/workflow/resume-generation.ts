@@ -97,6 +97,19 @@ const STYLE_PRESETS = {
     description: "Clean, contemporary, blue accents, rounded corners, subtle card shadows.",
     elements: "Blue header bar, card-like sections, modern typography, thin separators, generous spacing, skill chips.",
     industries: "tech, software, startups, data, digital product",
+    // Expanded design tokens
+    headerGradient: "linear-gradient(135deg, #3B82F6, #1D4ED8)",
+    sectionHeaderStyle: "left-border",
+    sectionHeaderBorder: "4px solid #3B82F6",
+    shadow: "0 2px 8px rgba(0,0,0,0.08)",
+    skillLayout: "chips",
+    skillBackground: "#EFF6FF",
+    contactLayout: "inline-pipe",
+    letterSpacing: "0.02em",
+    headerPadding: "20px 24px",
+    sectionSpacing: "12px",
+    bulletSpacing: "4px",
+    nameFontSize: "22px",
   },
   classic: {
     headerBg: "#1E3A5F", accent: "#B8860B", text: "#1F2937",
@@ -105,6 +118,19 @@ const STYLE_PRESETS = {
     description: "Traditional, formal, navy/gold, sharp corners, understated.",
     elements: "Dark navy header, gold accent rule, serif typography, structured two-line contact row.",
     industries: "finance, law, consulting, academia, government, banking",
+    // Expanded design tokens
+    headerGradient: "none",
+    sectionHeaderStyle: "underline",
+    sectionHeaderBorder: "0 0 2px 0 #B8860B",
+    shadow: "none",
+    skillLayout: "comma-list",
+    skillBackground: "transparent",
+    contactLayout: "centered",
+    letterSpacing: "0.01em",
+    headerPadding: "18px 24px",
+    sectionSpacing: "14px",
+    bulletSpacing: "4px",
+    nameFontSize: "24px",
   },
   minimal: {
     headerBg: "#111827", accent: "#6B7280", text: "#1F2937",
@@ -113,6 +139,19 @@ const STYLE_PRESETS = {
     description: "Ultra-minimal, monochrome, maximum whitespace, typographic hierarchy.",
     elements: "Black header, gray accents, extreme whitespace, thin 1px separators, no decorations.",
     industries: "design, UX, writing, journalism, architecture, arts",
+    // Expanded design tokens
+    headerGradient: "none",
+    sectionHeaderStyle: "spacing-only",
+    sectionHeaderBorder: "0",
+    shadow: "none",
+    skillLayout: "comma-list",
+    skillBackground: "transparent",
+    contactLayout: "inline-pipe",
+    letterSpacing: "0.08em",
+    headerPadding: "16px 24px",
+    sectionSpacing: "16px",
+    bulletSpacing: "5px",
+    nameFontSize: "24px",
   },
   corporate: {
     headerBg: "#0F4C75", accent: "#E07A5F", text: "#1F2937",
@@ -121,6 +160,19 @@ const STYLE_PRESETS = {
     description: "Professional, trustworthy, deep blue/coral, structured sections.",
     elements: "Deep blue header, coral accent, light blue section backgrounds, structured layout.",
     industries: "healthcare, pharma, insurance, enterprise, operations, HR",
+    // Expanded design tokens
+    headerGradient: "linear-gradient(135deg, #0F4C75, #0A3350)",
+    sectionHeaderStyle: "background",
+    sectionHeaderBorder: "0",
+    shadow: "0 1px 4px rgba(0,0,0,0.06)",
+    skillLayout: "chips",
+    skillBackground: "#EBF4F8",
+    contactLayout: "table-row",
+    letterSpacing: "0.01em",
+    headerPadding: "18px 24px",
+    sectionSpacing: "12px",
+    bulletSpacing: "4px",
+    nameFontSize: "20px",
   },
   vibrant: {
     headerBg: "#059669", accent: "#F59E0B", text: "#111827",
@@ -129,8 +181,160 @@ const STYLE_PRESETS = {
     description: "Energetic, fresh, emerald/amber, warm and approachable.",
     elements: "Emerald header, amber accents, green-tinted section backgrounds, warm and dynamic.",
     industries: "marketing, sales, hospitality, retail, events, creative agencies",
+    // Expanded design tokens
+    headerGradient: "linear-gradient(135deg, #059669, #047857)",
+    sectionHeaderStyle: "left-border",
+    sectionHeaderBorder: "4px solid #F59E0B",
+    shadow: "0 2px 6px rgba(0,0,0,0.06)",
+    skillLayout: "chips",
+    skillBackground: "#ECFDF5",
+    contactLayout: "inline-pipe",
+    letterSpacing: "0.02em",
+    headerPadding: "20px 24px",
+    sectionSpacing: "12px",
+    bulletSpacing: "4px",
+    nameFontSize: "22px",
   },
 } as const
+
+/**
+ * Condensed HTML+CSS template snippets per style.
+ * The AI must replicate these structural patterns — NOT invent from scratch.
+ */
+const STYLE_TEMPLATES: Record<string, string> = {
+  modern: `
+TEMPLATE (replicate these HTML+CSS patterns exactly, substituting candidate data):
+HEADER:
+<div style="background:linear-gradient(135deg,#3B82F6,#1D4ED8);color:#FFFFFF;padding:20px 24px;border-radius:12px 12px 0 0;">
+  <h1 style="margin:0;font-size:22px;font-weight:700;letter-spacing:0.02em;">Jane Smith</h1>
+  <p style="margin:6px 0 0;font-size:11px;opacity:0.9;">email@example.com | +1-555-0123 | San Francisco, CA</p>
+</div>
+SECTION HEADING:
+<h2 style="font-size:13px;color:#2563EB;text-transform:uppercase;letter-spacing:0.06em;margin:0 0 8px;padding:0 0 6px;border-left:4px solid #3B82F6;padding-left:10px;">Professional Summary</h2>
+SEPARATOR BETWEEN SECTIONS:
+<div style="border-bottom:1px solid #CBD5E1;margin:0 0 12px;"></div>
+SKILLS (use flex-wrap chips):
+<div style="display:flex;flex-wrap:wrap;gap:6px;">
+  <span style="background:#EFF6FF;color:#2563EB;padding:3px 10px;border-radius:12px;font-size:11px;">TypeScript</span>
+</div>
+EXPERIENCE ENTRY:
+<div style="margin-bottom:8px;">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;">
+    <h3 style="margin:0;font-size:13px;font-weight:700;color:#111827;">Job Title · Company</h3>
+    <span style="font-size:11px;color:#6B7280;">Jan 2020 - Present</span>
+  </div>
+  <ul style="margin:4px 0 0 18px;padding:0;font-size:11px;line-height:1.4;color:#111827;">
+    <li style="margin-bottom:3px;">Achievement with metric.</li>
+  </ul>
+</div>`,
+
+  classic: `
+TEMPLATE (replicate these HTML+CSS patterns exactly, substituting candidate data):
+HEADER:
+<div style="background:#1E3A5F;color:#FFFFFF;padding:18px 24px;text-align:center;">
+  <h1 style="margin:0;font-size:24px;font-weight:700;font-family:Georgia,'Times New Roman',serif;letter-spacing:0.01em;">Jane Smith</h1>
+  <div style="margin:8px auto 0;border-bottom:2px solid #B8860B;width:60px;"></div>
+  <p style="margin:8px 0 0;font-size:11px;opacity:0.9;font-family:Georgia,'Times New Roman',serif;">email@example.com · +1-555-0123 · San Francisco, CA</p>
+</div>
+SECTION HEADING:
+<h2 style="font-size:14px;color:#1E3A5F;font-family:Georgia,'Times New Roman',serif;border-bottom:2px solid #B8860B;padding-bottom:4px;margin:0 0 8px;letter-spacing:0.01em;">Professional Summary</h2>
+SEPARATOR BETWEEN SECTIONS:
+<div style="border-bottom:1px solid #D1D5DB;margin:0 0 14px;"></div>
+SKILLS (comma-separated inline):
+<p style="font-size:11px;color:#1F2937;font-family:Georgia,'Times New Roman',serif;line-height:1.6;"><strong style="color:#1E3A5F;">Skills:</strong> Skill One, Skill Two, Skill Three, Skill Four</p>
+EXPERIENCE ENTRY:
+<div style="margin-bottom:8px;">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;">
+    <h3 style="margin:0;font-size:13px;font-weight:700;color:#1E3A5F;font-family:Georgia,'Times New Roman',serif;">Job Title — Company</h3>
+    <span style="font-size:11px;color:#6B7280;font-family:Georgia,'Times New Roman',serif;">Jan 2020 - Present</span>
+  </div>
+  <ul style="margin:4px 0 0 18px;padding:0;font-size:11px;line-height:1.4;color:#1F2937;font-family:Georgia,'Times New Roman',serif;">
+    <li style="margin-bottom:3px;">Achievement with metric.</li>
+  </ul>
+</div>`,
+
+  minimal: `
+TEMPLATE (replicate these HTML+CSS patterns exactly, substituting candidate data):
+HEADER (no background bar, just typography):
+<div style="padding:16px 24px;border-bottom:1px solid #E5E7EB;">
+  <h1 style="margin:0;font-size:24px;font-weight:300;letter-spacing:0.08em;color:#111827;text-transform:uppercase;">Jane Smith</h1>
+  <p style="margin:8px 0 0;font-size:11px;color:#6B7280;letter-spacing:0.04em;">email@example.com · +1-555-0123 · San Francisco, CA</p>
+</div>
+SECTION HEADING (no border, just spacing + uppercase):
+<h2 style="font-size:11px;color:#6B7280;text-transform:uppercase;letter-spacing:0.1em;margin:16px 0 8px;font-weight:600;">Professional Summary</h2>
+SEPARATOR BETWEEN SECTIONS:
+<div style="border-bottom:1px solid #E5E7EB;margin:0 0 16px;"></div>
+SKILLS (comma-separated, minimal):
+<p style="font-size:11px;color:#1F2937;line-height:1.6;letter-spacing:0.02em;">Skill One · Skill Two · Skill Three · Skill Four</p>
+EXPERIENCE ENTRY:
+<div style="margin-bottom:10px;">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;">
+    <h3 style="margin:0;font-size:12px;font-weight:600;color:#111827;letter-spacing:0.02em;">Job Title, Company</h3>
+    <span style="font-size:10px;color:#9CA3AF;letter-spacing:0.04em;">Jan 2020 - Present</span>
+  </div>
+  <ul style="margin:4px 0 0 16px;padding:0;font-size:11px;line-height:1.45;color:#374151;">
+    <li style="margin-bottom:4px;">Achievement with metric.</li>
+  </ul>
+</div>`,
+
+  corporate: `
+TEMPLATE (replicate these HTML+CSS patterns exactly, substituting candidate data):
+HEADER:
+<div style="background:linear-gradient(135deg,#0F4C75,#0A3350);color:#FFFFFF;padding:18px 24px;">
+  <h1 style="margin:0;font-size:20px;font-weight:700;letter-spacing:0.01em;">Jane Smith</h1>
+  <table style="margin:6px 0 0;border-collapse:collapse;font-size:11px;opacity:0.9;"><tr>
+    <td style="padding-right:16px;">email@example.com</td>
+    <td style="padding-right:16px;">+1-555-0123</td>
+    <td>San Francisco, CA</td>
+  </tr></table>
+</div>
+SECTION HEADING (background highlight):
+<div style="background:#EBF4F8;padding:4px 10px;margin:0 0 8px;border-radius:0;">
+  <h2 style="margin:0;font-size:12px;color:#0F4C75;text-transform:uppercase;letter-spacing:0.04em;font-weight:700;">Professional Summary</h2>
+</div>
+SEPARATOR BETWEEN SECTIONS:
+<div style="border-bottom:1px solid #B0C4D8;margin:0 0 12px;"></div>
+SKILLS (chips):
+<div style="display:flex;flex-wrap:wrap;gap:6px;">
+  <span style="background:#EBF4F8;color:#0F4C75;padding:3px 10px;border-radius:4px;font-size:11px;">Skill One</span>
+</div>
+EXPERIENCE ENTRY:
+<div style="margin-bottom:8px;">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;">
+    <h3 style="margin:0;font-size:13px;font-weight:700;color:#1F2937;">Job Title · Company</h3>
+    <span style="font-size:11px;color:#6B7280;">Jan 2020 - Present</span>
+  </div>
+  <ul style="margin:4px 0 0 18px;padding:0;font-size:11px;line-height:1.4;color:#1F2937;">
+    <li style="margin-bottom:4px;">Achievement with metric.</li>
+  </ul>
+</div>`,
+
+  vibrant: `
+TEMPLATE (replicate these HTML+CSS patterns exactly, substituting candidate data):
+HEADER:
+<div style="background:linear-gradient(135deg,#059669,#047857);color:#FFFFFF;padding:20px 24px;border-radius:8px 8px 0 0;">
+  <h1 style="margin:0;font-size:22px;font-weight:700;letter-spacing:0.02em;">Jane Smith</h1>
+  <p style="margin:6px 0 0;font-size:11px;opacity:0.9;">email@example.com | +1-555-0123 | San Francisco, CA</p>
+</div>
+SECTION HEADING:
+<h2 style="font-size:13px;color:#047857;text-transform:uppercase;letter-spacing:0.06em;margin:0 0 8px;padding:0 0 6px;border-left:4px solid #F59E0B;padding-left:10px;">Professional Summary</h2>
+SEPARATOR BETWEEN SECTIONS:
+<div style="border-bottom:1px solid #A7F3D0;margin:0 0 12px;"></div>
+SKILLS (warm-tinted chips):
+<div style="display:flex;flex-wrap:wrap;gap:6px;">
+  <span style="background:#ECFDF5;color:#047857;padding:3px 10px;border-radius:8px;font-size:11px;">Skill One</span>
+</div>
+EXPERIENCE ENTRY:
+<div style="margin-bottom:8px;">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;">
+    <h3 style="margin:0;font-size:13px;font-weight:700;color:#111827;">Job Title · Company</h3>
+    <span style="font-size:11px;color:#6B7280;">Jan 2020 - Present</span>
+  </div>
+  <ul style="margin:4px 0 0 18px;padding:0;font-size:11px;line-height:1.4;color:#111827;">
+    <li style="margin-bottom:4px;">Achievement with metric.</li>
+  </ul>
+</div>`,
+}
 
 const STYLE_SELECTION_BLOCK = `
 STYLE SELECTION (YOUR RESPONSIBILITY — pick exactly one):
@@ -142,41 +346,61 @@ On line 2 of your output (immediately after <!DOCTYPE html>), emit EXACTLY:
 
 MODERN (${STYLE_PRESETS.modern.industries}):
   font: ${STYLE_PRESETS.modern.fontStack}
-  headerBg: ${STYLE_PRESETS.modern.headerBg}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.modern.accent}
+  headerBg: ${STYLE_PRESETS.modern.headerBg}  headerGradient: ${STYLE_PRESETS.modern.headerGradient}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.modern.accent}
   text: ${STYLE_PRESETS.modern.text}  subtle: ${STYLE_PRESETS.modern.subtle}  separator: ${STYLE_PRESETS.modern.separator}
   cornerRadius: ${STYLE_PRESETS.modern.cornerRadius}  sectionTitleCase: UPPERCASE
+  sectionHeaderStyle: ${STYLE_PRESETS.modern.sectionHeaderStyle}  sectionHeaderBorder: ${STYLE_PRESETS.modern.sectionHeaderBorder}
+  shadow: ${STYLE_PRESETS.modern.shadow}  skillLayout: ${STYLE_PRESETS.modern.skillLayout}  skillBackground: ${STYLE_PRESETS.modern.skillBackground}
+  contactLayout: ${STYLE_PRESETS.modern.contactLayout}  letterSpacing: ${STYLE_PRESETS.modern.letterSpacing}
+  headerPadding: ${STYLE_PRESETS.modern.headerPadding}  nameFontSize: ${STYLE_PRESETS.modern.nameFontSize}
   design: ${STYLE_PRESETS.modern.description}
   elements: ${STYLE_PRESETS.modern.elements}
 
 CLASSIC (${STYLE_PRESETS.classic.industries}):
   font: ${STYLE_PRESETS.classic.fontStack}
-  headerBg: ${STYLE_PRESETS.classic.headerBg}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.classic.accent}
+  headerBg: ${STYLE_PRESETS.classic.headerBg}  headerGradient: ${STYLE_PRESETS.classic.headerGradient}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.classic.accent}
   text: ${STYLE_PRESETS.classic.text}  subtle: ${STYLE_PRESETS.classic.subtle}  separator: ${STYLE_PRESETS.classic.separator}
   cornerRadius: ${STYLE_PRESETS.classic.cornerRadius}  sectionTitleCase: Title Case
+  sectionHeaderStyle: ${STYLE_PRESETS.classic.sectionHeaderStyle}  sectionHeaderBorder: ${STYLE_PRESETS.classic.sectionHeaderBorder}
+  shadow: ${STYLE_PRESETS.classic.shadow}  skillLayout: ${STYLE_PRESETS.classic.skillLayout}  skillBackground: ${STYLE_PRESETS.classic.skillBackground}
+  contactLayout: ${STYLE_PRESETS.classic.contactLayout}  letterSpacing: ${STYLE_PRESETS.classic.letterSpacing}
+  headerPadding: ${STYLE_PRESETS.classic.headerPadding}  nameFontSize: ${STYLE_PRESETS.classic.nameFontSize}
   design: ${STYLE_PRESETS.classic.description}
   elements: ${STYLE_PRESETS.classic.elements}
 
 MINIMAL (${STYLE_PRESETS.minimal.industries}):
   font: ${STYLE_PRESETS.minimal.fontStack}
-  headerBg: ${STYLE_PRESETS.minimal.headerBg}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.minimal.accent}
+  headerBg: ${STYLE_PRESETS.minimal.headerBg}  headerGradient: ${STYLE_PRESETS.minimal.headerGradient}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.minimal.accent}
   text: ${STYLE_PRESETS.minimal.text}  subtle: ${STYLE_PRESETS.minimal.subtle}  separator: ${STYLE_PRESETS.minimal.separator}
   cornerRadius: ${STYLE_PRESETS.minimal.cornerRadius}  sectionTitleCase: UPPERCASE
+  sectionHeaderStyle: ${STYLE_PRESETS.minimal.sectionHeaderStyle}  sectionHeaderBorder: ${STYLE_PRESETS.minimal.sectionHeaderBorder}
+  shadow: ${STYLE_PRESETS.minimal.shadow}  skillLayout: ${STYLE_PRESETS.minimal.skillLayout}  skillBackground: ${STYLE_PRESETS.minimal.skillBackground}
+  contactLayout: ${STYLE_PRESETS.minimal.contactLayout}  letterSpacing: ${STYLE_PRESETS.minimal.letterSpacing}
+  headerPadding: ${STYLE_PRESETS.minimal.headerPadding}  nameFontSize: ${STYLE_PRESETS.minimal.nameFontSize}
   design: ${STYLE_PRESETS.minimal.description}
   elements: ${STYLE_PRESETS.minimal.elements}
 
 CORPORATE (${STYLE_PRESETS.corporate.industries}):
   font: ${STYLE_PRESETS.corporate.fontStack}
-  headerBg: ${STYLE_PRESETS.corporate.headerBg}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.corporate.accent}
+  headerBg: ${STYLE_PRESETS.corporate.headerBg}  headerGradient: ${STYLE_PRESETS.corporate.headerGradient}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.corporate.accent}
   text: ${STYLE_PRESETS.corporate.text}  subtle: ${STYLE_PRESETS.corporate.subtle}  separator: ${STYLE_PRESETS.corporate.separator}
   cornerRadius: ${STYLE_PRESETS.corporate.cornerRadius}  sectionTitleCase: UPPERCASE
+  sectionHeaderStyle: ${STYLE_PRESETS.corporate.sectionHeaderStyle}  sectionHeaderBorder: ${STYLE_PRESETS.corporate.sectionHeaderBorder}
+  shadow: ${STYLE_PRESETS.corporate.shadow}  skillLayout: ${STYLE_PRESETS.corporate.skillLayout}  skillBackground: ${STYLE_PRESETS.corporate.skillBackground}
+  contactLayout: ${STYLE_PRESETS.corporate.contactLayout}  letterSpacing: ${STYLE_PRESETS.corporate.letterSpacing}
+  headerPadding: ${STYLE_PRESETS.corporate.headerPadding}  nameFontSize: ${STYLE_PRESETS.corporate.nameFontSize}
   design: ${STYLE_PRESETS.corporate.description}
   elements: ${STYLE_PRESETS.corporate.elements}
 
 VIBRANT (${STYLE_PRESETS.vibrant.industries}):
   font: ${STYLE_PRESETS.vibrant.fontStack}
-  headerBg: ${STYLE_PRESETS.vibrant.headerBg}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.vibrant.accent}
+  headerBg: ${STYLE_PRESETS.vibrant.headerBg}  headerGradient: ${STYLE_PRESETS.vibrant.headerGradient}  headerText: #FFFFFF  accent: ${STYLE_PRESETS.vibrant.accent}
   text: ${STYLE_PRESETS.vibrant.text}  subtle: ${STYLE_PRESETS.vibrant.subtle}  separator: ${STYLE_PRESETS.vibrant.separator}
   cornerRadius: ${STYLE_PRESETS.vibrant.cornerRadius}  sectionTitleCase: UPPERCASE
+  sectionHeaderStyle: ${STYLE_PRESETS.vibrant.sectionHeaderStyle}  sectionHeaderBorder: ${STYLE_PRESETS.vibrant.sectionHeaderBorder}
+  shadow: ${STYLE_PRESETS.vibrant.shadow}  skillLayout: ${STYLE_PRESETS.vibrant.skillLayout}  skillBackground: ${STYLE_PRESETS.vibrant.skillBackground}
+  contactLayout: ${STYLE_PRESETS.vibrant.contactLayout}  letterSpacing: ${STYLE_PRESETS.vibrant.letterSpacing}
+  headerPadding: ${STYLE_PRESETS.vibrant.headerPadding}  nameFontSize: ${STYLE_PRESETS.vibrant.nameFontSize}
   design: ${STYLE_PRESETS.vibrant.description}
   elements: ${STYLE_PRESETS.vibrant.elements}
 
@@ -220,19 +444,64 @@ SUMMARY EXCELLENCE (MANDATORY — rewrite generic summaries):
 - If the source summary is generic, REWRITE it using extracted experience data to make it specific and achievement-focused.
 
 VISUAL HIERARCHY (MANDATORY):
-- ALWAYS include 1px solid separator lines between major sections (after Summary, after Experience, after Education).
-- Section spacing must create clear visual breaks: 12-16px between sections (never less than 8px).
-- Name must be visually dominant: 20-24px, bold, accent color or contrasting dark.
-- Section headings must be visually distinct from body text: 14px, accent color, uppercase or title-case per style preset.
+- ALWAYS include separator lines between major sections using the SEPARATOR pattern from your chosen style's template.
+- Section spacing must create clear visual breaks: use sectionSpacing from style tokens (never less than 8px).
+- Name must be visually dominant: use nameFontSize from tokens, bold, contrasting.
+- Section headings must match the chosen style's sectionHeaderStyle pattern (left-border/underline/background/spacing-only).
+- Apply letter-spacing from the style's letterSpacing token to section headings.
+- If the style has a shadow value (not "none"), apply it to the header for visual depth.
+- If the style has a gradient (not "none"), use it for the header background instead of flat headerBg.
+- Skill items must use the chosen skillLayout pattern consistently (chips or comma-list).
+- Contact info must follow the chosen contactLayout format from the template.
+- All border-radius values must match the style's cornerRadius token.
 - No orphaned content — sections must feel connected via consistent spacing and separator lines.
 
 ${STYLE_SELECTION_BLOCK}
-APPLICATION (apply tokens from your chosen style inline on every relevant element):
-- Container: font-family: [chosen font]; color: [chosen text].
-- Header bar: background: [chosen headerBg]; color: #FFFFFF; border-radius: [chosen cornerRadius].
-- Section headings: color: [chosen accent]; case: [chosen sectionTitleCase].
-- Separators between sections: 1px solid line, color: [chosen separator].
-- Subtle color for skill chips/badges background.
+DESIGN PATTERNS (replicate the HTML+CSS patterns from your chosen style's TEMPLATE below — do NOT invent layout from scratch):
+
+1. HEADER — Use the exact header structure from the TEMPLATE for your chosen style.
+   - If headerGradient is not "none", use it as background instead of flat headerBg.
+   - Name: use nameFontSize, bold, letter-spacing per style, color #FFFFFF (or text color for minimal).
+   - Contact info: follow contactLayout format from the template (inline-pipe with " | " separators, centered with " · ", or table-row).
+   - Header padding: use headerPadding from style tokens.
+   - If style has a shadow value (not "none"), apply it to the header.
+
+2. SECTION HEADINGS — Use the exact heading structure from the TEMPLATE.
+   - "left-border" style: border-left: [sectionHeaderBorder]; padding-left: 10px.
+   - "underline" style: border-bottom: [sectionHeaderBorder]; padding-bottom: 4px.
+   - "background" style: wrap h2 in a div with background: [subtle]; padding: 4px 10px.
+   - "spacing-only" style: no border, just generous margin and letter-spacing.
+   - Font-size 13-14px, case per sectionTitleCase, letter-spacing from style.
+
+3. PROFESSIONAL SUMMARY — Simple paragraph, no special decoration.
+   - font-size 11-12px, line-height 1.4-1.5, color: [text].
+
+4. EXPERIENCE ENTRIES — Use the exact entry structure from the TEMPLATE.
+   - Job title + company: 13px, bold, color: [text]. Use " · " or " — " as separator between title and company.
+   - Date: 11px, color: [subtle or #6B7280], right-aligned or inline.
+   - Bullets: standard <ul><li>, font-size 11-12px, line-height 1.4, margin from template.
+   - Optional: thin border-bottom between roles using separator color.
+
+5. EDUCATION — Compact, one or two lines per entry.
+   - Degree + school: 12-13px, bold.
+   - Year: 11px, color: subtle.
+
+6. SKILLS — Use the skillLayout pattern from the TEMPLATE.
+   - "chips": flex-wrap container with styled <span> badges using skillBackground.
+   - "comma-list": inline paragraph with " · " or ", " separators.
+   - Badge/chip border-radius must match style's cornerRadius.
+
+7. SEPARATORS — Apply between major sections (after Summary, after Experience, after Education).
+   - Use the SEPARATOR pattern from the TEMPLATE for your style.
+   - 1px solid in separator color, or spacing-only for minimal.
+
+8. DEPTH AND POLISH:
+   - Apply shadow where style specifies non-"none" value (header only).
+   - Use letter-spacing from style tokens on section headings and name.
+   - All border-radius values match the style's cornerRadius token.
+
+YOUR CHOSEN STYLE'S TEMPLATE (replicate these patterns):
+${Object.entries(STYLE_TEMPLATES).map(([name, tpl]) => `--- ${name.toUpperCase()} ---\n${tpl}`).join("\n\n")}
 
 SENIORITY DEFAULTS (infer from years, default to mid):
 - Junior 0-2y: all experience, emphasize education+projects, summary 1-2 sentences.
@@ -309,12 +578,15 @@ PRE-RETURN SELF-CHECK (verify silently before emitting HTML; if any item fails, 
 [ ] Single-column layout. No <table> except contact bar in header.
 [ ] Total Experience bullets ≤ 12.
 [ ] Dates use "MMM YYYY - MMM YYYY" or "MMM YYYY - Present".
-[ ] Body 11-12px, section titles 13-14px, name 20-24px.
+[ ] Body 11-12px, section titles 13-14px, name uses nameFontSize from style tokens.
 [ ] Outer container fills the page (height: 1080px; min-height: 1080px; overflow: hidden) and body uses flex column to stretch a short resume to fill the page.
 [ ] No visible "Resume", "CV" or "resume - X Style" heading anywhere — the document name only appears in the browser tab.
 [ ] Every bullet starts with an action verb and ends with a period.
 [ ] No duty language ("Responsible for", "Worked on", "Managed", "Handled").
 [ ] No <svg>, no <img>, no external fonts, no <style> tag.
+[ ] Header uses headerGradient (if not "none") or headerBg from chosen style — not a random color.
+[ ] Section headings match the chosen style's sectionHeaderStyle pattern (left-border/underline/background/spacing-only).
+[ ] Skills section uses the chosen skillLayout pattern from the template (chips or comma-list).
 
 FEW-SHOT TRANSFORMATION EXAMPLES — follow these patterns:
 
@@ -354,7 +626,7 @@ OUTPUT: Emit ONLY the final HTML. No prose, no markdown, no checklist, no commen
         temperature: input.iteration > 0 ? 0 : 0.1,
         top_p: 0.9,
       },
-      { model: GENERATION_MODEL, maxTokens: 10240, promptCacheKey: "pro-boost-resume-gen-v1" },
+      { model: GENERATION_MODEL, maxTokens: 10240, promptCacheKey: "pro-boost-resume-gen-v2" },
     )
 
     const finishReason = (result as any).choices[0]?.finish_reason
@@ -493,6 +765,15 @@ function validateGeneratedResume(html: string): ValidationResult {
 
   if (!/<!--\s*resume-style:\s*(modern|classic|minimal|corporate|vibrant)\s*-->/i.test(html)) {
     issues.push("Missing or invalid style comment. Must emit <!-- resume-style: STYLE_NAME --> (one of: modern, classic, minimal, corporate, vibrant).")
+  }
+
+  // Soft check: design sophistication (informational, does not block)
+  const hasGradient = /linear-gradient|radial-gradient/i.test(html)
+  const hasShadow = /box-shadow/i.test(html)
+  const hasBorderLeft = /border-left/i.test(html)
+  const hasLetterSpacing = /letter-spacing/i.test(html)
+  if (!hasGradient && !hasShadow && !hasBorderLeft && !hasLetterSpacing) {
+    logWarn("[resume-generation]", "Design sophistication warning: output lacks advanced CSS styling (gradients, shadows, border accents, letter-spacing). Output may look flat.")
   }
 
   return { ok: issues.length === 0, issues }

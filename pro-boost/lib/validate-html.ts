@@ -25,8 +25,14 @@ export interface ValidationResult {
   score: number
 }
 
-/** Design token definitions for verifying the AI applied the canonical design */
-const DESIGN_TOKENS = { headerBg: "#3B82F6", accent: "#2563EB", fontStack: "Arial" }
+/** Design token definitions per style for verifying the AI applied the correct style */
+const STYLE_DESIGN_TOKENS: Record<string, { headerBg: string; accent: string; fontStack: string }> = {
+  modern: { headerBg: "#3B82F6", accent: "#2563EB", fontStack: "Arial" },
+  classic: { headerBg: "#1E3A5F", accent: "#B8860B", fontStack: "Georgia" },
+  minimal: { headerBg: "#111827", accent: "#6B7280", fontStack: "Arial" },
+  corporate: { headerBg: "#0F4C75", accent: "#E07A5F", fontStack: "Arial" },
+  vibrant: { headerBg: "#059669", accent: "#F59E0B", fontStack: "Arial" },
+}
 
 const MIN_TEXT_LENGTH = 200
 const MAX_CONTENT_SIZE = 100_000 // 100KB
@@ -201,18 +207,35 @@ function checkRequiredSections(html: string, textContent: string): string[] {
 }
 
 /**
- * Verifies that the AI applied the canonical design tokens.
+ * Verifies that the AI applied the correct design tokens for the chosen style.
+ * Parses the <!-- resume-style: X --> comment to determine which style was used.
  */
 function checkStyleTokens(html: string): string[] {
   const issues: string[] = []
   const lowerHtml = html.toLowerCase()
 
-  if (!lowerHtml.includes(DESIGN_TOKENS.headerBg.toLowerCase())) {
-    issues.push(`Style token mismatch — expected headerBg ${DESIGN_TOKENS.headerBg} not found in HTML`)
-  }
+  // Detect which style was applied via the HTML comment
+  const styleMatch = html.match(/<!--\s*resume-style:\s*(modern|classic|minimal|corporate|vibrant)\s*-->/i)
+  const styleName = styleMatch?.[1]?.toLowerCase() ?? "unknown"
+  const tokens = STYLE_DESIGN_TOKENS[styleName]
 
-  if (!lowerHtml.includes(DESIGN_TOKENS.accent.toLowerCase())) {
-    issues.push(`Style token mismatch — expected accent ${DESIGN_TOKENS.accent} not found in HTML`)
+  if (tokens) {
+    // Verify at least one token from the correct style is present
+    const hasHeaderBg = lowerHtml.includes(tokens.headerBg.toLowerCase()) ||
+      lowerHtml.includes(tokens.headerBg.toLowerCase().replace("#", ""))
+    const hasAccent = lowerHtml.includes(tokens.accent.toLowerCase()) ||
+      lowerHtml.includes(tokens.accent.toLowerCase().replace("#", ""))
+
+    if (!hasHeaderBg && !hasAccent) {
+      issues.push(`Style token mismatch — style "${styleName}" chosen but neither headerBg ${tokens.headerBg} nor accent ${tokens.accent} found in HTML`)
+    }
+  } else {
+    // Unknown style — fall back to lenient check (any known style color present)
+    const allColors = Object.values(STYLE_DESIGN_TOKENS).flatMap(t => [t.headerBg.toLowerCase(), t.accent.toLowerCase()])
+    const hasAnyStyleColor = allColors.some(c => lowerHtml.includes(c))
+    if (!hasAnyStyleColor) {
+      issues.push("No recognized style colors found in HTML — style tokens may not be applied")
+    }
   }
 
   if (!lowerHtml.includes("font-family") && !lowerHtml.includes("fontFamily")) {
@@ -394,10 +417,15 @@ function computeQualityScore(
   if (textContent.length > 1000) score += 10
   if (textContent.length > 2000) score += 5
 
-  // Bonus for design token presence
+  // Bonus for design token presence (style-aware)
   const lowerHtml = html.toLowerCase()
-  if (lowerHtml.includes(DESIGN_TOKENS.headerBg.toLowerCase())) score += 5
-  if (lowerHtml.includes(DESIGN_TOKENS.accent.toLowerCase())) score += 5
+  const styleMatch = html.match(/<!--\s*resume-style:\s*(modern|classic|minimal|corporate|vibrant)\s*-->/i)
+  const styleName = styleMatch?.[1]?.toLowerCase() ?? "unknown"
+  const tokens = STYLE_DESIGN_TOKENS[styleName]
+  if (tokens) {
+    if (lowerHtml.includes(tokens.headerBg.toLowerCase())) score += 5
+    if (lowerHtml.includes(tokens.accent.toLowerCase())) score += 5
+  }
   if (lowerHtml.includes("font-family")) score += 5
 
   // Bonus for semantic HTML

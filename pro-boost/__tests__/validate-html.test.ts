@@ -4,6 +4,7 @@ import { validateResumeHtml } from "../lib/validate-html"
 
 // Helper: a valid modern resume HTML with all sections and style tokens
 const VALID_MODERN_RESUME = `<!DOCTYPE html>
+<!-- resume-style: modern -->
 <html lang="en">
 <head><meta charset="UTF-8"><title>Resume</title></head>
 <body style="margin:0;padding:0;font-family:Arial,Helvetica,sans-serif;">
@@ -110,13 +111,13 @@ describe("validateResumeHtml", () => {
 
   // --- Style token verification ---
   it("detects missing style tokens for modern style", () => {
-    // Use a resume with all sections but wrong colors
+    // Use a resume with modern style comment but wrong colors
     const wrongColors = VALID_MODERN_RESUME
       .replace(/#3B82F6/g, "#FF0000")
       .replace(/#2563EB/g, "#00FF00")
     const result = validateResumeHtml(wrongColors)
-    assert.ok(result.issues.some(i => i.includes("headerBg")))
-    assert.ok(result.issues.some(i => i.includes("accent")))
+    assert.ok(result.issues.some(i => i.includes("Style token mismatch")),
+      `Expected style token mismatch issue, got: ${result.issues.join(", ")}`)
   })
 
   it("passes style token check for classic style (white header)", () => {
