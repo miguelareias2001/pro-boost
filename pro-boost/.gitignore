@@ -26,8 +26,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Local env files
-.env*.local
+# Environment files — NEVER commit .env files
+.env
+.env.*
+!.env.example
 
 # Vercel
 .vercel

@@ -8,10 +8,10 @@ build/
 # Vercel deployment artifacts
 .vercel/
 
-# Environment Files
+# Environment files — NEVER commit .env files
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # Logs
 *.log
@@ -26,7 +26,17 @@ pnpm-debug.log*
 .vscode/
 .idea/
 
+# Claude Code
+.claude/
+
+# MCP config
+.mcp.json
+
+# Playwright
+.playwright-mcp/
+
 # Misc
 *.tmp
+nohup.out
 
 .next/
