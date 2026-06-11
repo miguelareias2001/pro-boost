@@ -23,7 +23,7 @@ import { describe, it, beforeEach, afterEach } from "node:test"
 import assert from "node:assert/strict"
 
 // Set env BEFORE importing the module that reads it
-process.env.JWT_SECRET = "test-secret-key-for-concurrent-load"
+process.env.JWT_SECRET = "test-secret-key-for-concurrent-load-32!!"
 
 import {
 	mintCreditToken,
@@ -112,7 +112,7 @@ describe("Concurrent load test — 15 simultaneous requests against one token", 
 		for (const failure of failures) {
 			const err = (failure as PromiseRejectedResult).reason
 			assert.ok(
-				err.message.includes("already been consumed") ||
+				err.message.includes("already consumed") ||
 				err.message.includes("consumed by another request"),
 				`Rejection should mention consumption, got: ${err.message}`
 			)

@@ -23,7 +23,7 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 
 // Set env BEFORE importing the module that reads it
-process.env.JWT_SECRET = "test-secret-key-for-issue-28-route-simulation"
+process.env.JWT_SECRET = "test-secret-key-for-issue-28-route-sim-32!!"
 
 import {
 	mintCreditToken,
@@ -103,9 +103,10 @@ async function simulateCreditConsumption(creditToken: string, evaluationResult: 
 
 	return {
 		status: 200,
-		creditToken: newToken,
 		creditConsumed,
-		evaluation: { ...evaluationResult, creditToken: newToken },
+		// Production sends new token via HttpOnly cookie only — expose here for test tracking
+		newToken,
+		evaluation: { ...evaluationResult },
 	}
 }
 
@@ -129,11 +130,11 @@ describe("Issue #28 — Route Simulation: Happy Path", () => {
 		assert.strictEqual(consumption.status, 200, "Consumption should succeed")
 		assert.strictEqual(consumption.creditConsumed, true, "Credit should be consumed")
 		assert.ok(consumption.evaluation, "Evaluation should be returned")
-		assert.ok(consumption.creditToken, "Response should have a credit token")
-		assert.notStrictEqual(consumption.creditToken, originalToken, "Token should be new")
+		assert.ok(consumption.newToken, "Should have a new token for cookie tracking")
+		assert.notStrictEqual(consumption.newToken, originalToken, "Token should be new")
 
 		// Verify the new token has incremented creditsUsed
-		const newPayload = await verifyCreditToken(consumption.creditToken!)
+		const newPayload = await verifyCreditToken(consumption.newToken!)
 		assert.strictEqual(newPayload.creditsUsed, 1, "Credits should be incremented")
 	})
 })
@@ -215,7 +216,7 @@ describe("Issue #28 — Route Simulation: Race Condition Recovery", () => {
 
 		// The replacement token should be the same one the winner got
 		assert.strictEqual(
-			consumption.creditToken,
+			consumption.newToken,
 			winnerResult.newToken,
 			"Should use winner's replacement token"
 		)
@@ -327,7 +328,7 @@ describe("Issue #28 — Route Simulation: Complete Lifecycle", () => {
 		const c1 = await simulateCreditConsumption(token, { overallScore: 70 })
 		assert.strictEqual(c1.status, 200)
 		assert.strictEqual(c1.creditConsumed, true)
-		token = c1.creditToken!
+		token = c1.newToken!
 
 		// Verify: 1 credit used, 2 remaining
 		const bal1 = await getCreditBalance(token)
@@ -340,7 +341,7 @@ describe("Issue #28 — Route Simulation: Complete Lifecycle", () => {
 
 		const c2 = await simulateCreditConsumption(token, { overallScore: 82 })
 		assert.strictEqual(c2.status, 200)
-		token = c2.creditToken!
+		token = c2.newToken!
 
 		// Verify: 2 credits used, 1 remaining
 		const bal2 = await getCreditBalance(token)
@@ -353,7 +354,7 @@ describe("Issue #28 — Route Simulation: Complete Lifecycle", () => {
 
 		const c3 = await simulateCreditConsumption(token, { overallScore: 91 })
 		assert.strictEqual(c3.status, 200)
-		token = c3.creditToken!
+		token = c3.newToken!
 
 		// Verify: all credits used
 		const bal3 = await getCreditBalance(token)

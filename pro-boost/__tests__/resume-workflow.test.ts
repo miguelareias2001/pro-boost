@@ -74,8 +74,9 @@ describe("resume improvement workflow", () => {
         },
         generate: async ({ iteration }) => {
           generateCalls.push(iteration)
-          return `<html><body><p>Resume attempt ${iteration}</p></body></html>`
+          return `<html><body><p>Resume attempt ${iteration} content</p></body></html>`
         },
+        improveContent: async () => undefined,
       },
     })
 
@@ -97,6 +98,7 @@ describe("resume improvement workflow", () => {
       dependencies: {
         evaluate: async () => makeEvaluation(80, "score-80"),
         generate: async () => "<html><body><p>Resume attempt</p></body></html>",
+        improveContent: async () => undefined,
       },
     })
 

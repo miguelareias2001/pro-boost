@@ -238,9 +238,52 @@ I have skills and am available for work`,
 }
 
 export function buildFewShotPrompt(
-  language: "pt" | "en" | "es" | "fr" | "de" | "other"
+  language: "pt" | "en" | "es" | "fr" | "de"
 ): string {
-  // Few-shot examples disabled - they were always in English and caused language conflicts
-  // AI now relies on explicit language instructions in the prompt
-  return ""
+  // For English: include full calibration examples (resume excerpt + scoring)
+  // For other languages: include scoring calibration only (no resume text to avoid language conflicts)
+  const isEnglish = language === "en"
+
+  if (isEnglish) {
+    const excellent = FEWSHOT_EXAMPLES.excellent
+    const needsWork = FEWSHOT_EXAMPLES.needs_work
+
+    return `
+CALIBRATION EXAMPLES — use these to anchor your scoring scale:
+
+EXAMPLE 1: "${excellent.name}" — Overall: ${excellent.overallScore}/100
+Resume excerpt:
+"""
+${excellent.resumeExcerpt.slice(0, 600)}
+"""
+Key scores: ${excellent.criteria.map((c) => `${c.id}=${c.score}/10`).join(", ")}
+Summary: ${excellent.summary}
+
+EXAMPLE 2: "${needsWork.name}" — Overall: ${needsWork.overallScore}/100
+Resume excerpt:
+"""
+${needsWork.resumeExcerpt.slice(0, 400)}
+"""
+Key scores: ${needsWork.criteria.map((c) => `${c.id}=${c.score}/10`).join(", ")}
+Summary: ${needsWork.summary}
+
+Use these anchors: quantified achievements with specific numbers = 8-10/10 per criterion. Vague duty language with no metrics = 2-5/10.
+`
+  }
+
+  // Non-English: scoring calibration only (no resume text that could conflict with target language)
+  return `
+SCORING CALIBRATION (anchor your scoring to this scale):
+- 9-10/10: Outstanding. Every bullet quantified with specific metrics. Strong action verbs. Perfect formatting. All keywords present.
+- 7-8/10: Good. Most bullets quantified. Some action verbs. Clean format. Most keywords present.
+- 5-6/10: Adequate. Some quantification. Mix of action/duty language. Acceptable format. Partial keyword match.
+- 3-4/10: Weak. Minimal quantification. Mostly duty language. Formatting issues. Few keywords.
+- 0-2/10: Poor. No quantification. Only duty language. Poor format. No relevant keywords.
+
+KEY BENCHMARKS:
+- A resume where EVERY achievement has a number/percentage should score quantification_metrics ≥ 8.
+- A resume using "Responsible for", "Worked on", "Helped with" should score achievement_language ≤ 5.
+- A single-column resume with standard headings should score ats_parsing ≥ 7.
+- A resume missing industry-specific terminology should score keyword_alignment ≤ 5.
+`
 }

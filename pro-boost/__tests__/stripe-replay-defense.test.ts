@@ -20,7 +20,7 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 
 // Set env BEFORE importing the module that reads it
-process.env.JWT_SECRET = "test-secret-key-for-issue-25"
+process.env.JWT_SECRET = "test-secret-key-for-issue-25-min32chars!!"
 
 import {
 	mintCreditToken,
@@ -109,8 +109,8 @@ describe("Issue #25 — useCredit with Stripe unavailable", () => {
 			() => useCredit(token),
 			(err: any) => {
 				assert.ok(
-					err.message.includes("already been consumed"),
-					`Expected 'already been consumed', got: ${err.message}`
+					err.message.includes("already consumed"),
+					`Expected 'already consumed', got: ${err.message}`
 				)
 				return true
 			}

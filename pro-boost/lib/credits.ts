@@ -67,6 +67,14 @@ function getSecret(): Uint8Array {
 	if (!secret) {
 		throw new ConfigurationError("JWT_SECRET environment variable is not set")
 	}
+	if (secret.length < 32) {
+		throw new ConfigurationError(
+			`JWT_SECRET must be at least 32 characters (got ${secret.length}). Generate with: openssl rand -hex 32`
+		)
+	}
+	if (secret.length < 64) {
+		logWarn("[credits]", `JWT_SECRET is ${secret.length} chars — recommended minimum is 64 chars`)
+	}
 	return new TextEncoder().encode(secret)
 }
 
@@ -142,7 +150,7 @@ export async function useCredit(
 	if (await isConsumed(payload.jti)) {
 		const replacementJti = await getConsumedValue(payload.jti)
 		throw new AppError(
-			`This credit has already been consumed.${replacementJti ? ` Replacement token ID: ${replacementJti}` : ""} Please use the latest token.`,
+			`Credit already consumed. JTI: ${payload.jti}`,
 			"This credit has already been consumed. Please use the latest token.",
 		)
 	}
@@ -157,7 +165,7 @@ export async function useCredit(
 		logWarn("[credits]", "Exact JTI replay detected", { jti: payload.jti, purchaseId: payload.purchaseId })
 		const replacement = await getReplacementToken(payload.jti)
 		throw new AppError(
-			`This credit has already been consumed (Stripe confirmed).${replacement ? ` Replacement token ID: ${await getConsumedValue(payload.jti)}` : ""} Please use the latest token.`,
+			`Credit already consumed (Stripe confirmed). JTI: ${payload.jti}`,
 			"This credit has already been consumed. Please use the latest token.",
 		)
 	}
@@ -233,6 +241,15 @@ export async function refreshCreditToken(token: string): Promise<string | null> 
 	const stripeState = await getStripeTokenState(payload.purchaseId)
 	const stripeUsed = stripeState.creditsUsed
 	if (stripeUsed !== null && stripeUsed > payload.creditsUsed) {
+		// Guard: reject corrupted Stripe data (creditsUsed > creditsTotal)
+		if (stripeUsed > payload.creditsTotal) {
+			logWarn("[credits]", "Stripe reports more credits used than purchased — possible metadata corruption", {
+				stripeUsed,
+				creditsTotal: payload.creditsTotal,
+				purchaseId: payload.purchaseId,
+			})
+			return null
+		}
 		logInfo("[credits]", "Refreshing stale JWT against Stripe state", {
 			jwtCreditsUsed: payload.creditsUsed,
 			stripeCreditsUsed: stripeUsed,

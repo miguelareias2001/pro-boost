@@ -1,19 +1,28 @@
 import OpenAI from "openai"
 import { logError, logInfo, logDebug } from "./logger"
 
-const AI_TIMEOUT_MS = 300_000  // 5 minutes — enough for sequential eval calls
+const AI_TIMEOUT_MS = 250_000  // Must be < client abort (310s) so server returns proper error first
 const DEFAULT_MAX_TOKENS = 4096
 const DEFAULT_TEMPERATURE = 0.7
 
-const client = new OpenAI({
-  apiKey: process.env.LLMBASE_API_KEY,
-  baseURL: "https://api.llmbase.ai/v1",
-  timeout: AI_TIMEOUT_MS,
-  maxRetries: 2,  // Retry on transient failures
-})
+// Lazy initialization: don't crash at module load time when API key is missing (e.g. in tests).
+// The key check happens at call time via chatWithLogging.
+let _client: OpenAI | null = null
+function getClient(): OpenAI {
+  if (!_client) {
+    _client = new OpenAI({
+      apiKey: process.env.LLMBASE_API_KEY || "placeholder",
+      baseURL: "https://api.llmbase.ai/v1",
+      timeout: AI_TIMEOUT_MS,
+      maxRetries: 2,
+    })
+  }
+  return _client
+}
 
-export const GENERATION_MODEL = process.env.LLMBASE_MODEL_GENERATION ?? "deepseek/deepseek-v4-flash"
-export const EVALUATION_MODEL = process.env.LLMBASE_MODEL_EVALUATION ?? "deepseek/deepseek-v4-flash"
+export const GENERATION_MODEL = process.env.LLMBASE_MODEL_GENERATION ?? "qwen/qwen3.5-35b-a3b"
+export const EVALUATION_MODEL = process.env.LLMBASE_MODEL_EVALUATION ?? "qwen/qwen3.5-35b-a3b"
+export const CONTENT_IMPROVEMENT_MODEL = process.env.LLMBASE_MODEL_CONTENT_IMPROVEMENT ?? "qwen/qwen3.5-122b-a10b"
 
 export async function chatWithLogging(
   params: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
@@ -49,7 +58,7 @@ export async function chatWithLogging(
       requestBody.response_format = options.responseFormat
     }
 
-    const result = await client.chat.completions.create(
+    const result = await getClient().chat.completions.create(
       requestBody as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming
     )
 

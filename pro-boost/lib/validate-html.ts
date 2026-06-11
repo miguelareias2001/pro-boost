@@ -1,5 +1,6 @@
 // lib/validate-html.ts
 import { logInfo, logWarn } from "./logger"
+import { extractStyleFromHtml } from "./workflow/shared-templates"
 
 /**
  * A print-CSS warning with an associated score penalty.
@@ -215,8 +216,7 @@ function checkStyleTokens(html: string): string[] {
   const lowerHtml = html.toLowerCase()
 
   // Detect which style was applied via the HTML comment
-  const styleMatch = html.match(/<!--\s*resume-style:\s*(modern|classic|minimal|corporate|vibrant)\s*-->/i)
-  const styleName = styleMatch?.[1]?.toLowerCase() ?? "unknown"
+  const styleName = (extractStyleFromHtml(html) ?? "unknown").toLowerCase()
   const tokens = STYLE_DESIGN_TOKENS[styleName]
 
   if (tokens) {
@@ -419,8 +419,7 @@ function computeQualityScore(
 
   // Bonus for design token presence (style-aware)
   const lowerHtml = html.toLowerCase()
-  const styleMatch = html.match(/<!--\s*resume-style:\s*(modern|classic|minimal|corporate|vibrant)\s*-->/i)
-  const styleName = styleMatch?.[1]?.toLowerCase() ?? "unknown"
+  const styleName = (extractStyleFromHtml(html) ?? "unknown").toLowerCase()
   const tokens = STYLE_DESIGN_TOKENS[styleName]
   if (tokens) {
     if (lowerHtml.includes(tokens.headerBg.toLowerCase())) score += 5

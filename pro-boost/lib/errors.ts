@@ -114,7 +114,8 @@ function isJwtError(error: unknown): boolean {
 	}
 	// Fallback: check message for "expired" only (very specific, low false-positive risk)
 	if (error instanceof Error) {
-		return error.message.includes("expired")
+		const msg = error.message.toLowerCase()
+		return msg.includes("expired") && (msg.includes("jwt") || msg.includes("token") || msg.includes("claim"))
 	}
 	return false
 }
@@ -122,10 +123,7 @@ function isJwtError(error: unknown): boolean {
 /** Detect API quota / rate-limit errors */
 function isQuotaError(message: string): boolean {
 	const lower = message.toLowerCase()
-	console.error("[ERROR-DEBUG] Checking isQuotaError for message:", message)
-	const result = lower.includes("quota") || lower.includes("rate limit") || lower.includes("429")
-	console.error("[ERROR-DEBUG] isQuotaError result:", result)
-	return result
+	return lower.includes("quota") || lower.includes("rate limit") || lower.includes("429")
 }
 
 // ---------------------------------------------------------------------------

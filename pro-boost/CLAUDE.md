@@ -6,7 +6,7 @@ Config for Claude Code (claude.ai/code) @ this repo.
 
 **Pro Boost — AI Resume Optimizer** — credit-based SaaS. Evaluates + improves resumes via LLMBase API (`deepseek/deepseek-v4-flash`). Users buy credits via Stripe, spend 1 credit/eval+gen cycle, get scored feedback + improved resume. Resumes only — no business cards, no email signatures.
 
-**AI Provider:** **LLMBase.ai** (LLMBase GmbH, Germany — EU-only, GDPR-compliant). OpenAI-SDK-compatible @ `https://api.llmbase.ai/v1`. Model: `deepseek/deepseek-v4-flash` via LLMBase. Not direct DeepSeek. Not Gemini. Not Together AI.
+**AI Provider:** **LLMBase.ai** (LLMBase GmbH, Germany — EU-only, GDPR-compliant). OpenAI-SDK-compatible @ `https://api.llmbase.ai/v1`. Model: `qwen/qwen3.5-35b-a3b` via LLMBase. Not direct Qwen. Not Gemini. Not Together AI.
 
 ## Tech Stack
 
@@ -165,7 +165,7 @@ interface CreditPayload {
 ### Optional
 - `TURNSTILE_SECRET_KEY` / `NEXT_PUBLIC_TURNSTILE_SITE_KEY` — CAPTCHA
 - `CRON_SECRET` — Protects cron cleanup endpoint
-- `LLMBASE_MODEL_GENERATION` / `LLMBASE_MODEL_EVALUATION` — Model overrides (default: `deepseek/deepseek-v4-flash`)
+- `LLMBASE_MODEL_GENERATION` / `LLMBASE_MODEL_EVALUATION` — Model overrides (default: `qwen/qwen3.5-35b-a3b`)
 - `NEXT_PUBLIC_APP_URL` — Public URL for redirects
 - `NODE_ENV` — development | production | test
 - `ENABLE_DEBUG_LOGGING` — Verbose logs
@@ -215,7 +215,7 @@ npm test           # Run test suite (__tests__/*.test.ts via tsx)
 
 ## Key Gotchas
 
-1. **LLMBase output:** Content always lands in `message.content` — no reasoning toggle needed
+1. **LLMBase output:** Content always lands in `message.content` — no reasoning toggle needed. Default model `qwen/qwen3.5-35b-a3b` — fast inference, good quality. Override via `LLMBASE_MODEL_EVALUATION` / `LLMBASE_MODEL_GENERATION` env vars.
 2. **Stripe amounts in cents:** €5.99 = 599 (use `euroToCents()`)
 3. **JWT race conditions:** Two concurrent requests with same JWT → `useCredit()` detects JTI replay and returns winning request's replacement token
 4. **KV cold starts:** Vercel KV may be empty after cold start; `getStripeTokenState()` cross-checks Stripe metadata as fallback

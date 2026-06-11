@@ -3,7 +3,22 @@ import type { ReadinessLevel } from "@/lib/types"
 import { logDebug, logInfo, logWarn } from "@/lib/logger"
 
 export const RESUME_IMPROVEMENT_TARGET_SCORE = 85
-export const RESUME_IMPROVEMENT_MAX_ITERATIONS = 4
+export const RESUME_IMPROVEMENT_MAX_ITERATIONS = 5
+
+/**
+ * Minimum score improvement between iterations to continue.
+ * If the delta is below this threshold, we stop early (diminishing returns).
+ */
+export const RESUME_IMPROVEMENT_MIN_DELTA = 2
+
+/**
+ * Score threshold above which the iterative improvement workflow is skipped.
+ * Resumes scoring at or above this value get a single improvement pass only
+ * (content-improver → format, no re-evaluation loop). Intentionally lowered
+ * from 82 to 75: resumes in the 75-81 range get a fast but good-quality
+ * two-step pass instead of burning multiple LLM calls on diminishing returns.
+ */
+export const RESUME_IMPROVEMENT_FAST_PATH_THRESHOLD = 75
 
 export interface ResumeImprovementAttempt {
   iteration: number

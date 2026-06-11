@@ -15,6 +15,11 @@ export const runtime = "nodejs"
 export const maxDuration = 120 // 2 minutes — single call should be faster
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  const t0 = Date.now()
+  const isDebug = process.env.ENABLE_DEBUG_LOGGING === "true"
+  const step = (n: string, since: number) => {
+    if (isDebug) logInfo("[evaluate-timing]", `${n} — ${Date.now() - since}ms (total ${Date.now() - t0}ms)`)
+  }
   let creditToken: string | undefined
   try {
     // CSRF validation
@@ -22,6 +27,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (!csrfResult.valid) {
       return NextResponse.json({ error: csrfResult.error }, { status: 403 })
     }
+    step("1. CSRF check", t0)
 
     // --- Credit verification ---
     creditToken = extractCreditToken(req) ?? undefined
@@ -42,9 +48,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (creditPayload.creditsUsed >= creditPayload.creditsTotal) {
       return NextResponse.json({ error: "No credits remaining. Please purchase a new credit pack." }, { status: 402 })
     }
+    step("2. Credit verify", t0)
 
     // --- Parse request ---
     const formData = await req.formData()
+    step("3. Form parse", t0)
     const resumeFile = formData.get("resumeFile") as File | null
     const resumeText = formData.get("resumeText") as string | null
     const jobDescription = formData.get("jobDescription") as string | undefined
@@ -74,12 +82,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     // --- Delegate evaluation to engine ---
+    const tAiStart = Date.now()
     const { response, fromCache } = await evaluateResumeText({
       resumeText: sourceResumeText,
       jobDescription: jobDescription || undefined,
       targetRole: targetRole || undefined,
       seniority: seniority || undefined,
     })
+
+    step("4. AI evaluation", tAiStart)
 
     // Add request-level fields that the engine doesn't set
     response.targetRole = targetRole || undefined
@@ -95,31 +106,29 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     // --- Consume credit AFTER AI work + parsing succeed ---
     let newToken: string = creditToken
+    const tCreditStart = Date.now()
     try {
       const creditResult = await useCredit(creditToken)
       newToken = creditResult.newToken
 
-      // Fire Stripe backup async — non-critical metadata, don't block the response.
-      // Credit is already consumed (newToken is valid); backup is only for reconciliation.
-      verifyCreditToken(newToken)
-        .then((newPayload) =>
-          backupCreditUsage(
-            creditPayload.purchaseId,
-            creditResult.resolvedCreditsUsed + 1,
-            creditPayload.packId,
-            creditPayload.creditsTotal,
-            creditPayload.email,
-            newPayload.jti,
-          )
+      // Await Stripe backup — prevents credit recovery exploits if serverless terminates early.
+      // Credit is already consumed (newToken is valid); backup is for reconciliation.
+      try {
+        const newPayload = await verifyCreditToken(newToken)
+        const backupResult = await backupCreditUsage(
+          creditPayload.purchaseId,
+          creditResult.resolvedCreditsUsed + 1,
+          creditPayload.packId,
+          creditPayload.creditsTotal,
+          creditPayload.email,
+          newPayload.jti,
         )
-        .then((backupResult) => {
-          if (!backupResult.ok) {
-            logWarn("[evaluate]", `Stripe backup skipped for PI ${creditPayload.purchaseId}`)
-          }
-        })
-        .catch((backupError) => {
-          logError("[evaluate]", `Stripe backup failed for PI ${creditPayload.purchaseId} (non-fatal)`, backupError)
-        })
+        if (!backupResult.ok) {
+          logWarn("[evaluate]", `Stripe backup skipped for PI ${creditPayload.purchaseId}`)
+        }
+      } catch (backupError) {
+        logError("[evaluate]", `Stripe backup failed for PI ${creditPayload.purchaseId} (non-fatal)`, backupError)
+      }
     } catch (creditError) {
       // Credit consumption failed (e.g., race condition, stale KV after restart, previous attempt consumed credit)
       // The evaluation succeeded — try multiple recovery strategies before giving up
@@ -163,7 +172,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           return NextResponse.json(
             {
               error: "Your evaluation was processed but credit could not be confirmed. Please try again — your credit has not been consumed.",
-              creditToken,
             },
             { status: 409 }
           )
@@ -172,32 +180,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     // Attach the credit token (always the consumed version — new or recovered replacement)
-    ;(response as any).creditToken = newToken
+    // creditToken only sent via HttpOnly cookie (W7)
 
+    step("5. Credit consume", tCreditStart)
     const nextResponse = NextResponse.json(response)
     setCreditCookie(req, nextResponse, newToken)
+    logInfo("[evaluate-timing]", `TOTAL — ${Date.now() - t0}ms`)
     return nextResponse
   } catch (error) {
-    // Log detailed error for debugging
-    console.error("[evaluate-resume] ERROR TYPE:", error?.constructor?.name)
-    console.error("[evaluate-resume] DETAILED ERROR:", error)
-    console.error("[evaluate-resume] ERROR MESSAGE:", error instanceof Error ? error.message : String(error))
-    console.error("[evaluate-resume] ERROR KEYS:", error ? Object.keys(error) : 'none')
-
-    // Write to file for post-mortem
-    try {
-      const fs = await import('fs')
-      const logFile = '/tmp/evaluate-error.log'
-      const errorData = {
-        timestamp: new Date().toISOString(),
-        type: error?.constructor?.name,
-        message: error instanceof Error ? error.message : String(error),
-        fullError: String(error),
-        keys: error ? Object.keys(error) : 'none',
-        stack: error instanceof Error ? error.stack : undefined,
-      }
-      fs.appendFileSync(logFile, JSON.stringify(errorData, null, 2) + '\n')
-    } catch {}
+    logError("[evaluate-resume]", "Resume evaluation failed", error)
 
     return handleApiError(error, "Resume evaluation")
   }

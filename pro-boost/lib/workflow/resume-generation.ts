@@ -3,7 +3,18 @@ import { GENERATION_MODEL, chatWithLogging } from "@/lib/ai-client"
 import type { EvaluationSummary } from "@/lib/evaluate/summary"
 import type { FormData } from "@/lib/types"
 import { SANITIZE_CONFIG } from "@/lib/sanitize-config"
+import { CRITERION_FIX_TEMPLATES, CRITERIA_WEIGHTS } from "@/lib/workflow/shared-templates"
 import { logInfo, logWarn } from "@/lib/logger"
+
+/** Post-process raw AI output: strip code fences, sanitize HTML, wrap in HTML shell if missing. */
+function postprocessAiOutput(raw: string, lang: string): string {
+  let processed = raw.replace(/```html\n?/gi, "").replace(/```\n?/g, "")
+  processed = sanitizeHtml(processed, SANITIZE_CONFIG)
+  if (!processed.includes("<!DOCTYPE html>") && !processed.match(/<html[\s>]/i)) {
+    processed = `<!DOCTYPE html><html lang="${lang}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body>${processed}</body></html>`
+  }
+  return processed
+}
 
 export interface ResumeGenerationInput {
   formData: FormData
@@ -11,6 +22,8 @@ export interface ResumeGenerationInput {
   iteration: number
   maxIterations: number
   language?: string
+  improvedContent?: import("./content-improver").ImprovedContent
+  preferredStyle?: string
 }
 
 const STRICT_OUTPUT_CONSTRAINTS = `
@@ -550,10 +563,10 @@ CANDIDATE DATA:
 - Location: ${input.formData.address || "[MISSING - omit location field from output]"}
 - Website: ${input.formData.website || ""}
 - LinkedIn: ${input.formData.linkedin || ""}
-- Professional Summary: ${input.formData.professionalSummary || ""}
-- Experience (JSON): ${JSON.stringify(input.formData.experience || [])}
+- Professional Summary: ${input.improvedContent?.professionalSummary || input.formData.professionalSummary || ""}
+- Experience (JSON): ${JSON.stringify(input.improvedContent?.experience || input.formData.experience || [])}
 - Education (JSON): ${JSON.stringify(input.formData.education || [])}
-- Skills: ${(input.formData.skills || []).join(", ") || ""}
+- Skills: ${(input.improvedContent?.skills || input.formData.skills || []).join(", ") || ""}
 
 ORIGINAL RESUME TEXT (for factual reference — extract facts from here, do not invent):
 ${input.evaluationContext?.sourceResumeText || "[No source text available]"}
@@ -637,13 +650,7 @@ OUTPUT: Emit ONLY the final HTML. No prose, no markdown, no checklist, no commen
 
     let raw = ((result as any).choices[0]?.message?.content ?? "").trim()
     if (!raw) throw new Error("AI response contained no content — model returned empty output")
-    raw = raw.replace(/```html\n?/gi, "").replace(/```\n?/g, "")
-    raw = sanitizeHtml(raw, SANITIZE_CONFIG)
-
-    if (!raw.includes("<!DOCTYPE html>") && !raw.match(/<html[\s>]/i)) {
-      logWarn("[resume-generation]", "Content wrapped in HTML shell — AI output missing document structure")
-      raw = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>Resume</title>\n</head>\n<body style="margin:0;padding:0;background:#ffffff;">\n  ${raw}\n</body>\n</html>`
-    }
+    raw = postprocessAiOutput(raw, detectedLanguage)
     return raw
   }
 
@@ -819,20 +826,7 @@ function validateContentMatchesSource(
   return { ok: warnings.length === 0, warnings }
 }
 
-const CRITERION_FIX_TEMPLATES: Record<string, string> = {
-  keyword_alignment: "Extract exact terminology from job description. Place keywords in achievement context (not lists). Add hard skills, soft skills, and industry terminology. Use full certification names.",
-  skills_evidence: "Every skill in Skills section must be proven in Experience bullets. Aim for 60% hard/40% soft skills. Remove unproven skills. Add proficiency level context.",
-  quantification_metrics: "Add specific numbers, percentages, or scale indicators to bullets that currently lack them. Use ONLY numbers present in the source data — do not invent figures.",
-  ats_parsing: "Ensure single-column layout. Use standard section headings. Web-safe fonts only (Arial, Calibri, Georgia). No tables/graphics. Contact info in body, not headers/footers.",
-  format_readability: "Set line-height to 1.35, normalize all bullet symbols to plain dashes or dots, ensure consistent font-size hierarchy throughout. 1 page for 0-7 years experience, 2 pages for 8+ years.",
-  achievement_language: "Rewrite duty-language bullets as: [strong verb] + [what you did] + [measurable result]. Every bullet must start with a power verb (Led, Drove, Built, Cut, Grew, etc.).",
-  role_relevance: "Tailor Professional Summary to target role. Prioritize relevant experience. Address job requirements explicitly. Remove minimally relevant content.",
-  professional_brand: "Rewrite the Professional Summary to lead with the candidate's specific value proposition for the target role in the first sentence. Use specific professional title/identity.",
-  education_credentials: "Prominently display degrees with graduation year. List certifications with dates. Add relevant honors. Include professional development courses.",
-  ai_literacy: "Highlight AI tools (ChatGPT, Copilot, etc.) with specific productivity gains. Emphasize automation/scripting experience. Showcase modern tech stack (cloud, CI/CD, containers).",
-  consistency_detail: "Check throughout: past tense for previous roles, present tense only for current role. Every bullet ends with a period. No em-dashes or en-dashes. Consistent date formats.",
-  brevity_impact: "Trim the Professional Summary to 2 sentences. Condense older role bullets to 1 line each. Remove low-impact content. Every word must earn its place.",
-}
+// CRITERION_FIX_TEMPLATES and CRITERIA_WEIGHTS imported from shared-templates.ts (single source of truth).
 
 function buildEvaluationBlock(input: ResumeGenerationInput): string {
   const ctx = input.evaluationContext
@@ -840,36 +834,19 @@ function buildEvaluationBlock(input: ResumeGenerationInput): string {
 
   const isRetry = input.iteration > 0
 
-  // Sort weak criteria by weight (higher weight = higher impact on overall score)
-  // Weights: keyword_alignment=18, skills_evidence=15, quantification_metrics=14, etc.
-  const criteriaWeights: Record<string, number> = {
-    keyword_alignment: 18,
-    skills_evidence: 15,
-    quantification_metrics: 14,
-    ats_parsing: 12,
-    format_readability: 10,
-    achievement_language: 9,
-    role_relevance: 8,
-    professional_brand: 6,
-    education_credentials: 4,
-    ai_literacy: 2,
-    consistency_detail: 1,
-    brevity_impact: 1,
-  }
-
   // Per-criterion fix directives — sorted by weight (highest impact first)
   const fixDirectives: string[] = []
   let fixIndex = 1
 
   // Sort weak criteria by weight descending (highest impact fixes first)
   const sortedWeakCriteria = [...(ctx.weakCriteria ?? [])].sort((a, b) => {
-    const weightA = criteriaWeights[a.id] || 0
-    const weightB = criteriaWeights[b.id] || 0
+    const weightA = CRITERIA_WEIGHTS[a.id] || 0
+    const weightB = CRITERIA_WEIGHTS[b.id] || 0
     return weightB - weightA
   })
 
   for (const c of sortedWeakCriteria) {
-    const weight = criteriaWeights[c.id] || 0
+    const weight = CRITERIA_WEIGHTS[c.id] || 0
     const currentScore = c.score || 0
     const potentialGain = Math.round((10 - currentScore) * weight / 10)
     const subBullets = c.subDimensions.length > 0

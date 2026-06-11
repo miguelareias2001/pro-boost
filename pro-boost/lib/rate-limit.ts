@@ -16,12 +16,7 @@ export async function rateLimit(
 	const now = Date.now()
 	const windowKey = `ratelimit:${key}:${Math.floor(now / windowMs)}`
 
-	const count = await persistentKv.incr(windowKey)
-
-	// Set expiry on first request in this window
-	if (count === 1) {
-		await persistentKv.expire(windowKey, Math.ceil(windowMs / 1000))
-	}
+	const count = await persistentKv.increx(windowKey, Math.ceil(windowMs / 1000))
 
 	if (count > maxRequests) {
 		const retryAfterMs = windowMs - (now % windowMs)
@@ -73,13 +68,20 @@ export function getClientIp(
 	return "unknown"
 }
 
-/** Normalize IP: unmap IPv6-mapped IPv4, then strip port */
+/** Normalize IP: unmap IPv6-mapped IPv4, strip brackets/ports from IPv6, strip IPv4 port */
 function normalizeIp(ip: string): string {
-	// 1. Unmap IPv6-mapped IPv4 FIRST (::ffff:127.0.0.1 → 127.0.0.1)
-	if (ip.startsWith("::ffff:")) {
+	// 1. Unmap IPv6-mapped IPv4 FIRST (::ffff:127.0.0.1 → 127.0.0.1) — case-insensitive
+	if (ip.toLowerCase().startsWith("::ffff:")) {
 		ip = ip.slice(7)
 	}
-	// 2. Strip port if present (e.g. "1.2.3.4:8080") — safe now, no ::ffff: prefix
+	// 2. Strip brackets from IPv6 notation: [::1]:8080 → ::1
+	if (ip.startsWith("[")) {
+		const closeBracket = ip.indexOf("]")
+		if (closeBracket !== -1) {
+			ip = ip.slice(1, closeBracket)
+		}
+	}
+	// 3. Strip port if present (e.g. "1.2.3.4:8080") — safe for IPv4 after unmap
 	if (ip.includes(".")) {
 		ip = ip.split(":")[0]
 	}

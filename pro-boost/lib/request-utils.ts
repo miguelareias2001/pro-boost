@@ -57,6 +57,13 @@ export async function checkRateLimit(
 	return null
 }
 
+/** Returns true when cookies should use the Secure flag.
+ *  HTTPS requests always get Secure. Non-HTTPS (behind a proxy) get Secure
+ *  in production but allow plain HTTP in development/test for localhost. */
+export function isSecureCookieRequest(request: Request): boolean {
+	return isHttpsRequest(request) || (process.env.NODE_ENV !== "development" && process.env.NODE_ENV !== "test")
+}
+
 /** Return a 500 response if Stripe is not configured, or null if OK. */
 export function requireStripe(): NextResponse | null {
 	if (!stripe) {
@@ -66,4 +73,19 @@ export function requireStripe(): NextResponse | null {
 		)
 	}
 	return null
+}
+
+/** Constant-time string comparison to prevent timing attacks.
+ *  Works in both Edge Runtime and Node.js (uses Web Crypto TextEncoder only).
+ *  Returns false if lengths differ (length leak is acceptable per OWASP guidance). */
+export function safeCompare(a: string, b: string): boolean {
+	if (a.length !== b.length) return false
+	const encoder = new TextEncoder()
+	const bufA = encoder.encode(a)
+	const bufB = encoder.encode(b)
+	let result = 0
+	for (let i = 0; i < bufA.length; i++) {
+		result |= bufA[i] ^ bufB[i]
+	}
+	return result === 0
 }

@@ -396,7 +396,7 @@ function CheckoutPageContent() {
 	const currentStep = paymentComplete ? 2 : step
 
 	// Guard: invalid pack
-	if (!packId || !(packId in CREDIT_PACKS)) {
+	if (!packId || !Object.prototype.hasOwnProperty.call(CREDIT_PACKS, packId)) {
 		return (
 			<div className="min-h-[calc(100vh-4rem)] bg-background flex items-center justify-center">
 				<Card className="max-w-md">

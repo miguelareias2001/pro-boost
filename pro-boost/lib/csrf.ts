@@ -15,7 +15,7 @@
 
 export const CSRF_HEADER_NAME = "x-csrf-token"
 
-import { isHttpsRequest } from "./request-utils"
+import { isHttpsRequest, isSecureCookieRequest } from "./request-utils"
 
 /**
  * Cookie name is request-aware:
@@ -26,9 +26,13 @@ export function getCsrfCookieName(request: Request): string {
   return isHttpsRequest(request) ? "__Host-csrf-token" : "csrf-token"
 }
 
-/** Cookie options matched to the request's transport security. */
+/** Cookie options matched to the request's transport security.
+ *  In production, Secure is always forced even over HTTP (e.g. behind a
+ *  misconfigured proxy). Test and development environments allow non-Secure
+ *  so cookies work over plain HTTP (CI, localhost dev servers).
+ */
 export function getCsrfCookieOptions(request: Request) {
-  const secure = isHttpsRequest(request)
+  const secure = isSecureCookieRequest(request)
   return {
     httpOnly: false,
     secure,
@@ -47,25 +51,4 @@ export function generateCsrfToken(): string {
   return Array.from(bytes)
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("")
-}
-
-/**
- * Constant-time comparison of two strings to prevent timing attacks.
- * Returns true if both strings are equal length and content.
- *
- * Uses manual XOR comparison (Web Crypto compatible, no Node.js imports needed).
- * Internal use only — API routes should use validateCsrfRequest() from csrf-middleware.ts.
- */
-function validateCsrfToken(cookieValue: string | null, headerValue: string | null): boolean {
-  if (!cookieValue || !headerValue) return false
-  if (cookieValue.length !== headerValue.length) return false
-
-  const a = new TextEncoder().encode(cookieValue)
-  const b = new TextEncoder().encode(headerValue)
-
-  let result = 0
-  for (let i = 0; i < a.length; i++) {
-    result |= a[i] ^ b[i]
-  }
-  return result === 0
 }

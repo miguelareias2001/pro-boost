@@ -1,12 +1,70 @@
 import { createEvaluationSummary, type EvaluationSummary } from "@/lib/evaluate/summary"
 import type { EnhancedEvaluateResumeResponse, FormData, ResumeWorkflowAttempt, ResumeWorkflowResponse } from "@/lib/types"
-import { RESUME_IMPROVEMENT_MAX_ITERATIONS, RESUME_IMPROVEMENT_TARGET_SCORE } from "@/lib/workflow/resume-improvement"
+import { RESUME_IMPROVEMENT_MAX_ITERATIONS, RESUME_IMPROVEMENT_MIN_DELTA, RESUME_IMPROVEMENT_TARGET_SCORE } from "@/lib/workflow/resume-improvement"
 import type { ResumeGenerationInput } from "@/lib/workflow/resume-generation"
+import { improveResumeContent } from "@/lib/workflow/content-improver"
+import { detectFormatMetadata } from "@/lib/workflow/shared-templates"
 import { logInfo, logWarn } from "@/lib/logger"
 
+/** Points within target score to consider "near target" for early-stop diminishing-returns check */
+const PROXIMITY_TO_TARGET_BAND = 15
+
+/**
+ * Shared helper: run content-improvement → HTML generation with catch-fallback.
+ * Eliminates the triple copy-paste across early-stop / target-reached / loop-continue paths.
+ */
+async function improveThenGenerate(
+  deps: ResumeWorkflowDependencies,
+  params: {
+    formData: FormData
+    evaluationContext: EvaluationSummary
+    iteration: number
+    maxIterations: number
+    language: string | undefined
+    preferredStyle?: string
+    logLabel: string
+  },
+): Promise<string> {
+  let improvedContent: import("./content-improver").ImprovedContent | undefined
+  if (deps.improveContent) {
+    improvedContent = await deps.improveContent({
+      formData: params.formData,
+      evaluationContext: params.evaluationContext,
+      iteration: params.iteration,
+      maxIterations: params.maxIterations,
+      language: params.language,
+    }).catch((err) => {
+      logWarn("[resume-workflow]", `Content improvement failed${params.logLabel ? ` ${params.logLabel}` : ""}`, { error: err instanceof Error ? err.message : String(err), fallbackMode: true })
+      return undefined
+    })
+  } else {
+    improvedContent = await improveResumeContent({
+      formData: params.formData,
+      evaluationContext: params.evaluationContext,
+      iteration: params.iteration,
+      maxIterations: params.maxIterations,
+      language: params.language,
+    }).catch((err) => {
+      logWarn("[resume-workflow]", `Content improvement failed${params.logLabel ? ` ${params.logLabel}` : ""}`, { error: err instanceof Error ? err.message : String(err), fallbackMode: true })
+      return undefined
+    })
+  }
+
+  return deps.generate({
+    formData: params.formData,
+    evaluationContext: params.evaluationContext,
+    iteration: params.iteration,
+    maxIterations: params.maxIterations,
+    language: params.language,
+    improvedContent: improvedContent ?? undefined,
+    preferredStyle: params.preferredStyle,
+  })
+}
+
 export interface ResumeWorkflowDependencies {
-  evaluate: (resumeText: string, context: EvaluationSummary) => Promise<EnhancedEvaluateResumeResponse>
+  evaluate: (resumeText: string, context: EvaluationSummary, formatMetadata?: string) => Promise<EnhancedEvaluateResumeResponse>
   generate: (input: ResumeGenerationInput) => Promise<string>
+  improveContent?: (input: import("./content-improver").ContentImproverInput) => Promise<import("./content-improver").ImprovedContent | undefined>
 }
 
 interface WorkflowState {
@@ -39,13 +97,14 @@ export async function runResumeImprovementWorkflow({
   logInfo("[resume-workflow]", "Workflow starting", { targetScore, maxIterations })
 
   const resolvedDependencies: ResumeWorkflowDependencies = {
-    evaluate: async (resumeText, context) => {
+    evaluate: async (resumeText, context, formatMetadata) => {
       const { evaluateResumeText } = await import("@/lib/evaluate/engine")
       const evaluation = await evaluateResumeText({
         resumeText,
         jobDescription: context.jobDescription,
         targetRole: context.targetRole,
         seniority: context.seniority as "junior" | "mid" | "senior" | "lead" | undefined,
+        formatMetadata,
       })
 
       return evaluation.response
@@ -63,13 +122,16 @@ export async function runResumeImprovementWorkflow({
   }
   let currentResumeText = sourceResumeText
   let currentContext = evaluationContext
+  let currentFormatMetadata: string | undefined = undefined
+  let currentStyle: string | undefined = undefined
   let bestScore = -1
   let bestIteration = 0
   let bestHtml = ""
+  let bestResumeText = sourceResumeText
   let bestEvaluation: EnhancedEvaluateResumeResponse | null = null
 
   for (let iteration = 0; iteration < maxIterations; iteration += 1) {
-    const evaluation = await resolvedDependencies.evaluate(currentResumeText, currentContext)
+    const evaluation = await resolvedDependencies.evaluate(currentResumeText, currentContext, currentFormatMetadata)
 
     const summary = createEvaluationSummary(evaluation, {
       jobDescription: currentContext.jobDescription,
@@ -87,20 +149,61 @@ export async function runResumeImprovementWorkflow({
 
     logInfo("[resume-workflow]", "Iteration complete", { iteration, score: evaluation.overallScore, readinessLevel: evaluation.readinessLevel })
 
+    // Early-stop: if score improvement is below minimum delta AND near the target, diminishing returns
+    // NOTE: bestScore update happens AFTER this check — we compare against the PREVIOUS best
+    // to detect diminishing returns. Require at least 2 iterations to avoid premature stop on first no-improvement.
+    if (iteration >= 2 && bestScore > 0 && evaluation.overallScore >= (targetScore - PROXIMITY_TO_TARGET_BAND)) {
+      const delta = evaluation.overallScore - bestScore
+      if (delta >= 0 && delta < RESUME_IMPROVEMENT_MIN_DELTA) {
+        logInfo("[resume-workflow]", "Diminishing returns — score delta below minimum", { delta, minDelta: RESUME_IMPROVEMENT_MIN_DELTA, iteration })
+        // Still generate final HTML from best evaluation, then stop
+        const bestSummary = createEvaluationSummary(bestEvaluation!, {
+          jobDescription: currentContext.jobDescription,
+          targetRole: currentContext.targetRole,
+          seniority: currentContext.seniority,
+          sourceResumeText: bestResumeText,
+        })
+
+        state.currentHtml = await improveThenGenerate(resolvedDependencies, {
+          formData,
+          evaluationContext: bestSummary,
+          iteration,
+          maxIterations,
+          language,
+          preferredStyle: currentStyle,
+          logLabel: "in early-stop path",
+        })
+
+        return buildWorkflowResponse({
+          content: state.currentHtml,
+          finalEvaluation: bestEvaluation!,
+          attempts: state.attempts,
+          reachedTarget: bestScore >= targetScore,
+          targetScore,
+          maxIterations,
+          winningIteration: bestIteration,
+        })
+      }
+    }
+
     // Track best result across all iterations
     if (evaluation.overallScore > bestScore) {
       bestScore = evaluation.overallScore
       bestIteration = iteration
       bestEvaluation = evaluation
+      bestResumeText = currentResumeText
     }
 
     if (evaluation.overallScore >= targetScore) {
-      state.currentHtml = await resolvedDependencies.generate({
+      // Target reached — still run content improvement for better output quality
+      state.currentHtml = await improveThenGenerate(resolvedDependencies, {
         formData,
         evaluationContext: summary,
         iteration,
         maxIterations,
         language,
+        preferredStyle: currentStyle,
+        logLabel: "— falling back to direct generation",
       })
 
       logInfo("[resume-workflow]", "Workflow complete — target reached", { reachedTarget: true, bestScore: evaluation.overallScore, iterationsUsed: iteration + 1 })
@@ -120,14 +223,27 @@ export async function runResumeImprovementWorkflow({
       break
     }
 
-    state.currentHtml = await resolvedDependencies.generate({
+    // Improve content first, then format into HTML (two-step pipeline)
+    state.currentHtml = await improveThenGenerate(resolvedDependencies, {
       formData,
       evaluationContext: summary,
       iteration: iteration + 1,
       maxIterations,
       language,
+      preferredStyle: currentStyle,
+      logLabel: "— falling back to direct generation",
     })
+
+    // Guard: if AI returned empty/malformed HTML, stop iterating to prevent cascade
+    if (!state.currentHtml || state.currentHtml.length < 50) {
+      logWarn("[resume-workflow]", "AI returned empty/malformed HTML — stopping iteration", { iteration, htmlLength: state.currentHtml?.length ?? 0 })
+      break
+    }
+
     currentResumeText = extractVisibleText(state.currentHtml)
+    const formatResult = detectFormatMetadata(state.currentHtml)
+    currentFormatMetadata = formatResult.metadata
+    currentStyle = formatResult.style ?? currentStyle
     currentContext = summary
 
     // Regression protection: if score dropped, revert to best previous content
@@ -138,6 +254,9 @@ export async function runResumeImprovementWorkflow({
         bestIteration,
       })
       currentResumeText = extractVisibleText(bestHtml || state.currentHtml)
+      const regressedFormatResult = detectFormatMetadata(bestHtml || state.currentHtml)
+      currentFormatMetadata = regressedFormatResult.metadata
+      currentStyle = regressedFormatResult.style ?? currentStyle
       currentContext = createEvaluationSummary(bestEvaluation!, {
         jobDescription: currentContext.jobDescription,
         targetRole: currentContext.targetRole,
@@ -159,7 +278,27 @@ export async function runResumeImprovementWorkflow({
 
   // If the best iteration was the last one that generated HTML, use that
   // Otherwise generate one final version targeting the best evaluation
-  const finalHtml = bestHtml || state.currentHtml
+  let finalHtml = bestHtml || state.currentHtml
+
+  // Edge case: if bestHtml is empty (e.g., maxIterations=1 where the loop
+  // breaks before bestHtml is set), generate HTML for the best evaluation
+  if (!finalHtml && bestEvaluation) {
+    const bestSummary = createEvaluationSummary(bestEvaluation, {
+      jobDescription: currentContext.jobDescription,
+      targetRole: currentContext.targetRole,
+      seniority: currentContext.seniority,
+      sourceResumeText: bestResumeText,
+    })
+    finalHtml = await improveThenGenerate(resolvedDependencies, {
+      formData,
+      evaluationContext: bestSummary,
+      iteration: bestIteration,
+      maxIterations,
+      language,
+      preferredStyle: currentStyle,
+      logLabel: "— post-loop fallback for empty bestHtml",
+    })
+  }
 
   logWarn("[resume-workflow]", "Target score not reached", { targetScore, bestScore, bestIteration, totalAttempts: state.attempts.length })
 

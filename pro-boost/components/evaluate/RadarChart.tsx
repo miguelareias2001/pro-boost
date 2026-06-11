@@ -9,32 +9,36 @@ interface RadarChartProps {
   response: EnhancedEvaluateResumeResponse
 }
 
-// Ideal/benchmark scores for each criterion
+// Ideal/benchmark scores for each criterion (matches 12-criteria engine)
 const idealScores: Record<string, number> = {
-  format_readability: 9,
-  structure_sections: 9,
-  achievement_impact: 8,
+  keyword_alignment: 9,
+  skills_evidence: 8,
   quantification_metrics: 8,
-  skills_relevance: 9,
-  tailoring: 8,
-  ats_optimization: 9,
-  clarity_conciseness: 9,
-  consistency_grammar: 10,
+  ats_parsing: 9,
+  format_readability: 9,
+  achievement_language: 8,
+  role_relevance: 9,
   professional_brand: 8,
+  education_credentials: 9,
+  ai_literacy: 7,
+  consistency_detail: 10,
+  brevity_impact: 9,
 }
 
-// Short labels for the chart
+// Short labels for the chart (matches 12-criteria engine)
 const shortLabels: Record<string, string> = {
-  format_readability: "Format",
-  structure_sections: "Structure",
-  achievement_impact: "Achievements",
+  keyword_alignment: "Keywords",
+  skills_evidence: "Skills",
   quantification_metrics: "Metrics",
-  skills_relevance: "Skills",
-  tailoring: "Tailoring",
-  ats_optimization: "ATS",
-  clarity_conciseness: "Clarity",
-  consistency_grammar: "Grammar",
+  ats_parsing: "ATS",
+  format_readability: "Format",
+  achievement_language: "Achievements",
+  role_relevance: "Relevance",
   professional_brand: "Branding",
+  education_credentials: "Education",
+  ai_literacy: "AI Skills",
+  consistency_detail: "Detail",
+  brevity_impact: "Brevity",
 }
 
 const chartConfig = {

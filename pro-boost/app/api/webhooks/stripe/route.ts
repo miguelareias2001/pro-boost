@@ -4,12 +4,20 @@ import { mintCreditToken } from "@/lib/credits"
 import { acquireMintLock, releaseMintLock } from "@/lib/claim-lock"
 import type { PackId } from "@/lib/pricing"
 import { stripe } from "@/lib/stripe"
+import { persistentKv, isKvDegraded } from "@/lib/kv"
+import { atomicStripeClaim } from "@/lib/stripe-credits"
 import { logError, logInfo, logWarn, logAudit } from "@/lib/logger"
 
 export async function POST(req: NextRequest) {
 	try {
 		// Read raw body for signature verification
 		const body = await req.text()
+
+		// Reject oversized payloads (W14)
+		const MAX_BODY_SIZE = 512 * 1024
+		if (Buffer.byteLength(body, "utf8") > MAX_BODY_SIZE) {
+			return NextResponse.json({ error: "Request too large" }, { status: 413 })
+		}
 		const signature = req.headers.get("stripe-signature")
 
 		// Guard: Stripe must be configured
@@ -47,6 +55,16 @@ export async function POST(req: NextRequest) {
 
 		logInfo("[stripe-webhook]", "Webhook received", { eventType: event.type })
 
+		// Idempotency: prevent duplicate webhook processing (W8)
+		const eventIdKey = `webhook:event:${event.id}`
+		if (isKvDegraded()) {
+			logWarn("[stripe-webhook]", "KV degraded — webhook idempotency non-functional, duplicate processing possible", { eventId: event.id })
+		}
+		const isNew = await persistentKv.setnxex(eventIdKey, "processed", 259_200)
+		if (!isNew) {
+			return NextResponse.json({ received: true, status: "duplicate" })
+		}
+
 		// Route by event type
 		switch (event.type) {
 			case "payment_intent.succeeded": {
@@ -79,24 +97,19 @@ export async function POST(req: NextRequest) {
 				}
 
 				try {
-					// === Phase 3: Stripe CAS — atomic compare-and-swap ===
-					const claimId = crypto.randomUUID()
-					await stripe.paymentIntents.update(paymentIntentId, {
-						metadata: { token_minted: `claiming:${claimId}` },
-					})
+					// === Phase 3: Atomic CAS claim (shared with confirm/recover routes) ===
+					const claim = await atomicStripeClaim(paymentIntentId)
 
-					const claimed = await stripe.paymentIntents.retrieve(paymentIntentId)
-
-					// Lost the race — another instance claimed it first
-					if (claimed.metadata.token_minted !== `claiming:${claimId}`) {
-						logWarn("[stripe-webhook]", "CAS race detected", { paymentIntentId, claimId })
+					if (!claim.won) {
+						logWarn("[stripe-webhook]", "CAS race detected", { paymentIntentId })
 						return NextResponse.json(
 							{ received: true, status: "already_claimed" },
 							{ status: 200 }
 						)
 					}
 
-					// Extract metadata from the re-read PaymentIntent
+					// Extract metadata from the claimed PaymentIntent
+					const claimed = claim.paymentIntent!
 					const packId = claimed.metadata.pack_id as PackId
 					const email = claimed.metadata.customer_email
 					const creditsTotal = Number(claimed.metadata.credits_total)
@@ -120,8 +133,9 @@ export async function POST(req: NextRequest) {
 					})
 
 					// Finalize: mark as minted and store token for recovery
+					// Preserve existing metadata (type, pack_id, customer_email, credits_total) for credit recovery
 					await stripe.paymentIntents.update(paymentIntentId, {
-						metadata: { token_minted: "true", credit_token: creditToken },
+						metadata: { ...claimed.metadata, token_minted: "true", credit_token: creditToken },
 					})
 
 					logAudit("[stripe-webhook]", "credit_token_minted", { paymentIntentId, packId, creditsTotal })

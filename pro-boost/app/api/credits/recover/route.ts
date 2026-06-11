@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse, connection } from "next/server"
+import { type NextRequest, NextResponse } from "next/server"
 import { mintCreditToken } from "@/lib/credits"
 import { getClientIp } from "@/lib/rate-limit"
 import { acquireMintLock, releaseMintLock } from "@/lib/claim-lock"
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
 		}
 
 		// Rate limit by IP
-		const clientIp = getClientIp(req, { remoteAddress: (connection as any)?.remoteAddress })
+		const clientIp = getClientIp(req)
 		const rateLimitResponse = await checkRateLimit(
 			`recover:${clientIp}`,
 			RATE_LIMITS.recover.max,
@@ -135,13 +135,12 @@ export async function POST(req: NextRequest) {
 				})
 
 				await stripe!.paymentIntents.update(paymentIntentId, {
-					metadata: { token_minted: "true", credit_token: creditToken },
+					metadata: { ...claimed.metadata, token_minted: "true", credit_token: creditToken },
 				})
 
 				logAudit("[recover]", "credits_recovered_mint", { paymentIntentId, packId, creditsTotal, wasStuck })
 
 				const response = NextResponse.json({
-					creditToken,
 					balance: {
 						total: creditsTotal,
 						used: 0,
@@ -195,9 +194,11 @@ export async function POST(req: NextRequest) {
 		})
 
 		// Update Stripe metadata with fresh token for recovery consistency
+		// Re-read current state to avoid overwriting concurrent metadata updates (e.g. credits_used)
+		const freshPi = await stripe!.paymentIntents.retrieve(paymentIntentId)
 		await stripe!.paymentIntents.update(paymentIntentId, {
 			metadata: {
-				...paymentIntent.metadata,
+				...freshPi.metadata,
 				token_minted: "true",
 				credit_token: creditToken,
 			},
@@ -206,7 +207,6 @@ export async function POST(req: NextRequest) {
 		logAudit("[recover]", "credits_recovered_metadata", { paymentIntentId, packId, creditsTotal, creditsUsed })
 
 		const response = NextResponse.json({
-			creditToken,
 			balance: {
 				total: creditsTotal,
 				used: creditsUsed,

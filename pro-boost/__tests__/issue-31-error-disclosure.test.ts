@@ -13,7 +13,7 @@ import { describe, it, beforeEach } from "node:test"
 import assert from "node:assert/strict"
 
 // Set env BEFORE importing modules that read it
-process.env.JWT_SECRET = "test-secret-key-for-issue-31-tests"
+process.env.JWT_SECRET = "test-secret-key-for-issue-31-tests-32!!"
 
 import {
 	AppError,

@@ -1,7 +1,8 @@
-import { type NextRequest, NextResponse, connection } from "next/server"
+import { type NextRequest, NextResponse } from "next/server"
 import { mintCreditToken } from "@/lib/credits"
 import { getClientIp } from "@/lib/rate-limit"
 import { acquireMintLock, releaseMintLock } from "@/lib/claim-lock"
+import { getPackPriceInCents } from "@/lib/pricing"
 import type { PackId } from "@/lib/pricing"
 import { handleApiError } from "@/lib/errors"
 import { stripe } from "@/lib/stripe"
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
 		}
 
 		// Rate limit by IP
-		const clientIp = getClientIp(req, { remoteAddress: (connection as any)?.remoteAddress })
+		const clientIp = getClientIp(req)
 		const rateLimitResponse = await checkRateLimit(
 			`confirm:${clientIp}`,
 			RATE_LIMITS.confirm.max,
@@ -117,6 +118,18 @@ export async function POST(req: NextRequest) {
 				)
 			}
 
+			// Re-verify payment amount matches expected pack price (defense-in-depth)
+			// Fail-closed: if pricing lookup fails, do NOT proceed with minting
+			// getPackPriceInCents imported statically
+			const expectedAmount = getPackPriceInCents(packId)
+			if (claimed.amount !== expectedAmount) {
+				logWarn("[credit-confirm]", "Amount mismatch", { paymentIntentId, paidAmount: claimed.amount, expectedAmount, packId })
+				return NextResponse.json(
+					{ error: "Payment amount verification failed. Please contact support." },
+					{ status: 400 }
+				)
+			}
+
 			// === Phase 2: Mint credit token (only the race winner reaches here) ===
 			const creditToken = await mintCreditToken({
 				purchaseId: claimed.id,
@@ -128,13 +141,12 @@ export async function POST(req: NextRequest) {
 
 			// Finalize: mark as minted and store token for recovery
 			await stripe!.paymentIntents.update(paymentIntentId, {
-				metadata: { token_minted: "true", credit_token: creditToken },
+				metadata: { ...claimed.metadata, token_minted: "true", credit_token: creditToken },
 			})
 
 			logAudit("[credit-confirm]", "credits_confirmed", { paymentIntentId, packId, creditsTotal })
 
 			const response = NextResponse.json({
-				creditToken,
 				balance: {
 					total: creditsTotal,
 					used: 0,

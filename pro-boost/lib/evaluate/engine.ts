@@ -8,29 +8,36 @@ import type {
 } from "@/lib/types"
 import { EvaluationError } from "@/lib/errors"
 import { logError, logWarn, logInfo, logDebug } from "@/lib/logger"
+import { buildFewShotPrompt } from "@/lib/evaluate/fewshot-examples"
+import { detectLanguage, CRITERIA_WEIGHTS } from "@/lib/workflow/shared-templates"
 import { persistentKv } from "@/lib/kv"
 
-const CACHE_VERSION = "v5"
+const CACHE_VERSION = "v8"
 
 function evaluationCacheKey(input: EvaluationTextInput): string {
+  // formatMetadata intentionally excluded — it changes across workflow iterations,
+  // busting the cache for the same resume text. Format metadata is passed separately
+  // to the AI prompt, not used as a cache discriminant.
   const payload = [CACHE_VERSION, input.resumeText, input.targetRole ?? "", input.jobDescription ?? "", input.seniority ?? ""].join("|")
   return `eval:${createHash("sha256").update(payload).digest("hex").slice(0, 32)}`
 }
 
+/** Weights for the 12 AI evaluation criteria — CRITERIA_WEIGHTS imported from shared-templates.ts (single source of truth). */
+
 export function defaultCriteria(): EvaluationCriterion[] {
   return [
-    { id: "keyword_alignment", label: "Keyword Alignment & Relevance", description: "Extract exact terminology from job description; keywords used in achievement context (not stuffed); hard skills, soft skills, and industry terminology all present; certifications named fully.", weight: 18 },
-    { id: "skills_evidence", label: "Skills-Based Evidence", description: "Every skill proven with quantifiable achievement; 60/40 hard/soft skills balance; proficiency level shown; AI literacy demonstrated; emotional intelligence evident; continuous learning visible.", weight: 15 },
-    { id: "quantification_metrics", label: "Quantifiable Achievements", description: "Every achievement has a number; $ for revenue/budget/savings; % for growth/efficiency; time for speed/deadlines; volume for scale; includes context/baseline comparisons.", weight: 14 },
-    { id: "ats_parsing", label: "ATS Parsing Compatibility", description: "Single-column layout; standard section headings (Experience, Education, Skills); web-safe fonts (Arial, Calibri, Georgia); .docx or text PDF; no tables/graphics; contact info in body not headers/footers.", weight: 12 },
-    { id: "format_readability", label: "Format & Structure Scannability", description: "1 page (0-7 years) or 2 pages (8+ years); clear hierarchy; consistent spacing; logical flow; most important info at top; adequate white space; left-aligned content.", weight: 10 },
-    { id: "achievement_language", label: "Achievement-Oriented Language", description: "Strong action verbs (Spearheaded, Orchestrated, Built); result-focused not duty-focused; past tense for previous roles; no 'responsible for' or passive voice; demonstrates initiative.", weight: 9 },
-    { id: "role_relevance", label: "Relevance to Target Role", description: "Summary tailored to target role; relevant experience prioritized; job requirements addressed explicitly; minimally relevant content removed; industry terminology used.", weight: 8 },
-    { id: "professional_brand", label: "Professional Brand & Value Proposition", description: "Specific professional title/identity; clear value proposition; unique differentiation; consistent narrative; authentic voice (not AI-generic); industry perspective.", weight: 6 },
-    { id: "education_credentials", label: "Education & Credentials Visibility", description: "Degree, major, school, graduation year displayed; certifications with dates; GPA if 3.5+ and early career; relevant honors; professional development visible.", weight: 4 },
-    { id: "ai_literacy", label: "Modern Skills & AI Literacy", description: "AI tools used for productivity (ChatGPT, Copilot, etc.); automation/scripting experience; modern development stack; cloud platforms; data-driven tools; tech adaptability evidence.", weight: 2 },
-    { id: "consistency_detail", label: "Consistency & Attention to Detail", description: "Zero spelling/grammar errors; consistent date formats; consistent punctuation and capitalization; proper verb tense; proper contact info.", weight: 1 },
-    { id: "brevity_impact", label: "Brevity & Impact", description: "Every word earns its place; no fluff; low-impact content removed; repetitive content eliminated; references available upon request; no 'available upon request' line.", weight: 1 },
+    { id: "keyword_alignment", label: "Keyword Alignment & Relevance", description: "Extract exact terminology from job description; keywords used in achievement context (not stuffed); hard skills, soft skills, and industry terminology all present; certifications named fully.", weight: CRITERIA_WEIGHTS["keyword_alignment"] },
+    { id: "skills_evidence", label: "Skills-Based Evidence", description: "Every skill proven with quantifiable achievement; 60/40 hard/soft skills balance; proficiency level shown; AI literacy demonstrated; emotional intelligence evident; continuous learning visible.", weight: CRITERIA_WEIGHTS["skills_evidence"] },
+    { id: "quantification_metrics", label: "Quantifiable Achievements", description: "Every achievement has a number; $ for revenue/budget/savings; % for growth/efficiency; time for speed/deadlines; volume for scale; includes context/baseline comparisons.", weight: CRITERIA_WEIGHTS["quantification_metrics"] },
+    { id: "ats_parsing", label: "ATS Parsing Compatibility", description: "Single-column layout; standard section headings (Experience, Education, Skills); web-safe fonts (Arial, Calibri, Georgia); .docx or text PDF; no tables/graphics; contact info in body not headers/footers.", weight: CRITERIA_WEIGHTS["ats_parsing"] },
+    { id: "format_readability", label: "Format & Structure Scannability", description: "1 page (0-7 years) or 2 pages (8+ years); clear hierarchy; consistent spacing; logical flow; most important info at top; adequate white space; left-aligned content.", weight: CRITERIA_WEIGHTS["format_readability"] },
+    { id: "achievement_language", label: "Achievement-Oriented Language", description: "Strong action verbs (Spearheaded, Orchestrated, Built); result-focused not duty-focused; past tense for previous roles; no 'responsible for' or passive voice; demonstrates initiative.", weight: CRITERIA_WEIGHTS["achievement_language"] },
+    { id: "role_relevance", label: "Relevance to Target Role", description: "Summary tailored to target role; relevant experience prioritized; job requirements addressed explicitly; minimally relevant content removed; industry terminology used.", weight: CRITERIA_WEIGHTS["role_relevance"] },
+    { id: "professional_brand", label: "Professional Brand & Value Proposition", description: "Specific professional title/identity; clear value proposition; unique differentiation; consistent narrative; authentic voice (not AI-generic); industry perspective.", weight: CRITERIA_WEIGHTS["professional_brand"] },
+    { id: "education_credentials", label: "Education & Credentials Visibility", description: "Degree, major, school, graduation year displayed; certifications with dates; GPA if 3.5+ and early career; relevant honors; professional development visible.", weight: CRITERIA_WEIGHTS["education_credentials"] },
+    { id: "ai_literacy", label: "Modern Skills & AI Literacy", description: "AI tools used for productivity (ChatGPT, Copilot, etc.); automation/scripting experience; modern development stack; cloud platforms; data-driven tools; tech adaptability evidence.", weight: CRITERIA_WEIGHTS["ai_literacy"] },
+    { id: "consistency_detail", label: "Consistency & Attention to Detail", description: "Zero spelling/grammar errors; consistent date formats; consistent punctuation and capitalization; proper verb tense; proper contact info.", weight: CRITERIA_WEIGHTS["consistency_detail"] },
+    { id: "brevity_impact", label: "Brevity & Impact", description: "Every word earns its place; no fluff; low-impact content removed; repetitive content eliminated; references available upon request; no 'available upon request' line.", weight: CRITERIA_WEIGHTS["brevity_impact"] },
   ]
 }
 
@@ -106,6 +113,8 @@ export interface EvaluationTextInput {
   targetRole?: string
   seniority?: EvaluateResumeRequest["seniority"]
   criteria?: EvaluationCriterion[]
+  /** Format metadata extracted from generated HTML for accurate re-evaluation */
+  formatMetadata?: string
 }
 
 export interface EvaluationTextResult {
@@ -136,6 +145,8 @@ LANGUAGE RULE: Return ALL feedback in the SAME LANGUAGE as the resume content.
 - Match the resume's language exactly
 
 All text fields (criteria[].feedback, summary, strengths, improvements, quickWins, atsTips, improvementRoadmap[].action, competitiveAdvantage, redFlags) must be in the same language as the resume.
+
+${buildFewShotPrompt(detectLanguage(input.resumeText))}
 
 Evaluate against these ${criteria.length} criteria:
 ${criteriaSpec}
@@ -170,6 +181,7 @@ Resume to evaluate:
 ${input.resumeText}
 """
 
+${input.formatMetadata ? `${input.formatMetadata}\n\nUse the FORMAT METADATA above to accurately assess ats_parsing and format_readability criteria. This metadata describes the actual layout properties of the resume.` : ""}
 ${inputs ? `Context: ${inputs}` : ""}`
 
   logDebug("[evaluate-engine]", "Calling LLMBase (prompt-based JSON)", { model: EVALUATION_MODEL })
@@ -291,12 +303,12 @@ export async function evaluateResumeText(input: EvaluationTextInput): Promise<Ev
       priority: c.priority || "medium",
     })),
     readinessLevel: result.parsed.readinessLevel || "needs-work",
-    atsScore: Math.max(0, Math.min(100, Number(result.parsed.atsScore || totalWeighted))),
+    atsScore: Math.max(0, Math.min(100, Number(result.parsed.atsScore ?? totalWeighted))),
     keywordMatch: {
       matched: (result.parsed.keywordMatch?.matched || []).slice(0, 10),
       missing: (result.parsed.keywordMatch?.missing || []).slice(0, 10),
     },
-    roleAlignment: result.parsed.roleAlignment ? Math.round(Math.max(0, Math.min(100, Number(result.parsed.roleAlignment)))) : undefined,
+    roleAlignment: result.parsed.roleAlignment != null ? Math.round(Math.max(0, Math.min(100, Number(result.parsed.roleAlignment)))) : undefined,
     improvementRoadmap: (result.parsed.improvementRoadmap || []).slice(0, 8),
     competitiveAdvantage: (result.parsed.competitiveAdvantage || []).slice(0, 5),
     redFlags: (result.parsed.redFlags || []).slice(0, 5),

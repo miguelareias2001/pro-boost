@@ -25,6 +25,7 @@ import { KeywordAnalysis } from "@/components/evaluate/keyword-analysis"
 import { ImprovementRoadmap } from "@/components/evaluate/improvement-roadmap"
 import { InsightsPanel } from "@/components/evaluate/insights-panel"
 import { createEvaluationSummary, saveEvaluationSummary } from "@/lib/evaluate/summary"
+import { CRITERIA_WEIGHTS } from "@/lib/workflow/shared-templates"
 import { toast } from "sonner"
 import { AiTransparencyNotice } from "@/components/legal/ai-transparency-notice"
 import type { EnhancedEvaluateResumeResponse } from "@/lib/types"
@@ -35,19 +36,6 @@ interface CreditBalanceData {
 	total: number
 	used: number
 	remaining: number
-}
-
-const CRITERIA_WEIGHTS: Record<string, number> = {
-	format_readability: 10,
-	structure_sections: 10,
-	achievement_impact: 12,
-	quantification_metrics: 10,
-	skills_relevance: 12,
-	tailoring: 10,
-	ats_optimization: 8,
-	clarity_conciseness: 10,
-	consistency_grammar: 9,
-	professional_brand: 9,
 }
 
 function EvaluatePageContent() {
@@ -128,7 +116,7 @@ function EvaluatePageContent() {
 		if (seniority) formData.append("seniority", seniority)
 
 		const controller = new AbortController()
-		const timeoutId = setTimeout(() => controller.abort(), 290_000)
+		const timeoutId = setTimeout(() => controller.abort(), 310_000)
 
 		try {
 			const res = await fetch("/api/evaluate-resume", {

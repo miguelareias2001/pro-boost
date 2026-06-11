@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { logDebug } from "./logger"
-import { isHttpsRequest } from "./request-utils"
+import { isHttpsRequest, isSecureCookieRequest } from "./request-utils"
 
 const CREDIT_COOKIE_MAX_AGE = 90 * 24 * 60 * 60 // 90 days in seconds
 
@@ -11,7 +11,7 @@ export function getCreditCookieName(request: NextRequest): string {
 function getCookieOptions(request: NextRequest) {
   return {
     httpOnly: true,
-    secure: isHttpsRequest(request),
+    secure: isSecureCookieRequest(request),
     sameSite: "strict" as const,
     path: "/",
   }

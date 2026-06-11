@@ -30,10 +30,14 @@ export async function verifyTurnstile(
 ): Promise<{ success: boolean; error?: string }> {
 	const secret = process.env.TURNSTILE_SECRET_KEY
 
-	// Graceful fallback: skip verification if not configured
+	// Fail-closed: reject when not configured, unless in development mode
 	if (!secret) {
-		logWarn("[turnstile]", "TURNSTILE_SECRET_KEY not configured — skipping verification")
-		return { success: true }
+		if (process.env.NODE_ENV === "development") {
+			logWarn("[turnstile]", "TURNSTILE_SECRET_KEY not configured — skipping verification (dev only)")
+			return { success: true }
+		}
+		logError("[turnstile]", "TURNSTILE_SECRET_KEY not configured in production — rejecting")
+		return { success: false, error: "CAPTCHA verification is not configured. Please contact support." }
 	}
 
 	if (!token) {

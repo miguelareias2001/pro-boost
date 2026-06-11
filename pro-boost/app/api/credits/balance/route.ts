@@ -3,11 +3,24 @@ import { getCreditBalance } from "@/lib/credits"
 import { handleApiError } from "@/lib/errors"
 import { clearCreditCookie } from "@/lib/credit-cookie"
 import { logDebug, logInfo, logWarn } from "@/lib/logger"
-import { extractCreditToken } from "@/lib/request-utils"
+import { extractCreditToken, checkRateLimit, RATE_LIMITS } from "@/lib/request-utils"
+import { getClientIp } from "@/lib/rate-limit"
 
 export async function GET(req: NextRequest) {
 	try {
 		const token = extractCreditToken(req)
+
+		// W13: Rate limiting (skip if IP unknown to avoid shared bucket)
+		const clientIp = getClientIp(req)
+		if (clientIp !== "unknown") {
+			const rateLimitResponse = await checkRateLimit(
+				`balance:${clientIp}`,
+				RATE_LIMITS.confirm.max,
+				RATE_LIMITS.confirm.windowMs,
+				"Too many balance checks.",
+			)
+			if (rateLimitResponse) return rateLimitResponse
+		}
 
 		// Guard: token required
 		if (!token) {

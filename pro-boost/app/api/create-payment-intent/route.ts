@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse, connection } from "next/server"
+import { type NextRequest, NextResponse } from "next/server"
 import { getPackPriceInCents, type PackId, CREDIT_PACKS } from "@/lib/pricing"
 import { getClientIp } from "@/lib/rate-limit"
 import { handleApiError } from "@/lib/errors"
@@ -7,7 +7,7 @@ import { validateEmail } from "@/lib/validate-email"
 import { stripe } from "@/lib/stripe"
 import { validateCsrfRequest } from "@/lib/csrf-middleware"
 import { logInfo, logWarn, logAudit } from "@/lib/logger"
-import { checkRateLimit, RATE_LIMITS } from "@/lib/request-utils"
+import { checkRateLimit, RATE_LIMITS, requireStripe } from "@/lib/request-utils"
 
 export async function POST(req: NextRequest) {
 	try {
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
 
 		// Verify Turnstile CAPTCHA (skip if not configured — dev mode)
 		const turnstileToken = req.headers.get("x-turnstile-token")
-		const clientIp = getClientIp(req, { remoteAddress: (connection as any)?.remoteAddress })
+		const clientIp = getClientIp(req)
 		const turnstileResult = await verifyTurnstile(
 			turnstileToken || "",
 			clientIp
@@ -46,13 +46,8 @@ export async function POST(req: NextRequest) {
 		}
 
 		// Guard: Stripe must be configured
-		if (!stripe) {
-			return NextResponse.json(
-				{ error: "Payment processing is not configured. Please try again later." },
-				{ status: 500 }
-			)
-		}
-
+		const stripeGuard = requireStripe()
+		if (stripeGuard) return stripeGuard
 		// Parse and validate request body
 		const body = await req.json()
 		const { packId, email, fullName, termsAccepted, withdrawalWaived } = body as {
@@ -68,6 +63,14 @@ export async function POST(req: NextRequest) {
 			)
 		}
 
+		// W21: fullName length limit
+		if (fullName.length > 200) {
+			return NextResponse.json(
+				{ error: "Full name is too long. Maximum 200 characters." },
+				{ status: 400 }
+			)
+		}
+
 		// Guard: valid email format
 		const emailCheck = validateEmail(email)
 		if (!emailCheck.valid) {
@@ -78,8 +81,8 @@ export async function POST(req: NextRequest) {
 		}
 		const validatedEmail = emailCheck.normalized
 
-		// Guard: valid pack
-		if (!(packId in CREDIT_PACKS)) {
+		// Guard: valid pack (hasOwnProperty prevents prototype pollution)
+		if (!Object.prototype.hasOwnProperty.call(CREDIT_PACKS, packId)) {
 			return NextResponse.json(
 				{ error: "Invalid credit pack selected. Please choose a valid option." },
 				{ status: 400 }

@@ -1,4 +1,5 @@
 import type { EnhancedEvaluateResumeResponse, EnhancedEvaluateResumeResponseCriterion } from "@/lib/types"
+import { CRITERIA_WEIGHTS } from "@/lib/workflow/shared-templates"
 import { logDebug } from "@/lib/logger"
 
 /**
@@ -54,11 +55,18 @@ export interface ScoreDistribution {
 }
 
 export function analyzeScoreDistribution(criteria: EnhancedEvaluateResumeResponseCriterion[]): ScoreDistribution {
+  if (criteria.length === 0) {
+    return { mean: 0, median: 0, stdDev: 0, min: 0, max: 0, range: 0, strengths: [], weaknesses: [] }
+  }
+
   const scores = criteria.map((c) => c.score)
 
   const mean = scores.reduce((a, b) => a + b, 0) / scores.length
   const sortedScores = [...scores].sort((a, b) => a - b)
-  const median = sortedScores[Math.floor(sortedScores.length / 2)]
+  const mid = Math.floor(sortedScores.length / 2)
+  const median = sortedScores.length % 2 === 0
+    ? (sortedScores[mid - 1] + sortedScores[mid]) / 2
+    : sortedScores[mid]
 
   const variance = scores.reduce((acc, score) => acc + Math.pow(score - mean, 2), 0) / scores.length
   const stdDev = Math.sqrt(variance)
@@ -96,7 +104,7 @@ export function calculateImprovementPotential(
   criteria: EnhancedEvaluateResumeResponseCriterion[]
 ): ImprovementPotential {
   // Low-hanging fruit: low scores with high weight
-  const lowHangingFruit = criteria.filter((c) => c.score <= 6 && (c.id === "achievement_impact" || c.id === "quantification_metrics" || c.id === "skills_relevance"))
+  const lowHangingFruit = criteria.filter((c) => c.score <= 6 && getCriterionWeight(c.id) >= 8)
 
   const quickWinsTotal = lowHangingFruit.reduce((acc, c) => {
     const weight = getCriterionWeight(c.id)
@@ -122,21 +130,9 @@ export function calculateImprovementPotential(
   return result
 }
 
-// Helper to get criterion weight (simplified - should match the actual weights)
+// Helper to get criterion weight (imported from shared source of truth)
 function getCriterionWeight(id: string): number {
-  const weights: Record<string, number> = {
-    format_readability: 10,
-    structure_sections: 10,
-    achievement_impact: 12,
-    quantification_metrics: 10,
-    skills_relevance: 12,
-    tailoring: 10,
-    ats_optimization: 8,
-    clarity_conciseness: 10,
-    consistency_grammar: 9,
-    professional_brand: 9,
-  }
-  return weights[id] || 10
+  return CRITERIA_WEIGHTS[id] || 10
 }
 
 /**
@@ -175,8 +171,8 @@ export function prioritizeImprovements(
 }
 
 function estimateEffort(id: string): "low" | "medium" | "high" {
-  const lowEffort = ["consistency_grammar", "clarity_conciseness", "format_readability"]
-  const highEffort = ["achievement_impact", "quantification_metrics", "skills_relevance"]
+  const lowEffort = ["consistency_detail", "brevity_impact", "format_readability"]
+  const highEffort = ["achievement_language", "quantification_metrics", "skills_evidence", "keyword_alignment"]
 
   if (lowEffort.includes(id)) return "low"
   if (highEffort.includes(id)) return "high"
@@ -193,7 +189,7 @@ export function calculateReadinessLevel(response: EnhancedEvaluateResumeResponse
 
   // Critical failure conditions
   const hasCriticalIssues = criteria.some(
-    (c) => c.score <= 4 && getCriterionWeight(c.id) >= 12
+    (c) => c.score <= 4 && getCriterionWeight(c.id) >= 10
   )
   const lowATSScore = atsScore < 60
 

@@ -78,24 +78,51 @@ function cleanupMemory() {
 }
 
 export const persistentKv = {
-	/** Atomic increment — returns the new value */
-	async incr(key: string): Promise<number> {
-		if (await isRedisAvailable()) {
-			return getRedis().incr(key) as Promise<number>
-		}
-		// Fallback: in-memory increment
+	/**
+	 * Atomic increment with expiry — single round-trip, no race window.
+	 * Uses Redis MULTI/EXEC for atomicity. In-memory fallback is naturally
+	 * atomic in single-threaded JS.
+	 */
+		async increx(key: string, seconds: number): Promise<number> {
+			if (await isRedisAvailable()) {
+				try {
+					// Lua script: INCR + only set TTL on first increment (n == 1)
+					const result = await getRedis().eval(
+						`local n = redis.call('INCR', KEYS[1])
+						 if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+						 return n`,
+						1, key, String(seconds)
+					)
+					return result as number
+				} catch (err) {
+					logWarn("[kv]", "Redis increx failed — falling back to in-memory", { key, error: err instanceof Error ? err.message : String(err) })
+					redisAvailable = false
+					lastCheck = Date.now()
+				}
+			}
+		// In-memory: atomic in single-threaded model
 		cleanupMemory()
-		const current = Number(memoryFallback.get(key)?.value ?? "0")
+		const existing = memoryFallback.get(key)
+		const current = Number(existing?.value ?? "0")
 		const next = current + 1
-		memoryFallback.set(key, { value: String(next), ...memoryFallback.get(key) })
+		memoryFallback.set(key, {
+			value: String(next),
+			expiresAt: existing ? existing.expiresAt : Date.now() + seconds * 1000,
+		})
 		return next
 	},
 
 	/** Set expiry on a key (seconds) */
 	async expire(key: string, seconds: number): Promise<boolean> {
 		if (await isRedisAvailable()) {
-			const result = await getRedis().expire(key, seconds)
-			return result === 1
+			try {
+				const result = await getRedis().expire(key, seconds)
+				return result === 1
+			} catch (err) {
+				logWarn("[kv]", "Redis expire failed — falling back to in-memory", { key, error: err instanceof Error ? err.message : String(err) })
+				redisAvailable = false
+				lastCheck = Date.now()
+			}
 		}
 		// Fallback: track expiry in memory
 		const entry = memoryFallback.get(key)
@@ -108,8 +135,14 @@ export const persistentKv = {
 	/** Set if not exists — returns true if set, false if already existed */
 	async setnx(key: string, value: string): Promise<boolean> {
 		if (await isRedisAvailable()) {
-			const result = await getRedis().set(key, value, "NX")
-			return result === "OK"
+			try {
+				const result = await getRedis().set(key, value, "NX")
+				return result === "OK"
+			} catch (err) {
+				logWarn("[kv]", "Redis setnx failed — falling back to in-memory", { key, error: err instanceof Error ? err.message : String(err) })
+				redisAvailable = false
+				lastCheck = Date.now()
+			}
 		}
 		// Fallback
 		cleanupMemory()
@@ -121,8 +154,14 @@ export const persistentKv = {
 	/** Atomic set-if-not-exists with TTL — single command, no race window */
 	async setnxex(key: string, value: string, ttlSeconds: number): Promise<boolean> {
 		if (await isRedisAvailable()) {
-			const result = await getRedis().set(key, value, "EX", ttlSeconds, "NX")
-			return result === "OK"
+			try {
+				const result = await getRedis().set(key, value, "EX", ttlSeconds, "NX")
+				return result === "OK"
+			} catch (err) {
+				logWarn("[kv]", "Redis setnxex failed — falling back to in-memory", { key, error: err instanceof Error ? err.message : String(err) })
+				redisAvailable = false
+				lastCheck = Date.now()
+			}
 		}
 		// Fallback: single JS operation is atomic in single-threaded model
 		cleanupMemory()
@@ -134,7 +173,13 @@ export const persistentKv = {
 	/** Check if key exists — returns 1 if exists, 0 if not */
 	async exists(key: string): Promise<number> {
 		if (await isRedisAvailable()) {
-			return getRedis().exists(key)
+			try {
+				return await getRedis().exists(key)
+			} catch (err) {
+				logWarn("[kv]", "Redis exists failed — falling back to in-memory", { key, error: err instanceof Error ? err.message : String(err) })
+				redisAvailable = false
+				lastCheck = Date.now()
+			}
 		}
 		cleanupMemory()
 		return memoryFallback.has(key) ? 1 : 0
@@ -143,7 +188,13 @@ export const persistentKv = {
 	/** Get value for a key */
 	async get(key: string): Promise<string | null> {
 		if (await isRedisAvailable()) {
-			return getRedis().get(key)
+			try {
+				return await getRedis().get(key)
+			} catch (err) {
+				logWarn("[kv]", "Redis get failed — falling back to in-memory", { key, error: err instanceof Error ? err.message : String(err) })
+				redisAvailable = false
+				lastCheck = Date.now()
+			}
 		}
 		cleanupMemory()
 		return memoryFallback.get(key)?.value ?? null
@@ -152,8 +203,20 @@ export const persistentKv = {
 	/** Delete a key */
 	async del(key: string): Promise<number> {
 		if (await isRedisAvailable()) {
-			return getRedis().del(key)
+			try {
+				return await getRedis().del(key)
+			} catch (err) {
+				logWarn("[kv]", "Redis del failed — falling back to in-memory", { key, error: err instanceof Error ? err.message : String(err) })
+				redisAvailable = false
+				lastCheck = Date.now()
+			}
 		}
 		return memoryFallback.delete(key) ? 1 : 0
 	},
+}
+
+/** Check if KV is running in degraded (in-memory fallback) mode.
+ *  Returns true when Redis hasn't been confirmed available (null = unknown = degraded). */
+export function isKvDegraded(): boolean {
+	return redisAvailable !== true
 }

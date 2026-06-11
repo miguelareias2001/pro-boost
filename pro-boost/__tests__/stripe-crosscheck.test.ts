@@ -21,7 +21,7 @@ import assert from "node:assert/strict"
 
 // ─── Environment setup (BEFORE loading modules under test) ──────────
 
-process.env.JWT_SECRET = "test-secret-for-stripe-crosscheck"
+process.env.JWT_SECRET = "test-secret-for-stripe-crosscheck-min32ch"
 process.env.STRIPE_SECRET_KEY = "sk_test_fake_for_crosscheck_tests"
 
 // ─── Mock infrastructure ────────────────────────────────────────────
@@ -295,7 +295,7 @@ describe("useCredit() with Stripe cross-check", () => {
 		assert.strictEqual(newPayload.creditsUsed, 4)
 	})
 
-	it("exact JTI replay: Stripe lastConsumedJti matches current token jti → throws 'already been consumed'", async () => {
+	it("exact JTI replay: Stripe lastConsumedJti matches current token jti → throws 'already consumed'", async () => {
 		const payload = makePayload({ creditsTotal: 5, creditsUsed: 2 })
 		const token = await mintCreditToken(payload)
 		const decoded = await verifyCreditToken(token)
@@ -309,8 +309,8 @@ describe("useCredit() with Stripe cross-check", () => {
 			() => useCredit(token),
 			(err: any) => {
 				assert.ok(
-					err.message.includes("already been consumed"),
-					`Expected 'already been consumed', got: ${err.message}`
+					err.message.includes("already consumed"),
+					`Expected 'already consumed', got: ${err.message}`
 				)
 				return true
 			}

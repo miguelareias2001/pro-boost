@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 import { goldenDataset, qualityMetrics, type QualityMetrics } from "@/lib/evaluate/golden-dataset"
 import { evaluateResumeText } from "@/lib/evaluate/engine"
-import { verifyCreditToken } from "@/lib/credits"
-import type { EnhancedEvaluateResumeResponse } from "@/lib/types"
+import { handleApiError } from "@/lib/errors"
+import { validateAdminAuth } from "@/lib/admin-auth"
+import { logError } from "@/lib/logger"
 
 /**
  * Quality Metrics Dashboard
@@ -19,16 +20,13 @@ import type { EnhancedEvaluateResumeResponse } from "@/lib/types"
 
 export async function GET(req: NextRequest) {
   try {
-    // Verify admin access (credit token with admin flag or special admin token)
-    const authHeader = req.headers.get("authorization")
-    const adminToken = process.env.ADMIN_API_TOKEN
-
-    if (!authHeader || !adminToken || authHeader !== `Bearer ${adminToken}`) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    // Verify admin access via constant-time comparison
+    const authResponse = validateAdminAuth(req)
+    if (authResponse) return authResponse
 
     const forceRecalc = req.nextUrl.searchParams.get("recalc") === "true"
-    const sampleSize = parseInt(req.nextUrl.searchParams.get("sample") || "10")
+    const rawSampleSize = parseInt(req.nextUrl.searchParams.get("sample") || "10")
+    const sampleSize = Math.max(1, Math.min(50, isNaN(rawSampleSize) ? 10 : rawSampleSize))
 
     let metrics = qualityMetrics.load()
 
@@ -39,7 +37,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json(metrics)
   } catch (error) {
-    console.error("[evaluation-quality] Error:", error)
+    logError("[evaluation-quality]", "Error fetching quality metrics", error)
     return NextResponse.json(
       { error: "Failed to fetch quality metrics", details: error instanceof Error ? error.message : "unknown" },
       { status: 500 }
@@ -102,7 +100,18 @@ async function recalculateMetrics(sampleSize: number): Promise<QualityMetrics> {
       if (!groupScores[entry.stratum]) groupScores[entry.stratum] = []
       groupScores[entry.stratum].push(aiScore)
     } catch (error) {
-      console.error(`[evaluation-quality] Failed to evaluate entry ${entry.id}:`, error)
+      logError("[evaluation-quality]", `Failed to evaluate entry ${entry.id}`, error)
+    }
+  }
+
+  // Guard: if all evaluations failed, return zero metrics instead of NaN
+  if (errors.length === 0 || aiScores.length === 0) {
+    return {
+      accuracy: { rmse: 0, mae: 0, sampleSize: 0 },
+      consistency: { icc: 0, stdDev: 0 },
+      precision: { f1: 0, precision: 0, recall: 0 },
+      fairness: { impactRatio: 0, groupScores: {} },
+      trends: qualityMetrics.load().trends,
     }
   }
 

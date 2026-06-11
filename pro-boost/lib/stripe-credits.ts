@@ -272,7 +272,7 @@ async function attemptClaimingRecovery(
 
 		// Step 5: Finalize — mark as minted with the new token
 		await stripe.paymentIntents.update(pi.id, {
-			metadata: { token_minted: "true", credit_token: creditToken },
+			metadata: { ...claimed.metadata, token_minted: "true", credit_token: creditToken },
 		})
 
 		logAudit("[stripe]", "credit_recovered", {
@@ -374,8 +374,10 @@ export async function atomicStripeClaim(
 	if (!stripe) return { won: false }
 
 	const claimId = crypto.randomUUID()
+	// Read current metadata before CAS write to preserve all fields
+	const current = await stripe.paymentIntents.retrieve(paymentIntentId)
 	await stripe.paymentIntents.update(paymentIntentId, {
-		metadata: { token_minted: `claiming:${claimId}` },
+		metadata: { ...current.metadata, token_minted: `claiming:${claimId}` },
 	})
 
 	const claimed = await stripe.paymentIntents.retrieve(paymentIntentId)

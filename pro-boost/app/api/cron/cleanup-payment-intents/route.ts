@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { stripe } from "@/lib/stripe"
 import { logError, logInfo } from "@/lib/logger"
+import { safeCompare } from "@/lib/request-utils"
 
 /**
  * Cron job: Cancel abandoned PaymentIntents
@@ -13,12 +14,18 @@ import { logError, logInfo } from "@/lib/logger"
  */
 export async function GET(req: Request) {
 	// Verify cron secret to prevent unauthorized access
-	const authHeader = req.headers.get("authorization")
-	if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+	const cronSecret = process.env.CRON_SECRET
+	if (!cronSecret || cronSecret.length < 16) {
+		return NextResponse.json({ error: "Cron not configured" }, { status: 500 })
+	}
+	const authHeader = req.headers.get("authorization") ?? ""
+	// Constant-time comparison via shared utility (W15)
+	if (!safeCompare(authHeader, `Bearer ${cronSecret}`)) {
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 	}
 
 	if (!stripe) {
+		logError("[cron]", "Stripe not configured — cannot cleanup PaymentIntents")
 		return NextResponse.json({ error: "Stripe not configured" }, { status: 500 })
 	}
 

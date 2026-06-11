@@ -15,6 +15,7 @@
 
 import { getCsrfCookieName, CSRF_HEADER_NAME } from "@/lib/csrf"
 import { logDebug, logWarn } from "@/lib/logger"
+import { safeCompare } from "@/lib/request-utils"
 
 type CsrfResult = { valid: true } | { valid: false; error: string }
 
@@ -37,7 +38,7 @@ export function validateCsrfRequest(request: Request): CsrfResult {
     return { valid: false, error: "Missing CSRF token" }
   }
 
-  if (!tokensMatch(cookieValue, headerValue)) {
+  if (!safeCompare(cookieValue, headerValue)) {
     logWarn("[csrf]", "CSRF validation failed — token mismatch")
     return { valid: false, error: "Invalid CSRF token" }
   }
@@ -58,15 +59,6 @@ function extractCookie(cookieHeader: string, name: string): string | null {
 }
 
 /**
- * Constant-time comparison using charCodeAt.
- * No early exit on content mismatch — only length differs are visible.
+ * Constant-time comparison is now delegated to safeCompare() from request-utils.
+ * Single source of truth for all timing-safe string comparisons in the app.
  */
-function tokensMatch(a: string, b: string): boolean {
-  if (a.length !== b.length) return false
-
-  let mismatch = 0
-  for (let i = 0; i < a.length; i++) {
-    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i)
-  }
-  return mismatch === 0
-}

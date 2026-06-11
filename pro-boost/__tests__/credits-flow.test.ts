@@ -15,7 +15,7 @@ import { describe, it, beforeEach } from "node:test"
 import assert from "node:assert/strict"
 
 // Set env BEFORE importing the module that reads it
-process.env.JWT_SECRET = "test-secret-key-for-issue-28-tests"
+process.env.JWT_SECRET = "test-secret-key-for-issue-28-tests-min32ch"
 
 import {
 	mintCreditToken,
@@ -127,8 +127,8 @@ describe("Issue #28 — Credit Flow: Double-Spend Protection", () => {
 			() => useCredit(token),
 			(err: any) => {
 				assert.ok(
-					err.message.includes("already been consumed"),
-					`Expected 'already been consumed', got: ${err.message}`
+					err.message.includes("already consumed"),
+					`Expected 'already consumed', got: ${err.message}`
 				)
 				return true
 			}
@@ -277,7 +277,7 @@ describe("Issue #28 — Credit Flow: verifyCreditToken edge cases", () => {
 
 		// Temporarily change the secret to simulate wrong signing
 		const originalSecret = process.env.JWT_SECRET
-		process.env.JWT_SECRET = "wrong-secret-for-testing"
+		process.env.JWT_SECRET = "wrong-secret-for-testing-min-32-chars!!"
 
 		try {
 			await assert.rejects(
