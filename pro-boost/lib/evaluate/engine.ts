@@ -12,7 +12,7 @@ import { buildFewShotPrompt } from "@/lib/evaluate/fewshot-examples"
 import { detectLanguage, CRITERIA_WEIGHTS } from "@/lib/workflow/shared-templates"
 import { persistentKv } from "@/lib/kv"
 
-const CACHE_VERSION = "v8"
+const CACHE_VERSION = "v9"
 
 function evaluationCacheKey(input: EvaluationTextInput): string {
   // formatMetadata intentionally excluded — it changes across workflow iterations,
@@ -165,7 +165,7 @@ Also include:
 - readinessLevel: "not-ready" if atsScore<50, "needs-work" if 50-69, "good" if 70-84, "excellent" if 85+
 - atsScore: number 0-100
 - keywordMatch: {matched: [strings], missing: [strings]}
-- roleAlignment: number 0-100
+${input.targetRole ? "- roleAlignment: number 0-100" : "- roleAlignment: OMIT (no target role provided)"}
 - improvementRoadmap: [{phase: "immediate"|"short-term"|"long-term", action: string, impact: "high"|"medium"|"low", estimatedTime: string}]
 - competitiveAdvantage: [3-5 strings]
 - redFlags: [0-5 strings]
@@ -181,7 +181,7 @@ Resume to evaluate:
 ${input.resumeText}
 """
 
-${input.formatMetadata ? `${input.formatMetadata}\n\nUse the FORMAT METADATA above to accurately assess ats_parsing and format_readability criteria. This metadata describes the actual layout properties of the resume.` : ""}
+${input.formatMetadata ? `${input.formatMetadata}\n\nUse the FORMAT METADATA above to accurately assess ats_parsing and format_readability criteria. This metadata describes the actual layout properties of the resume.\n\nIMPORTANT: If CONTACT metadata says "Present in styled header/banner", the contact info is in a visual header bar at the top of the resume — this is GOOD formatting, NOT a merging error. Do NOT report contact info as merged with other sections (e.g., skills) when it is in a header/banner. The plain text extraction may make them appear adjacent, but they are visually separated in the actual layout.` : ""}
 ${inputs ? `Context: ${inputs}` : ""}`
 
   logDebug("[evaluate-engine]", "Calling LLMBase (prompt-based JSON)", { model: EVALUATION_MODEL })
@@ -308,7 +308,7 @@ export async function evaluateResumeText(input: EvaluationTextInput): Promise<Ev
       matched: (result.parsed.keywordMatch?.matched || []).slice(0, 10),
       missing: (result.parsed.keywordMatch?.missing || []).slice(0, 10),
     },
-    roleAlignment: result.parsed.roleAlignment != null ? Math.round(Math.max(0, Math.min(100, Number(result.parsed.roleAlignment)))) : undefined,
+    roleAlignment: input.targetRole && result.parsed.roleAlignment != null ? Math.round(Math.max(0, Math.min(100, Number(result.parsed.roleAlignment)))) : undefined,
     improvementRoadmap: (result.parsed.improvementRoadmap || []).slice(0, 8),
     competitiveAdvantage: (result.parsed.competitiveAdvantage || []).slice(0, 5),
     redFlags: (result.parsed.redFlags || []).slice(0, 5),
