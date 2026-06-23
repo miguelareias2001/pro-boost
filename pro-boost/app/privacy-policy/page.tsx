@@ -115,10 +115,17 @@ const PrivacyPolicyPage: NextPage = () => {
             </a>
           </li>
         </ul>
-        <p className="text-muted-foreground mt-2">
-          <strong>Important:</strong> Do not submit sensitive personal data (health, religious beliefs,
-          political opinions, criminal records, biometric data) unless absolutely necessary for your document.
-        </p>
+        <LegalAlert variant="warning" title="Special Category Data (GDPR Art. 9)">
+          Resumes can reveal special category data — health, disability, religion, political opinions,
+          trade-union membership, or ethnic origin. Pro Boost does not request or rely on such data.
+          Please omit it before uploading; it is rarely relevant to employers and is not needed to use
+          this service. <strong>Pro Boost acts as controller for all data you submit (Art. 4(7)).</strong>{" "}
+          If you include special category data despite this warning, you do so voluntarily and we treat
+          your continued submission as explicit consent under Art. 9(2)(a), strictly for the limited
+          purpose of generating your resume. Resume content is not kept in a persistent database; it is
+          processed in memory and any evaluation cache expires within 24 hours. We do not use special
+          category data for any automated decision affecting your legal rights.
+        </LegalAlert>
       </LegalSection>
       {/* Section 6: Photo Processing */}
       <LegalSection title="6. Photo Processing">
@@ -171,6 +178,16 @@ const PrivacyPolicyPage: NextPage = () => {
           tool to help you understand strengths and weaknesses in your resume.
         </p>
 
+        <p className="font-semibold mb-2">GDPR Article 22 — Automated Decision-Making</p>
+        <p className="mb-4">
+          Article 22 GDPR protects data subjects from decisions based <em>solely</em> on automated
+          processing that produce <em>legal effects</em> or <em>similarly significantly affect</em> them.
+          Our resume evaluation does not fall within this scope: <strong>the score is advisory only</strong>,
+          produces no legal effect, and you remain in full control of whether and how to act on the
+          feedback. You — not our system — decide what to do with your resume. However, as a courtesy
+          and best practice, we offer a right to human review (see below).
+        </p>
+
         <p className="font-semibold mb-2">Your Right to Human Review</p>
         <p>
           You have the right to request human review of the automated evaluation and to contest
@@ -179,6 +196,17 @@ const PrivacyPolicyPage: NextPage = () => {
             {CONTACT.email}
           </a>{" "}
           with the subject line "Human Review Request". We will provide a review within 14 days.
+        </p>
+        <p className="text-muted-foreground mt-4">
+          Related documents: our{" "}
+          <a href="/legal/dpia" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+            Data Protection Impact Assessment (DPIA)
+          </a>{" "}
+          and{" "}
+          <a href="/legal/ai-act" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+            AI Act Compliance
+          </a>{" "}
+          statement.
         </p>
       </LegalSection>
 
@@ -191,21 +219,29 @@ const PrivacyPolicyPage: NextPage = () => {
           <a href="https://stripe.com/privacy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
             PCI DSS compliant
           </a>{" "}
-          payment processor. Your card details never touch our servers. Stripe's privacy policy applies
-          to payment data.
+          payment processor. Your card details never touch our servers. Stripe participates in the{" "}
+          <strong>EU–US Data Privacy Framework</strong> (adequacy decision adopted 10 July 2023) and
+          additionally offers 2021 Standard Contractual Clauses (Module 2, controller-to-processor) as a
+          supplementary safeguard. Stripe's privacy policy applies to payment data.
         </p>
 
         <p className="font-semibold mb-2">8.2 LLMBase (Document Generation)</p>
         <p className="mb-4">
           We use LLMBase's API (LLMBase GmbH, Germany) for AI-powered resume evaluation and generation.
-          Your document content is sent to LLMBase servers located within the European Union (Germany,
-          Switzerland, Netherlands, Finland). No data is transferred outside the EEA for AI processing.
+          Your document content is processed on servers in Germany, the Netherlands and Finland
+          (European Union), and in Switzerland. Switzerland benefits from an EU adequacy decision
+          (Commission Implementing Decision (EU) 2023/1795), so transfers there are treated as
+          adequately protected. LLMBase does not transfer your content outside these countries for AI
+          processing.
         </p>
 
-        <p className="font-semibold mb-2">8.3 Hosting Provider</p>
+        <p className="font-semibold mb-2">8.3 Hosting Provider (Railway)</p>
         <p className="mb-4">
-          Our website is hosted by {BUSINESS.hostingProvider}, which may have
-          access to server logs for technical support purposes.
+          Our application and Redis cache are hosted by Railway (Railway Corp.) in the{" "}
+          <strong>EU West region (Amsterdam, Netherlands)</strong>. Personal data such as IP addresses,
+          request metadata, and server logs is processed within the EU. Because Railway Corp. is
+          US-incorporated, we have executed a Data Processing Agreement with Standard Contractual
+          Clauses (SCCs) as an additional safeguard — see Section 9.
         </p>
 
         <p className="font-semibold mb-2">8.4 No Sale of Data</p>
@@ -218,15 +254,20 @@ const PrivacyPolicyPage: NextPage = () => {
       {/* Section 9: International Data Transfers */}
       <LegalSection title="9. International Data Transfers">
         <p>
-          Our AI processing (LLMBase, EU-hosted) does not transfer data outside the EEA.
-          Some other services we use (e.g., Stripe for payments) may process data outside
-          the European Economic Area (EEA). When data is transferred outside the EEA, we
-          ensure appropriate safeguards are in place, including:
+          AI inference (LLMBase) takes place within the EU, plus Switzerland under the EU adequacy
+          decision, and does not transfer your document content outside those countries. Two service
+          providers may transfer limited personal data (IP address, payment metadata, server logs)
+          outside the EEA:
         </p>
         <ul className="list-disc pl-5 space-y-1">
-          <li>Standard Contractual Clauses (SCCs) approved by the European Commission</li>
-          <li>Compliance with the GDPR adequacy decisions where applicable</li>
-          <li>Contracts with third-party processors requiring GDPR-level data protection</li>
+          <li><strong>Railway</strong> (hosting) — data processed in EU West (Amsterdam, Netherlands); Railway Corp. is US-incorporated, protected by SCCs + Railway DPA.</li>
+          <li><strong>Stripe</strong> (payments) — processes payment data, including outside the EEA; protected by the EU–US Data Privacy Framework adequacy decision (10 July 2023) and supplementary 2021 SCCs Module 2 (controller-to-processor) + Stripe DPA.</li>
+        </ul>
+        <p className="mt-2">When data is transferred outside the EEA, we rely on:</p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li>EU adequacy decisions (EU–US Data Privacy Framework for Stripe; Switzerland for LLMBase CH servers)</li>
+          <li>Standard Contractual Clauses (2021 SCCs, Decision 2021/914) as supplementary safeguard</li>
+          <li>Processor agreements requiring GDPR-equivalent protection</li>
         </ul>
       </LegalSection>
 
@@ -238,25 +279,41 @@ const PrivacyPolicyPage: NextPage = () => {
           you create an account (coming soon).
         </p>
 
-        <p className="font-semibold mb-2">10.2 Form Data</p>
+        <p className="font-semibold mb-2">10.2 Server-Side Cache</p>
+        <p className="mb-4">
+          Resume evaluation results are cached server-side (Railway Redis, EU West) for up to{" "}
+          <strong>24 hours</strong> using a pseudonymous hash key derived from your resume text and
+          target role. This cache avoids charging credits for identical submissions. No name, email,
+          or directly identifying data is used as the cache key. All cache entries expire automatically
+          after 24 hours. If you submit a data erasure request (GDPR Art. 17), we will treat the 24-hour
+          TTL as the effective erasure window — your cached data is guaranteed to be purged within that
+          period, which is well within GDPR's "without undue delay" standard.
+        </p>
+
+        <p className="font-semibold mb-2">10.3 Form Data</p>
         <p className="mb-4">
           Form inputs are temporarily stored in your browser's localStorage for convenience during
           your session. This data is not transmitted to our servers.
         </p>
 
-        <p className="font-semibold mb-2">10.3 Payment Records</p>
+        <p className="font-semibold mb-2">10.4 Payment Records</p>
         <p className="mb-4">
           Payment records are retained by Stripe according to their data retention policy and
           Portuguese tax law (typically 10 years for accounting purposes).
         </p>
 
-        <p className="font-semibold mb-2">10.4 Cookie Consent</p>
+        <p className="font-semibold mb-2">10.5 Cookie Consent</p>
         <p>
           Your cookie consent preference is stored for 180 days. See our{" "}
           <a href="/cookies" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
             Cookie Policy
           </a>{" "}
           for details.
+        </p>
+        <p className="text-muted-foreground mt-4">
+          Our full internal register of processing activities and retention periods is maintained as a
+          Record of Processing Activities (RoPA, GDPR Art. 30) and is available to the supervisory
+          authority on request.
         </p>
       </LegalSection>
 
@@ -363,12 +420,6 @@ const PrivacyPolicyPage: NextPage = () => {
         </p>
       </LegalSection>
 
-      {/* Legal Notice */}
-      <LegalAlert variant="warning" title="LEGAL NOTICE">
-        This privacy policy is a template and must be reviewed by a qualified lawyer specializing in
-        Portuguese and EU data protection law before production launch. Ensure all TODO items are filled
-        with your actual information.
-      </LegalAlert>
     </LegalPageLayout>
   );
 };

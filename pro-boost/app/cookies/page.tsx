@@ -80,9 +80,9 @@ const CookiesPage: NextPage = () => {
               <td className="p-2">Varies (see Stripe policy)</td>
             </tr>
             <tr className="border-b">
-              <td className="p-2"><code className="text-xs bg-muted px-1 py-0.5 rounded">next-auth.session-token</code></td>
-              <td className="p-2">User authentication session (when implemented)</td>
-              <td className="p-2">Session-based</td>
+              <td className="p-2"><code className="text-xs bg-muted px-1 py-0.5 rounded">__Host-credit-token</code></td>
+              <td className="p-2">Credit-balance JWT (purchase ID, email, credits used/total) — HttpOnly, Secure, SameSite=Strict</td>
+              <td className="p-2">90 days</td>
             </tr>
           </tbody>
         </table>
@@ -94,8 +94,8 @@ const CookiesPage: NextPage = () => {
           <strong>Essential cookies:</strong> These cannot be disabled as they are required for the site to function.
         </p>
         <p className="mb-4">
-          <strong>Consent management:</strong> When you first visit Pro Boost, you will see a cookie banner
-          where you can acknowledge our use of essential cookies. You can change your preferences at any time.
+          <strong>Cookie notice:</strong> When you first visit Pro Boost, you will see a cookie banner
+          where you acknowledge our use of essential cookies. You can reopen the notice at any time.
         </p>
         <Button
           onClick={reopenCookieBanner}
@@ -103,10 +103,10 @@ const CookiesPage: NextPage = () => {
           className="w-full sm:w-auto"
         >
           <Cookie className="h-4 w-4 mr-2" />
-          Reopen Cookie Preferences
+          Reopen Cookie Notice
         </Button>
         <p className="text-muted-foreground text-xs mt-2">
-          Click the button above to review or change your cookie consent settings.
+          Click the button above to review the cookie notice.
         </p>
       </LegalSection>
 
@@ -127,8 +127,10 @@ const CookiesPage: NextPage = () => {
       {/* Section 6: Legal Basis */}
       <LegalSection title="6. Legal Basis">
         <p>
-          Under the GDPR and ePrivacy Directive, our use of essential cookies is based on the legitimate
-          interest of providing a secure, functional service. Your consent is recorded for transparency purposes.
+          Under the ePrivacy Directive (Art. 5(3)), essential cookies do not require consent — only
+          transparency. The cookie banner is a notice of the essential cookies listed above; your
+          acknowledgment is recorded solely to dismiss the banner. Should Pro Boost ever add non-essential
+          cookies, prior opt-in consent will be obtained before they are set.
         </p>
       </LegalSection>
 
@@ -136,7 +138,7 @@ const CookiesPage: NextPage = () => {
       <LegalSection title="7. Updates to This Policy">
         <p>
           We may update this cookie policy from time to time. Significant changes will be notified through
-          the cookie banner or by email. Last updated: January 2025.
+          the cookie banner or by email. Last updated: {LEGAL_DATES.lastUpdated}.
         </p>
       </LegalSection>
 

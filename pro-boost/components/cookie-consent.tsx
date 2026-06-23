@@ -1,8 +1,10 @@
 "use client"
 
-// Cookie consent banner for Pro Boost
+// Cookie notice banner for Pro Boost.
 // Essential cookies only — no analytics or marketing cookies.
-// Per CNPD guidance, accept and decline options must have equal visibility.
+// Under ePrivacy Directive Art. 5(3), essential cookies require transparency,
+// NOT consent. The banner is therefore a notice; the button acknowledges and
+// dismisses it. No non-essential cookies exist, so there is nothing to decline.
 
 import React from "react"
 import Link from "next/link"
@@ -65,13 +67,8 @@ export default function CookieConsentBanner() {
     }
   }, [])
 
-  function accept() {
+  function acknowledge() {
     writeConsent(true)
-    setShow(false)
-  }
-
-  function decline() {
-    writeConsent(false)
     setShow(false)
   }
 
@@ -110,7 +107,8 @@ export default function CookieConsentBanner() {
             </h2>
             <p className="text-muted-foreground text-xs leading-relaxed sm:text-sm">
               Pro Boost uses only essential cookies required for the site to function, including payment processing via Stripe.
-              {" "}We do not use analytics or marketing cookies. For details, see our{" "}
+              {" "}We do not use analytics or marketing cookies, so there is nothing to opt out of — these cookies cannot be disabled.
+              {" "}For details, see our{" "}
               <Link
                 href="/cookies"
                 className="underline underline-offset-2 hover:text-foreground"
@@ -133,16 +131,10 @@ export default function CookieConsentBanner() {
 
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
           <button
-            onClick={decline}
-            className="rounded border border-border px-4 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors sm:text-sm"
-          >
-            Decline
-          </button>
-          <button
-            onClick={accept}
+            onClick={acknowledge}
             className="rounded bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 sm:text-sm"
           >
-            Accept & Continue
+            Got it
           </button>
         </div>
       </div>
