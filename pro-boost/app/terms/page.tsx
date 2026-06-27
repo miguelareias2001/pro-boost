@@ -153,9 +153,12 @@ const TermsPage: NextPage = () => {
           FITNESS FOR A PARTICULAR PURPOSE, OR NON-INFRINGEMENT.
         </p>
         <p className="text-muted-foreground">
-          <strong>Note:</strong> Under Portuguese and EU law, certain limitations of liability may not
-          apply to consumers. These limitations do not exclude liability for death or personal injury
-          resulting from our negligence, fraud, or willful misconduct.
+          <strong>Consumer protection:</strong> If you are a consumer, nothing in these Terms excludes
+          or limits any liability that may not be excluded or limited under Portuguese or EU consumer
+          law — including liability for death or personal injury caused by negligence, fraud, or
+          willful misconduct. Any clause found to be unfair or unlawful under applicable consumer law
+          (including DL 84/2021 and Directive 93/13/EEC on unfair terms) is unenforceable and will be
+          read down to the maximum extent permitted by law.
         </p>
       </LegalSection>
 
@@ -217,8 +220,12 @@ const TermsPage: NextPage = () => {
 
         <p className="font-semibold mb-2">9.3 Jurisdiction</p>
         <p className="mb-4">
-          For any legal proceedings, the courts of Lisbon, Portugal, shall have exclusive jurisdiction,
-          unless mandatory consumer protection laws provide otherwise.
+          These Terms are governed by the laws of Portugal, and the courts of Portugal have
+          jurisdiction over any dispute. However, if you are a consumer, nothing here limits your
+          statutory rights: you may always bring proceedings in the courts of the EU member state in
+          which you reside, under Regulation (EU) No 1215/2012 (Brussels I Recast), and these Terms do
+          not deprive you of the protection afforded by provisions that cannot be derogated from by
+          agreement under Directive 2011/83/EU and DL 24/2014.
         </p>
 
         <p className="font-semibold mb-2">9.4 Online Dispute Resolution</p>
@@ -278,11 +285,12 @@ const TermsPage: NextPage = () => {
         </p>
       </LegalSection>
 
-      {/* Legal Notice */}
-      <LegalAlert variant="warning" title="LEGAL NOTICE">
-        This is a Terms of Service template and MUST be reviewed by a qualified lawyer specializing in
-        Portuguese and EU law before production launch. Consumer protection laws in Portugal/EU provide
-        rights that cannot be waived. Ensure all TODO items are filled with your actual information.
+      {/* Good-faith notice */}
+      <LegalAlert variant="info" title="About this document">
+        This document is self-drafted in good faith and reflects current Portuguese and EU consumer,
+        data-protection, and AI-regulation guidance (including CNPD, EDPB, and EU AI Office materials).
+        It is not legal advice. We update it as the law evolves. If you believe anything is inaccurate,
+        contact {CONTACT.email}.
       </LegalAlert>
     </LegalPageLayout>
   )

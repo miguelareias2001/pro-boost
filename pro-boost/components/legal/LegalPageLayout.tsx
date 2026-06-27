@@ -16,6 +16,9 @@ export function LegalPageLayout({
   children,
   navLinks = [
     { href: "/privacy-policy", label: "Privacy Policy" },
+    { href: "/legal/dpia", label: "DPIA" },
+    { href: "/legal/ai-act", label: "AI Act" },
+    { href: "/legal/data-breach", label: "Data Breach" },
     { href: "/terms", label: "Terms" },
     { href: "/cookies", label: "Cookies" },
     { href: "/withdrawal", label: "Withdrawal" },

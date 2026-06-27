@@ -534,12 +534,12 @@ const PoliticaDePrivacidadePage: NextPage = () => {
         </p>
       </LegalSection>
 
-      {/* Aviso Legal */}
-      <LegalAlert variant="warning" title="AVISO LEGAL">
-        Esta política de privacidade é um modelo e tem de ser revista por um advogado
-        qualificado especializado em direito de proteção de dados português e da UE
-        antes do lançamento em produção. Certifique-se de que todos os itens TODO
-        estão preenchidos com as suas informações reais.
+      {/* Sobre este documento */}
+      <LegalAlert variant="info" title="Sobre este documento">
+        Este documento é redigido de boa fé e reflete a orientação atual portuguesa e europeia em
+        matéria de consumo, proteção de dados e regulação da IA (incluindo CNPD, CEPD e Gabinete de IA
+        da UE). Não constitui aconselhamento jurídico. Atualizamo-lo à medida que a legislação evolui.
+        Se considerar que algo está incorreto, contacte info@pro-boost.pt.
       </LegalAlert>
     </LegalPageLayout>
   );

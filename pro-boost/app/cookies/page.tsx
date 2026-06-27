@@ -156,10 +156,12 @@ const CookiesPage: NextPage = () => {
         </p>
       </LegalSection>
 
-      {/* Legal Notice */}
-      <LegalAlert variant="warning" title="NOTICE">
-        This page is a template and should be reviewed by a legal professional before production launch.
-        Update the contact email and ensure all information is accurate for your service.
+      {/* Good-faith notice */}
+      <LegalAlert variant="info" title="About this document">
+        This document is self-drafted in good faith and reflects current Portuguese and EU consumer,
+        data-protection, and AI-regulation guidance (including CNPD, EDPB, and EU AI Office materials).
+        It is not legal advice. We update it as the law evolves. If you believe anything is inaccurate,
+        contact {CONTACT.email}.
       </LegalAlert>
     </LegalPageLayout>
   )

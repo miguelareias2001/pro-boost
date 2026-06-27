@@ -121,8 +121,25 @@ const DPA: NextPage = () => {
         </ul>
       </LegalSection>
 
-      {/* Section 8: Deletion */}
-      <LegalSection title="8. Data Deletion and Return">
+      {/* Section 7.5: Breach Assistance (GDPR Art. 33(2)) */}
+      <LegalSection title="8. Personal Data Breach Assistance">
+        <p>
+          Pro Boost will notify the Customer without undue delay, and in any event within 72 hours of
+          becoming aware, of any personal data breach affecting Customer personal data, in accordance
+          with GDPR Art. 33(2). This notification will describe the nature of the breach, the likely
+          consequences, and the measures taken or proposed.
+        </p>
+        <p className="text-muted-foreground mt-2">
+          Our general breach response process is documented in our{" "}
+          <a href="/legal/data-breach" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+            Personal Data Breach Response
+          </a>{" "}
+          page.
+        </p>
+      </LegalSection>
+
+      {/* Section 9: Deletion */}
+      <LegalSection title="9. Data Deletion and Return">
         <p className="mb-4">
           Upon termination or Customer request, Pro Boost will:
         </p>
@@ -136,8 +153,8 @@ const DPA: NextPage = () => {
         </p>
       </LegalSection>
 
-      {/* Section 9: Contact */}
-      <LegalSection title="9. Contact">
+      {/* Section 10: Contact */}
+      <LegalSection title="10. Contact">
         <p className="mb-4">
           For questions about this DPA or data processing practices:
         </p>
@@ -149,11 +166,12 @@ const DPA: NextPage = () => {
         </p>
       </LegalSection>
 
-      {/* Legal Notice */}
-      <LegalAlert variant="warning" title="DRAFT - NOT FOR PRODUCTION USE">
-        This Data Processing Addendum is a template and must be customized and reviewed by legal counsel
-        before use with business customers. The terms should be negotiated based on the specific
-        relationship and data processing activities.
+      {/* Good-faith notice */}
+      <LegalAlert variant="info" title="About this document">
+        This document is self-drafted in good faith and reflects current Portuguese and EU
+        data-protection guidance (including CNPD and EDPB materials). It is not legal advice. We update
+        it as the law evolves. For business-customer (B2B) use, terms are negotiated on a case-by-case
+        basis. If you believe anything is inaccurate, contact {CONTACT.email}.
       </LegalAlert>
     </LegalPageLayout>
   )

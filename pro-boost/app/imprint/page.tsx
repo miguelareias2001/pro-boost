@@ -125,9 +125,27 @@ const ImprintPage: NextPage = () => {
             <p><strong>Email:</strong> <a href={`mailto:${RAL.entityEmail}`} className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">{RAL.entityEmail}</a></p>
           </div>
         ) : (
-          <p className="text-muted-foreground text-sm italic">
-            RAL entity registration pending. Please contact us directly for dispute resolution.
-          </p>
+          <div className="text-sm space-y-2">
+            <p>
+              We have not committed to a specific RAL entity. We aim to resolve any dispute{" "}
+              <strong>directly</strong> with you first — please contact{" "}
+              <a href={`mailto:${CONTACT.email}`} className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+                {CONTACT.email}
+              </a>{" "}
+              or file a complaint via the{" "}
+              <a href={LIVRO_RECLAMACOES.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+                Livro de Reclamações
+              </a>
+              .
+            </p>
+            <p className="text-muted-foreground">
+              You may also use the{" "}
+              <a href={AUTHORITIES.odr.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+                EU Online Dispute Resolution
+              </a>{" "}
+              platform if a cross-border dispute arises.
+            </p>
+          </div>
         )}
       </LegalSection>
 
@@ -135,11 +153,15 @@ const ImprintPage: NextPage = () => {
       <LegalSection title="Informações Adicionais / Additional Information">
         <p className="text-muted-foreground text-sm mb-2">
           Este aviso legal é fornecido em conformidade com a legislação portuguesa e europeia aplicável.
-          Os tribunais portugueses terão jurisdição exclusiva sobre qualquer litígio decorrente da utilização deste serviço.
+          Os tribunais portugueses têm jurisdição sobre qualquer litígio. Contudo, se for consumidor,
+          pode sempre propor ações nos tribunais do Estado-Membro da UE em que reside, ao abrigo do
+          Regulamento (UE) n.º 1215/2012 (Bruxelas I, versão reformulada) e do DL 24/2014.
         </p>
         <p className="text-muted-foreground text-sm">
-          This imprint is provided in accordance with applicable Portuguese and European law.
-          Portuguese courts shall have exclusive jurisdiction over any dispute arising from the use of this service.
+          This imprint is provided in accordance with applicable Portuguese and European law. Portuguese
+          courts have jurisdiction over any dispute. However, if you are a consumer, you may always bring
+          proceedings in the courts of the EU member state in which you reside, under Regulation (EU)
+          No 1215/2012 (Brussels I Recast) and DL 24/2014.
         </p>
       </LegalSection>
     </LegalPageLayout>

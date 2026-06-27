@@ -39,8 +39,16 @@ export const CONTACT = {
 export const BUSINESS = {
   activityPT: "Serviços de tecnologia e desenvolvimento de software.",
   activityEN: "Technology and software development services.",
-  hostingProvider: "Vercel",
-  hostingPrivacyPolicy: "https://vercel.com/privacy",
+  // Railway hosts BOTH the application and the Redis (KV, cache, rate-limit,
+  // anti-replay). Deployed in EU West (Amsterdam, Netherlands) — data stays in EU.
+  // Railway Corp. is US-incorporated, so SCCs + DPA still required (Cloud Act exposure).
+  // DPA signed via DocuSign 2026-06-21.
+  hostingProvider: "Railway",
+  hostingPrivacyPolicy: "https://railway.com/legal/privacy",
+  hostingDpaUrl: "https://railway.com/legal/dpa",
+  hostingCountry: "EU West — Amsterdam, Netherlands (Railway Corp. is US-incorporated; SCCs in place)",
+  hostingThirdCountryTransfer: true,
+  transferSafeguard: "Standard Contractual Clauses (SCCs) approved by the European Commission (Decision 2021/914), supplemented by the Railway Data Processing Agreement. Data is processed in Railway's EU West region (Amsterdam, Netherlands).",
 }
 
 // ============================================================================
@@ -115,6 +123,39 @@ export const AGE = {
 }
 
 // ============================================================================
+// EU ARTIFICIAL INTELLIGENCE ACT (Regulation (EU) 2024/1689)
+// Lean posture: Pro Boost is classified as a CANDIDATE-SIDE CV-improvement tool,
+// NOT an employer-side recruitment/selection system (AI Act Annex III(4)).
+// We nevertheless apply the transparency (Art. 50), AI-literacy (Art. 4) and
+// human-oversight commitments shared by both readings.
+// ============================================================================
+
+export const AI_ACT = {
+  regulation: "Regulation (EU) 2024/1689 — Artificial Intelligence Act",
+  entryIntoForce: "1 August 2024",
+  generalApplicationDate: "2 August 2026",
+  literacyAndProhibitionsDate: "2 February 2025",
+  classification:
+    "Pro Boost is intended for use by job applicants (data subjects) to improve their own CVs. " +
+    "Annex III(4) addresses AI used by employers for recruitment and selection of candidates " +
+    "(targeted job ads, filtering applications, evaluating candidates). On that basis Pro Boost is " +
+    "not classified as a high-risk AI system. This position is documented and will be revisited if " +
+    "the intended use shifts toward employer-side screening.",
+  // Art. 50 transparency: deployers must inform persons that they are interacting with an AI system.
+  art50Statement:
+    "You are interacting with an AI system. Pro Boost uses artificial intelligence to evaluate " +
+    "resume text and generate improved resume documents. Outputs are AI-generated and must be " +
+    "reviewed by you before use. You may request human review of any automated result.",
+  // Art. 4 AI literacy (applied since 2 Feb 2025) — staff deploying AI must be sufficiently literate.
+  art4Statement:
+    "As a solo-operated service, the provider maintains AI literacy through documented training, " +
+    "awareness of the AI Act obligations, and monitoring of model behaviour and outputs.",
+  // Human oversight (Art. 14, applied proportionally for a non-high-risk deployer).
+  humanOversightContact: CONTACT.privacyEmail,
+  humanReviewResponseDays: 14,
+}
+
+// ============================================================================
 // SUB-PROCESSORS (for DPA)
 // ============================================================================
 
@@ -130,8 +171,8 @@ export const SUB_PROCESSORS = [
     privacyPolicy: "https://llmbase.ai/privacy",
   },
   {
-    name: BUSINESS.hostingProvider,
-    purpose: "Hosting infrastructure",
+    name: "Railway (Railway Corp.)",
+    purpose: "Application hosting and Redis (evaluation cache, rate-limiting, anti-replay JTI store)",
     privacyPolicy: BUSINESS.hostingPrivacyPolicy,
   },
 ]
@@ -152,13 +193,40 @@ export const AUTHORITIES = {
 }
 
 // ============================================================================
+// PERSONAL DATA BREACH RESPONSE (GDPR Art. 33 / 34 + Lei 58/2019)
+// Personal data breach = a breach of security leading to accidental or unlawful
+// destruction, loss, alteration, unauthorised disclosure of, or access to PD.
+// Art. 33: notify CNPD within 72 hours of becoming aware (unless unlikely to result in risk).
+// Art. 34: communicate to data subjects without undue delay if high risk.
+// ============================================================================
+
+export const BREACH = {
+  cnpdNotificationDeadlineHours: 72,
+  authority: AUTHORITIES.cnpd,
+  severityLevels: {
+    low: "Unlikely to result in a risk to the rights and freedoms of natural persons — no notification required (document internally).",
+    medium: "Likely to result in a risk — notify CNPD within 72 hours (Art. 33).",
+    high: "Likely to result in a HIGH risk — notify CNPD within 72 hours AND inform affected data subjects without undue delay (Art. 33 + 34).",
+  } as const,
+  runbookSteps: [
+    "Detect & contain — stop the breach, preserve evidence.",
+    "Assess — identify categories of data, number of subjects, likely risk (low/medium/high).",
+    "Decide within 72h — notify CNPD if medium/high (Art. 33).",
+    "Communicate to data subjects if high risk (Art. 34) — unless an exception under Art. 34(3) applies.",
+    "Document — record all breaches (including those not notified) per Art. 33(5), retained for regulator inspection.",
+    "Remediate & prevent — fix root cause, verify effectiveness.",
+  ],
+  // Internal escalation contact (doppelgänger of privacy contact for solo operator).
+  escalationContact: CONTACT.privacyEmail,
+}
+
+// ============================================================================
 // LIVRO DE RECLAMAÇÕES (Electronic Complaints Book)
 // DL 74/2017 — Required for businesses selling to consumers in Portugal
 // ============================================================================
 
 export const LIVRO_RECLAMACOES = {
-  // TODO: Register at https://www.livroreclamacoes.pt and update this URL
-  url: "https://www.livroreclamacoes.pt",
+  url: "https://livroreclamacoes.pt/",
   label: "Livro de Reclamações",
   labelEN: "Complaints Book",
 }
@@ -169,8 +237,11 @@ export const LIVRO_RECLAMACOES = {
 // ============================================================================
 
 export const RAL = {
-  // TODO: Register with a RAL entity (CIAB, CACC, or similar) and fill in details
-  entityName: "", // e.g., "Centro de Arbitragem de Conflitos de Consumo"
+  // Stance: Pro Boost has NOT committed to a specific RAL entity (DL 144/2015).
+  // Disclosure is via the EU ODR platform (AUTHORITIES.odr) + direct resolution
+  // through Livro de Reclamações first. If we later commit to a RAL entity
+  // (e.g. CNIACC), fill the fields below and the imprint auto-shows them.
+  entityName: "", // e.g., "Centro Nacional de Informação e Arbitragem de Conflitos de Consumo (CNIACC)"
   entityAddress: "",
   entityWebsite: "",
   entityEmail: "",
@@ -195,6 +266,6 @@ export const DATA_RETENTION = {
 // ============================================================================
 
 export const LEGAL_DATES = {
-  lastUpdated: "May 2026",
-  effectiveDate: "May 2026",
+  lastUpdated: "2026-06-27",
+  effectiveDate: "2026-06-27",
 }

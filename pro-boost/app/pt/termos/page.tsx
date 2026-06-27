@@ -350,13 +350,12 @@ const TermosPage: NextPage = () => {
         </p>
       </LegalSection>
 
-      {/* Aviso Legal */}
-      <LegalAlert variant="warning" title="AVISO LEGAL">
-        Este é um modelo de Termos de Serviço e TEM de ser revisto por um advogado
-        qualificado especializado em direito português e da UE antes do lançamento em
-        produção. As leis de proteção do consumidor em Portugal/UE conferem
-        direitos que não podem ser renunciados. Certifique-se de que todos os itens TODO
-        estão preenchidos com as suas informações reais.
+      {/* Sobre este documento */}
+      <LegalAlert variant="info" title="Sobre este documento">
+        Este documento é redigido de boa fé e reflete a orientação atual portuguesa e europeia em
+        matéria de consumo, proteção de dados e regulação da IA (incluindo CNPD, CEPD e Gabinete de IA
+        da UE). Não constitui aconselhamento jurídico. Atualizamo-lo à medida que a legislação evolui.
+        Se considerar que algo está incorreto, contacte info@pro-boost.pt.
       </LegalAlert>
     </LegalPageLayout>
   );
