@@ -56,7 +56,17 @@ function EvaluatePageContent() {
 	const [result, setResult] = useState<EvalResponse | null>(null)
 	const [evaluationError, setEvaluationError] = useState<string | null>(null)
 	const [isEvalQuotaError, setIsEvalQuotaError] = useState(false)
+	const [errorCategory, setErrorCategory] = useState<string | null>(null)
+	const [errorRefId, setErrorRefId] = useState<string | null>(null)
 	const [csrfToken, setCsrfToken] = useState<string | null>(null)
+	const [forcePasteTab, setForcePasteTab] = useState(0)
+
+	const clearErrorState = () => {
+		setEvaluationError(null)
+		setIsEvalQuotaError(false)
+		setErrorCategory(null)
+		setErrorRefId(null)
+	}
 
 	// Fetch balance and CSRF token on mount
 	useEffect(() => {
@@ -100,8 +110,7 @@ function EvaluatePageContent() {
 
 	const performEvaluation = async () => {
 		setLoading(true)
-		setEvaluationError(null)
-		setIsEvalQuotaError(false)
+		clearErrorState()
 
 		const formData = new FormData()
 
@@ -135,6 +144,10 @@ function EvaluatePageContent() {
 				setBalance(null)
 				const msg = "Your credit session has expired. Please recover your credits below."
 				setEvaluationError(msg)
+				// Clear any stale category/ref from a PRIOR error so a leftover
+				// "ocr"/"auth" chip and its CTA don't linger next to this message.
+				setErrorCategory(null)
+				setErrorRefId(null)
 				toast.error("Evaluation failed", { description: msg })
 				setResult(null)
 				return
@@ -144,7 +157,22 @@ function EvaluatePageContent() {
 				const errorMessage = typeof data.error === "string"
 					? data.error
 					: data.error?.message || "Failed to evaluate resume"
-				const internalId = data.internalId ? ` (ref: ${data.internalId.slice(0, 8)})` : ""
+
+				// Capture category and ref from server response
+				const category = data.category || null
+				const refId = data.internalId ? data.internalId.slice(0, 8) : null
+				setErrorCategory(category)
+				setErrorRefId(refId)
+
+				// Category-based contextual messages
+				const CATEGORY_MESSAGES: Record<string, string> = {
+					ai_service: "The AI evaluation service encountered an error. This is usually temporary.",
+					timeout: "The evaluation took too long. The AI service may be under heavy load.",
+					ocr: "Could not read text from your PDF. The file may be image-based or scanned.",
+					auth: "Your credit session has expired. Please recover your credits.",
+					payment: "There was a payment or credit issue. Please check your credit balance.",
+					validation: "Missing or invalid input. Please check your resume content and try again.",
+				}
 
 				const isQuotaOrOverload = errorMessage.toLowerCase().includes("quota") ||
 					errorMessage.toLowerCase().includes("overloaded") ||
@@ -157,8 +185,11 @@ function EvaluatePageContent() {
 					setEvaluationError(overloadMsg)
 					setIsEvalQuotaError(true)
 					toast.error("Evaluation failed", { description: overloadMsg })
+				} else if (category && CATEGORY_MESSAGES[category]) {
+					setEvaluationError(CATEGORY_MESSAGES[category])
+					toast.error("Evaluation failed", { description: CATEGORY_MESSAGES[category] })
 				} else {
-					setEvaluationError(errorMessage + internalId)
+					setEvaluationError(errorMessage)
 					toast.error("Evaluation failed", { description: errorMessage })
 				}
 				setResult(null)
@@ -167,6 +198,8 @@ function EvaluatePageContent() {
 
 			setEvaluationError(null)
 			setIsEvalQuotaError(false)
+			setErrorCategory(null)
+			setErrorRefId(null)
 			setResult(data)
 
 			toast.success("Evaluation complete!", { description: "Your resume has been scored across 10 criteria." })
@@ -304,13 +337,8 @@ function EvaluatePageContent() {
 					</Alert>
 				)}
 
-				{/* Resume Input */}
+				{/* Targeting Form — hero position */}
 				<div className="mb-6">
-					<ResumeInput value={resumeText} onChange={setResumeText} onFileSelect={setSelectedFile} disabled={loading} />
-				</div>
-
-				{/* Targeting Form */}
-				<div className="mb-8">
 					<TargetingForm
 						jobDescription={jobDescription}
 						onJobDescriptionChange={setJobDescription}
@@ -320,6 +348,11 @@ function EvaluatePageContent() {
 						onSeniorityChange={setSeniority}
 						disabled={loading}
 					/>
+				</div>
+
+				{/* Resume Input */}
+				<div className="mb-8">
+					<ResumeInput value={resumeText} onChange={setResumeText} onFileSelect={setSelectedFile} disabled={loading} forcePasteNonce={forcePasteTab} />
 				</div>
 
 				{/* Submit Button */}
@@ -354,13 +387,41 @@ function EvaluatePageContent() {
 							<div className="flex items-center gap-2 text-red-700 dark:text-red-300 mb-3">
 								<AlertCircle className="h-5 w-5" />
 								<span className="font-medium">Evaluation Failed</span>
+								{errorCategory && (
+									<span className="text-xs px-2 py-0.5 rounded-full bg-red-200 dark:bg-red-800 text-red-800 dark:text-red-200 uppercase tracking-wide">
+										{errorCategory.replace("_", " ")}
+									</span>
+								)}
 							</div>
 							<p className="text-sm text-red-600 dark:text-red-400 mb-4">{evaluationError}</p>
+							{errorRefId && (
+								<button
+									onClick={() => {
+										// navigator.clipboard is undefined on non-secure contexts / older browsers.
+										try {
+											if (navigator.clipboard?.writeText) {
+												navigator.clipboard.writeText(errorRefId)
+												toast.success("Reference ID copied")
+											} else {
+												toast.error("Could not copy reference ID")
+											}
+										} catch {
+											toast.error("Could not copy reference ID")
+										}
+									}}
+									className="text-xs text-red-400 dark:text-red-500 hover:text-red-600 dark:hover:text-red-300 mb-4 flex items-center gap-1 cursor-pointer"
+									title="Click to copy reference ID"
+								>
+									📋 ref: {errorRefId}
+								</button>
+							)}
 							<div className="flex gap-2">
 								<Button
 									onClick={() => {
 										setEvaluationError(null)
 										setIsEvalQuotaError(false)
+										setErrorCategory(null)
+										setErrorRefId(null)
 										performEvaluation()
 									}}
 									variant="outline"
@@ -369,6 +430,19 @@ function EvaluatePageContent() {
 									<RefreshCw className="h-3 w-3 mr-2" />
 									Try Again
 								</Button>
+								{errorCategory === "ocr" && (
+									<Button onClick={() => {
+										clearErrorState()
+										setForcePasteTab((n) => n + 1)
+									}} variant="ghost" size="sm">
+										Paste Text Instead
+									</Button>
+								)}
+								{errorCategory === "auth" && (
+									<Button onClick={() => setShowRecovery(true)} variant="ghost" size="sm">
+										Recover Credits
+									</Button>
+								)}
 								{isEvalQuotaError && (
 									<Button onClick={() => window.location.reload()} variant="ghost" size="sm">
 										Start Over
@@ -389,6 +463,41 @@ function EvaluatePageContent() {
 							roleAlignment={result.roleAlignment}
 							readinessLevel={result.readinessLevel}
 						/>
+
+						{/* Keyword gap banner — shown when JD was provided */}
+						{jobDescription && result.keywordMatch && (
+							<div className={`rounded-xl border p-4 flex items-center gap-4 ${
+								result.keywordMatch.missing.length > 0
+									? "border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20"
+									: "border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20"
+							}`}>
+								<div className="flex-1 min-w-0">
+									<p className="text-sm font-semibold">
+										{result.keywordMatch.missing.length > 0
+											? `${result.keywordMatch.missing.length} keyword${result.keywordMatch.missing.length !== 1 ? "s" : ""} missing from this job description`
+											: "All job description keywords present in your resume"}
+									</p>
+									{result.keywordMatch.missing.length > 0 && (
+										<div className="flex flex-wrap gap-1.5 mt-2">
+											{result.keywordMatch.missing.slice(0, 5).map((kw, i) => (
+												<span key={`${kw}-${i}`} className="text-xs px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-800 text-amber-900 dark:text-amber-100 font-medium">
+													{kw}
+												</span>
+											))}
+											{result.keywordMatch.missing.length > 5 && (
+												<span className="text-xs text-muted-foreground self-center">+{result.keywordMatch.missing.length - 5} more in Keywords tab</span>
+											)}
+										</div>
+									)}
+								</div>
+								<div className="text-right shrink-0">
+									<span className="text-2xl font-bold">
+										{result.keywordMatch.matched.length}/{result.keywordMatch.matched.length + result.keywordMatch.missing.length}
+									</span>
+									<p className="text-xs text-muted-foreground">keywords matched</p>
+								</div>
+							</div>
+						)}
 
 						{/* Radar Chart */}
 						<RadarChart response={result} />

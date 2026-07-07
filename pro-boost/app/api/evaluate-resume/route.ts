@@ -2,7 +2,7 @@ import { extractTextFromFile } from "@/lib/extract-text"
 import { verifyCreditToken, useCredit, getReplacementCreditToken, refreshCreditToken, mintCreditToken, type CreditPayload } from "@/lib/credits"
 import { setCreditCookie, clearCreditCookie } from "@/lib/credit-cookie"
 import { backupCreditUsage, getStripeTokenState } from "@/lib/stripe-credits"
-import { handleApiError } from "@/lib/errors"
+import { handleApiError, AppError, ConfigurationError } from "@/lib/errors"
 import { logError, logWarn, logInfo } from "@/lib/logger"
 import { evaluateResumeText } from "@/lib/evaluate/engine"
 import { validateCsrfRequest } from "@/lib/csrf-middleware"
@@ -21,19 +21,30 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (isDebug) logInfo("[evaluate-timing]", `${n} — ${Date.now() - since}ms (total ${Date.now() - t0}ms)`)
   }
   let creditToken: string | undefined
+  let currentStep = "init"
+  let sourceResumeText: string | undefined
+  let hadFile = false
   try {
     // CSRF validation
+    currentStep = "csrf"
     const csrfResult = validateCsrfRequest(req)
     if (!csrfResult.valid) {
-      return NextResponse.json({ error: csrfResult.error }, { status: 403 })
+      logError("[evaluate]", `CSRF validation failed: ${csrfResult.error}`)
+      // No category here: a stale/missing CSRF token is NOT an expired credit
+      // session, so labeling it "auth" would wrongly surface a "Recover Credits"
+      // CTA. The credit cookie is intentionally left intact (CSRF failure is not
+      // a credit problem) — a page reload reissues the token.
+      const response = NextResponse.json({ error: csrfResult.error, internalId: crypto.randomUUID() }, { status: 403 })
+      return response
     }
     step("1. CSRF check", t0)
 
     // --- Credit verification ---
+    currentStep = "credit-verify"
     creditToken = extractCreditToken(req) ?? undefined
 
     if (!creditToken) {
-      const response = NextResponse.json({ error: "Credit token required. Please purchase credits to continue." }, { status: 401 })
+      const response = NextResponse.json({ error: "Credit token required. Please purchase credits to continue.", category: "auth", internalId: crypto.randomUUID() }, { status: 401 })
       clearCreditCookie(req, response)
       return response
     }
@@ -41,16 +52,17 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     try {
       creditPayload = await verifyCreditToken(creditToken)
     } catch {
-      const response = NextResponse.json({ error: "Invalid or expired credit token. Please recover your credits." }, { status: 401 })
+      const response = NextResponse.json({ error: "Invalid or expired credit token. Please recover your credits.", category: "auth", internalId: crypto.randomUUID() }, { status: 401 })
       clearCreditCookie(req, response)
       return response
     }
     if (creditPayload.creditsUsed >= creditPayload.creditsTotal) {
-      return NextResponse.json({ error: "No credits remaining. Please purchase a new credit pack." }, { status: 402 })
+      return NextResponse.json({ error: "No credits remaining. Please purchase a new credit pack.", category: "payment", internalId: crypto.randomUUID() }, { status: 402 })
     }
     step("2. Credit verify", t0)
 
     // --- Parse request ---
+    currentStep = "parse"
     const formData = await req.formData()
     step("3. Form parse", t0)
     const resumeFile = formData.get("resumeFile") as File | null
@@ -60,28 +72,35 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const seniority = formData.get("seniority") as EvaluateResumeRequest["seniority"] | undefined
 
     if (!process.env.LLMBASE_API_KEY) {
-      return NextResponse.json({ error: "LLMBase API key not configured" }, { status: 500 })
+      throw new ConfigurationError("LLMBase API key not configured")
     }
 
     // --- Extract resume text (file upload or paste) ---
-    let sourceResumeText: string | undefined
+    currentStep = "extract-text"
 
     if (resumeFile) {
-      const extractedText = await extractTextFromFile(resumeFile)
-      if (!extractedText || extractedText.length < 10) {
-        return NextResponse.json(
-          { error: "Could not extract text from the uploaded file. The file may be image-based or scanned. Please paste your resume text instead." },
-          { status: 422 }
+      hadFile = true
+      const extractionResult = await extractTextFromFile(resumeFile)
+      // Reject sub-threshold output: extract-text already ran the OCR fallback
+      // below this length, so < 100 chars means the file is genuinely unreadable
+      // (image-based/scanned with no recoverable text). Shipping such noise to the
+      // AI would burn a credit on a hallucinated evaluation of nothing.
+      if (!extractionResult.text || extractionResult.text.length < 100) {
+        throw new AppError(
+          "Could not extract text from the uploaded file.",
+          "Could not extract text from the uploaded file. The file may be image-based or scanned. Please paste your resume text instead.",
+          422,
         )
       }
-      sourceResumeText = extractedText
+      sourceResumeText = extractionResult.text
     } else if (resumeText) {
       sourceResumeText = resumeText
     } else {
-      return NextResponse.json({ error: "No resume provided." }, { status: 400 })
+      throw new AppError("No resume content provided.", "No resume provided. Please upload a file or paste your resume text.", 400)
     }
 
     // --- Delegate evaluation to engine ---
+    currentStep = "ai-eval"
     const tAiStart = Date.now()
     const { response, fromCache } = await evaluateResumeText({
       resumeText: sourceResumeText,
@@ -105,6 +124,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     // --- Consume credit AFTER AI work + parsing succeed ---
+    currentStep = "credit-consume"
     let newToken: string = creditToken
     const tCreditStart = Date.now()
     try {
@@ -188,8 +208,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     logInfo("[evaluate-timing]", `TOTAL — ${Date.now() - t0}ms`)
     return nextResponse
   } catch (error) {
-    logError("[evaluate-resume]", "Resume evaluation failed", error)
-
-    return handleApiError(error, "Resume evaluation")
+    return handleApiError(error, "Resume evaluation", {
+      step: currentStep,
+      elapsedMs: Date.now() - t0,
+      hadFile,
+      textLength: sourceResumeText?.length,
+    })
   }
 }

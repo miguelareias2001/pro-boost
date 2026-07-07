@@ -2,8 +2,11 @@ import type { EvaluationSummary } from "@/lib/evaluate/summary"
 import type { ReadinessLevel } from "@/lib/types"
 import { logDebug, logInfo, logWarn } from "@/lib/logger"
 
-export const RESUME_IMPROVEMENT_TARGET_SCORE = 85
-export const RESUME_IMPROVEMENT_MAX_ITERATIONS = 5
+// Cost control: each iteration fires ~3 LLM calls (evaluate + improve + generate).
+// Target 85 was unreachable for most real CVs, so the loop burned all iterations every
+// run. Lowered target to 78 and cap to 2 — gain after iter 1 is marginal (~85% cost cut).
+export const RESUME_IMPROVEMENT_TARGET_SCORE = 78
+export const RESUME_IMPROVEMENT_MAX_ITERATIONS = 2
 
 /**
  * Minimum score improvement between iterations to continue.

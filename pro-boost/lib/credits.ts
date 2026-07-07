@@ -8,7 +8,7 @@
  * Race condition protection: consumed-token tracking prevents the same JWT
  * from being used in concurrent requests (double-spending).
  *
- * Dual-failure edge case: if BOTH Vercel KV and Stripe are simultaneously
+ * Dual-failure edge case: if BOTH Railway Redis and Stripe are simultaneously
  * unavailable, replay detection is weakened — KV falls back to a per-process
  * in-memory map (lost on cold starts) and the Stripe cross-check returns null
  * (fail-open). This is an acceptable tradeoff given the improbability of a

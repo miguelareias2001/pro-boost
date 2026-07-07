@@ -9,7 +9,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { ArrowRight, ArrowLeft, Plus, X, CheckCircle2 } from "lucide-react"
+import { ArrowRight, ArrowLeft, Plus, X, CheckCircle2, ImagePlus } from "lucide-react"
+import { toast } from "sonner"
 import type { ExtractedResumeData, ExtractedExperienceEntry, ExtractedEducationEntry } from "@/lib/types"
 
 export default function FormPage() {
@@ -57,6 +58,36 @@ export default function FormPage() {
 
   const removeSkill = (skill: string) => {
     update({ skills: (data.skills ?? []).filter((s) => s !== skill) })
+  }
+
+  // Square-crop + downscale the chosen image to a small JPEG data URI. The server
+  // drops it into a fixed top-right slot of the generated resume header, so the only
+  // thing that matters here is producing a clean, reasonably-sized square.
+  const handlePhotoUpload = (file: File) => {
+    if (!file.type.startsWith("image/")) return
+    const reader = new FileReader()
+    reader.onerror = () => toast.error("Could not read that image file")
+    reader.onload = () => {
+      const img = new window.Image()
+      // Without onerror, a corrupt/zero-byte/spoofed image never fires onload,
+      // so the preview silently never appears and the user gets no feedback.
+      img.onerror = () => toast.error("That image could not be decoded — try a different file")
+      img.onload = () => {
+        const SIZE = 240
+        const canvas = document.createElement("canvas")
+        canvas.width = SIZE
+        canvas.height = SIZE
+        const ctx = canvas.getContext("2d")
+        if (!ctx) return
+        const side = Math.min(img.width, img.height)
+        const sx = (img.width - side) / 2
+        const sy = (img.height - side) / 2
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, SIZE, SIZE)
+        update({ photoDataUri: canvas.toDataURL("image/jpeg", 0.85) })
+      }
+      img.src = reader.result as string
+    }
+    reader.readAsDataURL(file)
   }
 
   const handleGenerate = () => {
@@ -116,6 +147,45 @@ export default function FormPage() {
               <div className="space-y-1">
                 <Label htmlFor="linkedin">LinkedIn URL</Label>
                 <Input id="linkedin" value={data.linkedin ?? ""} onChange={(e) => update({ linkedin: e.target.value })} placeholder="linkedin.com/in/janesmith" />
+              </div>
+
+              {/* Optional profile photo — user-controlled, placed top-right of the header */}
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>
+                  Profile Photo <span className="font-normal text-muted-foreground">(optional)</span>
+                </Label>
+                <div className="flex items-center gap-4">
+                  {data.photoDataUri ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={data.photoDataUri} alt="Profile preview" className="h-16 w-16 rounded-full border object-cover" />
+                  ) : (
+                    <div className="flex h-16 w-16 items-center justify-center rounded-full border border-dashed text-muted-foreground">
+                      <ImagePlus className="h-5 w-5" />
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={() => document.getElementById("photoInput")?.click()}>
+                      {data.photoDataUri ? "Change photo" : "Upload photo"}
+                    </Button>
+                    {data.photoDataUri && (
+                      <Button type="button" variant="ghost" size="sm" onClick={() => update({ photoDataUri: undefined })}>
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                  <input
+                    id="photoInput"
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      if (f) handlePhotoUpload(f)
+                      e.target.value = ""
+                    }}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">Appears in the top-right of the header. Leave empty for an ATS / region-neutral resume.</p>
               </div>
             </CardContent>
           </Card>

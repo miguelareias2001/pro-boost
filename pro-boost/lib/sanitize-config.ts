@@ -5,7 +5,7 @@ import sanitizeHtml from "sanitize-html"
  * Used by both the API route and regression tests to prevent config drift.
  *
  * Blocks all XSS vectors: event handlers, javascript: URIs, SVG payloads,
- * iframes, data: URIs, script tags, and CSS url() exfiltration via strict
+ * iframes, data: URIs on non-img tags, script tags, and CSS url() exfiltration via strict
  * allowlist approach with post-processing of style attributes.
  */
 
@@ -20,13 +20,33 @@ function stripCssUrlFunctions(style: string): string {
   if (!style) return style
 
   const cleaned = style
+    // 1. Strip CSS comments — they can split tokens to evade the url() regex
+    //    (e.g. `url/**/(/**/https://evil/track)`).
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    // 2. Decode CSS unicode escapes so `url\28https://evil\29` normalizes to `url(https://evil)`.
+    .replace(/\\([0-9a-fA-F]{1,6})\s?/g, (_, hex) => {
+      const cp = parseInt(hex, 16)
+      return cp > 0 ? String.fromCodePoint(cp) : ""
+    })
+    // 3. Decode remaining backslash escapes: `\(` → `(`, `\)` → `)`.
+    .replace(/\\(.)/g, "$1")
+    // 4. Neutralize url(...) (exfiltration) and legacy IE expression() (RCE) after normalization.
     .replace(/url\s*\(\s*(['"]?)[^)]*\1\s*\)/gi, "")
+    .replace(/expression\s*\(\s*[^)]*\)/gi, "")
     .replace(/\s*;\s*;/g, ";")
     .replace(/^\s*;\s*/, "")
     .replace(/\s*;\s*$/, "")
     .trim()
 
   return cleaned || ""
+}
+
+/**
+ * True if a `data:` URI is an allowed base64 image payload (the only data: form we accept on
+ * <img>). Blocks data:text/html, data:image/svg+xml (scripts), and arbitrary data: payloads.
+ */
+function isAllowedDataImage(src: string): boolean {
+  return /^data:image\/(jpeg|png|webp|gif);base64,/i.test(src)
 }
 
 export const SANITIZE_CONFIG: sanitizeHtml.IOptions = {
@@ -79,7 +99,19 @@ export const SANITIZE_CONFIG: sanitizeHtml.IOptions = {
       target: "_blank",
       rel: "noopener noreferrer",
     }),
+    // allowedSchemesByTag permits `data:` on img (needed for the server-injected profile photo,
+    // which is added post-sanitize). Constrain model-emitted src to base64 image payloads only.
+    "img": (_tagName: string, attribs: sanitizeHtml.Attributes) => {
+      const src = attribs.src
+      if (typeof src === "string" && /^data:/i.test(src) && !isAllowedDataImage(src)) {
+        delete attribs.src
+      }
+      return { tagName: "img", attribs }
+    },
   },
   allowedSchemes: ["http", "https", "mailto"],
+  allowedSchemesByTag: {
+    img: ["http", "https", "data"],
+  },
   disallowedTagsMode: "recursiveEscape",
 }

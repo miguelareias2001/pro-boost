@@ -12,6 +12,30 @@ import { buildFewShotPrompt } from "@/lib/evaluate/fewshot-examples"
 import { detectLanguage, CRITERIA_WEIGHTS } from "@/lib/workflow/shared-templates"
 import { persistentKv } from "@/lib/kv"
 
+/**
+ * Repair common JSON malformations from LLM output.
+ * Only applies safe transformations — trailing commas and control chars.
+ */
+function repairLlmJson(raw: string): string {
+  // Strip BOM if present (escape form avoids a literal U+FEFF that editors/git
+  // can silently strip under unicode normalization, which would quietly disable this)
+  let json = raw.replace(/^\uFEFF/, "")
+
+  // Strip markdown code fences (```json ... ```)
+  json = json.replace(/^```(?:json)?\s*\n?/i, "").replace(/\n?```\s*$/i, "")
+
+  // Strip control characters (0x00-0x1F except tab \t, newline \n, carriage return \r)
+  // inside quoted strings only — preserves structural whitespace between tokens
+  json = json.replace(/"(?:[^"\\]|\\.)*"/g, (match) => {
+    return match.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
+  })
+
+  // Trailing comma removal — safest fix
+  json = json.replace(/,\s*([}\]])/g, "$1")
+
+  return json
+}
+
 const CACHE_VERSION = "v9"
 
 function evaluationCacheKey(input: EvaluationTextInput): string {
@@ -126,6 +150,7 @@ export interface EvaluationTextResult {
 
 async function evaluateResumeSingleCall(
   input: EvaluationTextInput,
+  isRetry = false,
 ): Promise<{ rawText: string; parsed: EnhancedEvaluateResumeResponse }> {
   const criteria = input.criteria ?? defaultCriteria()
   const criteriaSpec = criteria.map((c) => `${c.label} [id="${c.id}", w=${c.weight.toFixed(1)}%]: ${c.description}`).join("\n  ")
@@ -184,18 +209,27 @@ ${input.resumeText}
 ${input.formatMetadata ? `${input.formatMetadata}\n\nUse the FORMAT METADATA above to accurately assess ats_parsing and format_readability criteria. This metadata describes the actual layout properties of the resume.\n\nIMPORTANT: If CONTACT metadata says "Present in styled header/banner", the contact info is in a visual header bar at the top of the resume — this is GOOD formatting, NOT a merging error. Do NOT report contact info as merged with other sections (e.g., skills) when it is in a header/banner. The plain text extraction may make them appear adjacent, but they are visually separated in the actual layout.` : ""}
 ${inputs ? `Context: ${inputs}` : ""}`
 
-  logDebug("[evaluate-engine]", "Calling LLMBase (prompt-based JSON)", { model: EVALUATION_MODEL })
+  logDebug("[evaluate-engine]", "Calling LLMBase (prompt-based JSON)", { model: EVALUATION_MODEL, isRetry })
+
+  const retryPrefix = isRetry
+    ? "\n\nIMPORTANT: Your previous response contained invalid JSON. You MUST output ONLY valid JSON this time. No trailing commas, all strings properly escaped, no unescaped newlines in string values. Double-check your JSON before outputting.\n\n"
+    : ""
 
   const result = await chatWithLogging(
     {
       model: EVALUATION_MODEL,
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: `Here is the resume text to evaluate:\n\n"""\n${input.resumeText}\n"""\n\n${promptText}` },
+        // promptText already embeds the resume under "Resume to evaluate:" — don't
+        // duplicate it here; that doubled the resume token cost on every eval call.
+        { role: "user", content: `${retryPrefix}${promptText}` },
       ],
       temperature: 0,
     },
-    { maxTokens: 16384, promptCacheKey: "pro-boost-resume-eval-v2" },
+    // A truncated first attempt (finish_reason=length) is retriable, but the retry
+    // must use a LARGER budget — same 6000 cap would re-truncate identically,
+    // burning a second full LLM call for a guaranteed failure. Give the retry room.
+    { maxTokens: isRetry ? 9000 : 6000, promptCacheKey: isRetry ? undefined : "pro-boost-resume-eval-v2" },
   )
 
   const choice = (result as any).choices[0]
@@ -203,22 +237,44 @@ ${inputs ? `Context: ${inputs}` : ""}`
   const finishReason = choice?.finish_reason
 
   if (!rawText) {
-    throw new EvaluationError("AI returned empty response")
+    throw new EvaluationError("AI returned empty response", true)
   }
+
+  // Debug: log raw response length and tail for JSON debugging
+  logDebug("[evaluate-engine]", "Raw AI response received", {
+    length: rawText.length,
+    finishReason,
+    tail: rawText.slice(-200),
+  })
 
   if (finishReason === "length") {
     logWarn("[evaluate-engine]", "AI output truncated (finish_reason=length)", {
       usage: result.usage,
       outputLength: rawText.length,
     })
-    throw new EvaluationError("AI output was truncated — response too large for token limit")
+    throw new EvaluationError("AI output was truncated — response too large for token limit", true)
   }
 
   let parsed: EnhancedEvaluateResumeResponse
   try {
     // Extract JSON from response (reasoning text may precede JSON)
     let jsonToParse = rawText.trim()
-    const jsonStart = jsonToParse.indexOf("{")
+    // Find the first '{' that starts a JSON object — look for '{' followed by '"'
+    // which indicates the start of a JSON key (strong signal vs braces in prose)
+    let jsonStart = -1
+    for (let i = 0; i < jsonToParse.length; i++) {
+      if (jsonToParse[i] === "{") {
+        const nextChar = jsonToParse.slice(i + 1).trimStart()[0]
+        if (nextChar === '"') {
+          jsonStart = i
+          break
+        }
+      }
+    }
+    if (jsonStart === -1) {
+      // Fallback: use first '{' if no '{"' pattern found
+      jsonStart = jsonToParse.indexOf("{")
+    }
     const jsonEnd = jsonToParse.lastIndexOf("}")
     if (jsonStart !== -1 && jsonEnd !== -1 && jsonEnd > jsonStart) {
       jsonToParse = jsonToParse.substring(jsonStart, jsonEnd + 1)
@@ -227,7 +283,28 @@ ${inputs ? `Context: ${inputs}` : ""}`
         jsonLength: jsonEnd - jsonStart + 1
       })
     }
-    const rawParsed = JSON.parse(jsonToParse)
+    let rawParsed: any
+    try {
+      rawParsed = JSON.parse(jsonToParse)
+    } catch (initialError) {
+      // Attempt JSON repair for common LLM malformations
+      logWarn("[evaluate-engine]", "Initial JSON parse failed, attempting repair", {
+        error: initialError instanceof Error ? initialError.message : "unknown",
+        jsonLength: jsonToParse.length,
+      })
+      const repaired = repairLlmJson(jsonToParse)
+      try {
+        rawParsed = JSON.parse(repaired)
+        logInfo("[evaluate-engine]", "JSON repair succeeded")
+      } catch (repairError) {
+        logError("[evaluate-engine]", "JSON repair also failed", {
+          repairError: repairError instanceof Error ? repairError.message : "unknown",
+          totalLength: jsonToParse.length,
+          head: jsonToParse.slice(0, 400),
+        })
+        throw initialError
+      }
+    }
 
     // Fix GPA if number instead of string
     if (rawParsed.extractedData?.education) {
@@ -248,7 +325,8 @@ ${inputs ? `Context: ${inputs}` : ""}`
   } catch (parseError) {
     logError("[evaluate-engine]", "JSON parse or validation failed", { rawText: rawText.slice(0, 1000), parseError })
     throw new EvaluationError(
-      `AI response parsing failed: ${parseError instanceof Error ? parseError.message : "unknown error"}`
+      `AI response parsing failed: ${parseError instanceof Error ? parseError.message : "unknown error"}`,
+      true
     )
   }
 
@@ -275,7 +353,19 @@ export async function evaluateResumeText(input: EvaluationTextInput): Promise<Ev
 
   const startTime = Date.now()
 
-  const result = await evaluateResumeSingleCall(input)
+  let result: { rawText: string; parsed: EnhancedEvaluateResumeResponse }
+  try {
+    result = await evaluateResumeSingleCall(input)
+  } catch (firstError) {
+    // Retry once on parse failure — LLMs sometimes produce malformed JSON on first try
+    const retriable = firstError instanceof EvaluationError && firstError.retriable
+    if (retriable) {
+      logWarn("[evaluate-engine]", "First attempt JSON parse failed, retrying with stricter prompt")
+      result = await evaluateResumeSingleCall(input, true)
+    } else {
+      throw firstError
+    }
+  }
   const duration = Date.now() - startTime
   logInfo("[evaluate-engine]", "Evaluation complete", { durationMs: duration })
 

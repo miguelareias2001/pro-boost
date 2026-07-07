@@ -1,7 +1,7 @@
 /**
  * Persistent consumed-token tracking to prevent double-spending
  *
- * Uses Vercel KV (Redis) for distributed state.
+ * Uses Railway Redis for distributed state.
  * Prevents the same JWT (identified by its jti claim) from being used
  * in concurrent requests across multiple serverless instances.
  */

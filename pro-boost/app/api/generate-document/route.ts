@@ -13,7 +13,7 @@ import { logInfo, logWarn } from "@/lib/logger"
 import { extractCreditToken } from "@/lib/request-utils"
 
 export const runtime = "nodejs"
-export const maxDuration = 300 // 5 minutes for Vercel/serverless
+export const maxDuration = 300 // 5 minutes for serverless functions
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
     // --- End credit verification ---
 
-    const { formData, evaluationContext }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
+    const { formData, evaluationContext, photoDataUri }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
 
     // Extract language from evaluation context (detected during resume evaluation)
     const language = evaluationContext?.detectedLanguage || "en"
@@ -90,8 +90,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
             logWarn("[generate]", "Content improvement failed in fast-path", { error: err instanceof Error ? err.message : String(err) })
             return undefined
           })
-          const content = await generateResumeHtml({ formData, evaluationContext, iteration: 0, maxIterations: 1, language, improvedContent: improvedContent ?? undefined })
-          return NextResponse.json({ content, type: "resume", variation: 1 })
+          const content = await generateResumeHtml({ formData, evaluationContext, iteration: 0, maxIterations: 1, language, improvedContent: improvedContent ?? undefined, photoDataUri })
+          return NextResponse.json({ content, type: "resume", variation: 1 }, { headers: { "X-AI-Generated": "true" } })
         } catch (fastGenError) {
           return handleApiError(fastGenError, "Fast-path generation")
         }
@@ -103,10 +103,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           formData,
           evaluationContext,
           language,
+          photoDataUri,
         })
 
         logInfo("[generate]", "Improvement workflow complete", { reachedTarget: workflowResult.reachedTarget, finalScore: workflowResult.finalEvaluation.overallScore })
-        return NextResponse.json(workflowResult)
+        return NextResponse.json(workflowResult, { headers: { "X-AI-Generated": "true" } })
       } catch (workflowError) {
         return handleApiError(workflowError, "Resume improvement workflow")
       }
@@ -119,13 +120,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       iteration: 0,
       maxIterations: 1,
       language,
+      photoDataUri,
     })
 
     return NextResponse.json({
       content,
       type: "resume",
       variation: 1,
-    })
+    }, { headers: { "X-AI-Generated": "true" } })
   } catch (error) {
     return handleApiError(error, "Document generation")
   }

@@ -20,6 +20,10 @@ export interface FormData {
   experience: ExperienceEntry[]
   education: EducationEntry[]
   skills: string[]
+
+  // Optional profile photo — set in /form, read in /generate. Lives on FormData
+  // so it persists through the localStorage round-trip without a runtime cast.
+  photoDataUri?: string
 }
 
 export interface ExperienceEntry {
@@ -43,6 +47,7 @@ export interface APIError {
 export interface GenerateDocumentRequest {
   type: DocumentType
   formData: FormData
+  photoDataUri?: string
 }
 
 export interface GenerateDocumentResponse {
@@ -196,5 +201,6 @@ export interface ExtractedResumeData {
   experience: ExtractedExperienceEntry[]
   education: ExtractedEducationEntry[]
   skills: string[]
+  photoDataUri?: string // base64 data URI of user-uploaded profile photo (optional)
 }
 

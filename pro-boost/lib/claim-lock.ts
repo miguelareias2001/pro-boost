@@ -1,7 +1,7 @@
 /**
  * Distributed mint-lock for preventing TOCTOU race conditions during credit confirmation
  *
- * Uses Vercel KV (Redis) for distributed locking across serverless instances.
+ * Uses Railway Redis for distributed locking across serverless instances.
  * Prevents concurrent requests from minting duplicate JWTs.
  */
 

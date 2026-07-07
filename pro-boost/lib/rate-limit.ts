@@ -1,7 +1,7 @@
 /**
  * Persistent rate limiter for serverless environments
  *
- * Uses Vercel KV (Redis) for distributed rate limiting.
+ * Uses Railway Redis for distributed rate limiting.
  * Falls back to in-memory when KV is unavailable.
  */
 
@@ -44,7 +44,7 @@ export function getClientIp(
 	conn?: { remoteAddress?: string }
 ): string {
 	// 1. Rightmost IP from X-Forwarded-For (set by closest trusted proxy / CDN edge)
-	//    On Vercel and most CDN deployments, this is the real client IP.
+	//    On Railway and most CDN deployments, this is the real client IP.
 	const forwarded = req.headers.get("x-forwarded-for")
 	if (forwarded) {
 		const ips = forwarded.split(",").map((ip) => ip.trim()).filter(Boolean)

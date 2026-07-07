@@ -16,7 +16,7 @@ interface GeneratePdfRequest {
 async function getPdfBuffer(htmlContent: string): Promise<Uint8Array> {
 	const puppeteer = (await import("puppeteer-core")).default
 
-	// @sparticuz/chromium only ships a Linux x64 binary (Lambda/Vercel).
+	// @sparticuz/chromium only ships a Linux x64 binary (Lambda/serverless).
 	// On macOS/Windows hosts it spawn-fails (ENOEXEC, "spawn Unknown system error -8"),
 	// so we route those platforms to a host-installed Chrome instead.
 	const useHostChrome = !!process.env.CHROME_PATH || process.platform !== "linux"

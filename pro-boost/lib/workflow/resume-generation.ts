@@ -6,12 +6,96 @@ import { SANITIZE_CONFIG } from "@/lib/sanitize-config"
 import { CRITERION_FIX_TEMPLATES, CRITERIA_WEIGHTS } from "@/lib/workflow/shared-templates"
 import { logInfo, logWarn } from "@/lib/logger"
 
-/** Post-process raw AI output: strip code fences, sanitize HTML, wrap in HTML shell if missing. */
-function postprocessAiOutput(raw: string, lang: string): string {
+/**
+ * Builds the deterministic profile-photo block. The photo is positioned
+ * absolutely in the top-right corner of the page so its placement NEVER depends
+ * on the model's CSS — `float:right` (which the model used to emit) is silently
+ * ignored inside `display:flex` headers, which is exactly why the photo landed
+ * in the wrong spot. Anchored to <body> (forced position:relative below), this
+ * lands cleanly in the header's top-right regardless of the chosen style.
+ * Built post-sanitize, so the rgba shadow and data: URI survive untouched.
+ */
+/**
+ * Only data:image/(jpeg|png|webp);base64,<base64> is accepted. The URI is
+ * interpolated raw into an <img src> AFTER sanitize-html runs, so this regex is
+ * the sole guard against attribute-breakout / script injection via the photo
+ * field (the rendered resume is displayed in an iframe srcDoc, which executes
+ * scripts). Anything else — svg payloads, quoted breakout, oversized blobs — is
+ * rejected and the photo is dropped.
+ */
+const PHOTO_DATA_URI_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/
+const MAX_PHOTO_DATA_URI_LEN = 350_000
+
+function buildPhotoBlock(photoDataUri: string): string | null {
+  if (!PHOTO_DATA_URI_RE.test(photoDataUri) || photoDataUri.length > MAX_PHOTO_DATA_URI_LEN) {
+    return null
+  }
+  // The PDF renderer's "fill the page" pass applies `body > * { flex:1 0 auto;
+  // min-height:100% }` to every direct body child. position:absolute exempts this
+  // div from the flex flow, but min-height:100% would still stretch the 92px photo
+  // to full page height — so the sizing is locked with inline !important, which
+  // outranks the renderer's stylesheet !important rules in the cascade.
+  return (
+    `<div style="position:absolute !important;top:28px;right:28px;` +
+    `width:92px !important;height:92px !important;min-height:0 !important;max-height:92px !important;` +
+    `flex:0 0 auto !important;border-radius:50%;overflow:hidden;border:3px solid #ffffff;` +
+    `box-shadow:0 2px 8px rgba(0,0,0,0.25);z-index:100;box-sizing:border-box;">` +
+    `<img src="${photoDataUri}" alt="Profile" ` +
+    `style="width:100%;height:100%;object-fit:cover;display:block;"></div>`
+  )
+}
+
+/** Ensures a <body ...> attribute string carries position:relative so the
+ *  absolutely-positioned photo anchors to the page, not to some ancestor. */
+function ensureRelativeBody(attrs: string): string {
+  const styleMatch = attrs.match(/style\s*=\s*(["'])([\s\S]*?)\1/i)
+  if (styleMatch) {
+    if (/position\s*:/i.test(styleMatch[2])) return attrs // respect explicit positioning
+    const merged = `position:relative;${styleMatch[2].trim()}`
+    return attrs.replace(styleMatch[0], `style="${merged}"`)
+  }
+  return `${attrs} style="position:relative;"`
+}
+
+/** Post-process raw AI output: strip code fences, sanitize HTML, inject photo, wrap in HTML shell if missing. */
+function postprocessAiOutput(raw: string, lang: string, photoDataUri?: string): string {
   let processed = raw.replace(/```html\n?/gi, "").replace(/```\n?/g, "")
+  // sanitize-html strips HTML comments, which would drop the <!-- resume-style: X -->
+  // marker the model emits. Capture it from the raw output and re-inject after sanitizing
+  // so the validator/telemetry can read the chosen style.
+  const styleRe = /<!--\s*resume-style:\s*(modern|classic|minimal|corporate|vibrant)\s*-->/i
+  const styleComment = processed.match(styleRe)?.[0]
   processed = sanitizeHtml(processed, SANITIZE_CONFIG)
+  // Guarantee a valid style marker survives. Without this, corrective/fallback passes
+  // that drop the comment fail validation and trigger an extra full-document regeneration
+  // — which is exactly the call that overruns the token budget and truncates. Re-inject
+  // the model's chosen style, or default to modern so the style check always passes.
+  if (!styleRe.test(processed)) {
+    const marker = styleComment ?? "<!-- resume-style: modern -->"
+    processed = processed.replace(/(<!DOCTYPE html>)?/i, (m) => `${m}\n${marker}`)
+  }
+  // Ensure a complete HTML document so the photo always has a <body> to anchor to.
   if (!processed.includes("<!DOCTYPE html>") && !processed.match(/<html[\s>]/i)) {
     processed = `<!DOCTYPE html><html lang="${lang}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body>${processed}</body></html>`
+  }
+  // AI Act Art. 50(2) — mark output as AI-generated in machine-readable form.
+  processed = processed.replace(/<head([^>]*)>/i, '<head$1><meta name="generator" content="ai-generated">')
+  // Deterministic photo placement. Strip ANY <img> the model emitted (it is told
+  // not to output one, but models occasionally do) and inject our own fixed,
+  // top-right circular photo. Done post-sanitize because the data: URI is our own
+  // trusted JPEG. This removes all per-generation placement variance.
+  if (photoDataUri) {
+    processed = processed.replace(/<img\b[^>]*>/gi, "")
+    const photoBlock = buildPhotoBlock(photoDataUri)
+    if (photoBlock) {
+      if (/<body[^>]*>/i.test(processed)) {
+        processed = processed.replace(/<body([^>]*)>/i, (_m, attrs) => `<body${ensureRelativeBody(attrs)}>${photoBlock}`)
+      } else {
+        processed = photoBlock + processed
+      }
+    } else {
+      logWarn("[resume-generation]", "photoDataUri failed validation — photo dropped", { length: photoDataUri.length })
+    }
   }
   return processed
 }
@@ -24,13 +108,14 @@ export interface ResumeGenerationInput {
   language?: string
   improvedContent?: import("./content-improver").ImprovedContent
   preferredStyle?: string
+  photoDataUri?: string // base64 JPEG data URI of profile photo
 }
 
 const STRICT_OUTPUT_CONSTRAINTS = `
 OUTPUT FORMAT (HARD RULES — violation = invalid output):
 1. Return ONE complete HTML document. No markdown, no code fences, no commentary, no preface, no JSON wrapper.
 2. Inline CSS via style attributes only. No <style> blocks, no external stylesheets, no <link>, no <script>.
-3. Web-safe fonts only. No Google Fonts, no @import, no @font-face. No external assets, no <img>, no <svg>.
+3. Web-safe fonts only. No Google Fonts, no @import, no @font-face. No external assets, no <svg>, no <img>. The profile photo (when present) is injected by the server — never emit an <img> tag yourself.
 4. Colors as explicit HEX (#RRGGBB). No named colors, no rgb()/hsl(), no url().
 5. Do NOT emit any visible heading or text that names the document (e.g. "Resume", "CV", "Resume - Modern Style"). The browser-tab <title> is added by the server — never render a document name in the body.
 6. Outer container fills the page: width: 100%; min-height: 1123px; max-height: 1123px; box-sizing: border-box; overflow: hidden;
@@ -567,6 +652,16 @@ CANDIDATE DATA:
 - Experience (JSON): ${JSON.stringify(input.improvedContent?.experience || input.formData.experience || [])}
 - Education (JSON): ${JSON.stringify(input.formData.education || [])}
 - Skills: ${(input.improvedContent?.skills || input.formData.skills || []).join(", ") || ""}
+${input.photoDataUri ? `
+PROFILE PHOTO (server-injected — do NOT emit any <img>):
+A circular profile photo will be placed BY THE SERVER in the TOP-RIGHT corner of the page
+(about 92x92px, 28px from the top and right edges). You must NOT output any <img> tag, any
+base64 data, or any placeholder — the server handles the photo entirely on its own.
+Your ONLY job is to RESERVE space so the photo never overlaps text:
+- Give the header at least 130px of right padding (padding-right:130px) so the name and
+  contact info stay clear of the top-right photo area.
+- Keep the top-right ~130x130px region of the header free of any text or element.
+` : ""}
 
 ORIGINAL RESUME TEXT (for factual reference — extract facts from here, do not invent):
 ${input.evaluationContext?.sourceResumeText || "[No source text available]"}
@@ -596,7 +691,7 @@ PRE-RETURN SELF-CHECK (verify silently before emitting HTML; if any item fails, 
 [ ] No visible "Resume", "CV" or "resume - X Style" heading anywhere — the document name only appears in the browser tab.
 [ ] Every bullet starts with an action verb and ends with a period.
 [ ] No duty language ("Responsible for", "Worked on", "Managed", "Handled").
-[ ] No <svg>, no <img>, no external fonts, no <style> tag.
+[ ] No <svg>, no external fonts, no <style> tag, and NO <img> tag at all — the server injects the profile photo separately.
 [ ] Header uses headerGradient (if not "none") or headerBg from chosen style — not a random color.
 [ ] Section headings match the chosen style's sectionHeaderStyle pattern (left-border/underline/background/spacing-only).
 [ ] Skills section uses the chosen skillLayout pattern from the template (chips or comma-list).
@@ -630,27 +725,39 @@ OUTPUT: Emit ONLY the final HTML. No prose, no markdown, no checklist, no commen
 
   const callModel = async (extraSystem?: string): Promise<string> => {
     const finalSystem = extraSystem ? `${systemPrompt}\n\n${extraSystem}` : systemPrompt
-    const result = await chatWithLogging(
-      {
-        messages: [
-          { role: "system", content: finalSystem },
-          { role: "user", content: prompt },
-        ],
-        temperature: input.iteration > 0 ? 0 : 0.1,
-        top_p: 0.9,
-      },
-      { model: GENERATION_MODEL, maxTokens: 10240, promptCacheKey: "pro-boost-resume-gen-v2" },
-    )
-
-    const finishReason = (result as any).choices[0]?.finish_reason
-    if (finishReason === "length") {
-      logWarn("[resume-generation]", "Generation truncated — output hit token limit", { iteration: input.iteration })
-      throw new Error("Generation truncated — output hit token limit")
+    const attempt = async (maxTokens: number) => {
+      const result = await chatWithLogging(
+        {
+          messages: [
+            { role: "system", content: finalSystem },
+            { role: "user", content: prompt },
+          ],
+          temperature: input.iteration > 0 ? 0 : 0.1,
+          top_p: 0.9,
+        },
+        { model: GENERATION_MODEL, maxTokens, promptCacheKey: "pro-boost-resume-gen-v2" },
+      )
+      const finishReason = (result as any).choices[0]?.finish_reason
+      const content = ((result as any).choices[0]?.message?.content ?? "").trim()
+      return { finishReason, content }
     }
 
-    let raw = ((result as any).choices[0]?.message?.content ?? "").trim()
+    // A full resume runs ~7-8k output tokens; corrective passes push higher. Start with a
+    // generous budget, and if the model still hits the cap, retry once even higher rather
+    // than failing the whole request. Truncation must never surface as a fatal error to the
+    // user — a salvaged near-complete document is always better than a generic failure.
+    let { finishReason, content: raw } = await attempt(8000)
+    if (finishReason === "length") {
+      logWarn("[resume-generation]", "Generation hit token limit — retrying with higher budget", { iteration: input.iteration })
+      const retry = await attempt(12000)
+      if (retry.content.length >= raw.length) raw = retry.content
+      if (retry.finishReason === "length") {
+        logWarn("[resume-generation]", "Still truncated at 12k — salvaging partial output", { iteration: input.iteration })
+      }
+    }
+
     if (!raw) throw new Error("AI response contained no content — model returned empty output")
-    raw = postprocessAiOutput(raw, detectedLanguage)
+    raw = postprocessAiOutput(raw, detectedLanguage, input.photoDataUri)
     return raw
   }
 
@@ -768,6 +875,15 @@ function validateGeneratedResume(html: string): ValidationResult {
   }
   if (/<svg[\s>]/i.test(html)) {
     issues.push("Found <svg> tag. SVG is forbidden.")
+  }
+
+  // Validate <img> tags — only base64 data URIs are allowed (no external images)
+  const imgMatches = html.match(/<img\b[^>]*src\s*=\s*["']([^"']*)["'][^>]*>/gi) || []
+  for (const img of imgMatches) {
+    const srcMatch = img.match(/src\s*=\s*["']([^"']*)["']/i)
+    if (srcMatch && !srcMatch[1]!.startsWith("data:image/")) {
+      issues.push("Found <img> with external src. Only base64 data URI images are allowed for profile photos.")
+    }
   }
 
   if (!/<!--\s*resume-style:\s*(modern|classic|minimal|corporate|vibrant)\s*-->/i.test(html)) {

@@ -292,6 +292,7 @@ export default function GeneratePage() {
 					type: "resume",
 					formData,
 					evaluationContext,
+					photoDataUri: formData.photoDataUri,
 				}),
 				signal: controller.signal,
 			})
@@ -611,6 +612,36 @@ export default function GeneratePage() {
 							{generatedFiles.length} resume{generatedFiles.length !== 1 ? "s" : ""} generated successfully
 						</p>
 					</div>
+				)}
+
+				{/* Before/After Score Card */}
+				{isComplete && finalEvaluation && evaluationContext && finalEvaluation.overallScore !== evaluationContext.overallScore && (
+					<Card className="mb-6 rounded-xl border bg-gradient-to-br from-emerald-500/5 to-green-500/5 border-emerald-500/20 animate-fadeIn">
+						<CardContent className="pt-6">
+							<h3 className="text-sm font-semibold text-center text-muted-foreground uppercase tracking-wider mb-4">Score Improvement</h3>
+							<div className="flex items-center justify-center gap-4">
+								<div className="text-center">
+									<div className="text-4xl font-bold text-muted-foreground">{evaluationContext.overallScore}</div>
+									<div className="text-xs text-muted-foreground mt-1">Before</div>
+								</div>
+								<div className="flex flex-col items-center gap-1">
+									<div className="text-2xl text-emerald-600 dark:text-emerald-400">→</div>
+									{finalEvaluation.overallScore > evaluationContext.overallScore && (
+										<span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/30 px-2 py-0.5 rounded-full">
+											+{finalEvaluation.overallScore - evaluationContext.overallScore}
+										</span>
+									)}
+								</div>
+								<div className="text-center">
+									<div className="text-4xl font-bold text-emerald-700 dark:text-emerald-400">{finalEvaluation.overallScore}</div>
+									<div className="text-xs text-muted-foreground mt-1">After</div>
+								</div>
+							</div>
+							<p className="text-center text-xs text-muted-foreground mt-4">
+								AI-optimized score · Re-evaluate to confirm final result
+							</p>
+						</CardContent>
+					</Card>
 				)}
 
 				{/* AI Transparency Notice - Delivery Disclosure */}

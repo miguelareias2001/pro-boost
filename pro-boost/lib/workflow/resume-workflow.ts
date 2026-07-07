@@ -22,6 +22,7 @@ async function improveThenGenerate(
     maxIterations: number
     language: string | undefined
     preferredStyle?: string
+    photoDataUri?: string
     logLabel: string
   },
 ): Promise<string> {
@@ -58,6 +59,7 @@ async function improveThenGenerate(
     language: params.language,
     improvedContent: improvedContent ?? undefined,
     preferredStyle: params.preferredStyle,
+    photoDataUri: params.photoDataUri,
   })
 }
 
@@ -78,6 +80,7 @@ export interface RunResumeWorkflowInput {
   targetScore?: number
   maxIterations?: number
   language?: string
+  photoDataUri?: string
   dependencies?: Partial<ResumeWorkflowDependencies>
 }
 
@@ -87,6 +90,7 @@ export async function runResumeImprovementWorkflow({
   targetScore = RESUME_IMPROVEMENT_TARGET_SCORE,
   maxIterations = RESUME_IMPROVEMENT_MAX_ITERATIONS,
   language,
+  photoDataUri,
   dependencies,
 }: RunResumeWorkflowInput): Promise<ResumeWorkflowResponse> {
   const sourceResumeText = evaluationContext.sourceResumeText?.trim()
@@ -131,6 +135,7 @@ export async function runResumeImprovementWorkflow({
   let bestEvaluation: EnhancedEvaluateResumeResponse | null = null
 
   for (let iteration = 0; iteration < maxIterations; iteration += 1) {
+   try {
     const evaluation = await resolvedDependencies.evaluate(currentResumeText, currentContext, currentFormatMetadata)
 
     const summary = createEvaluationSummary(evaluation, {
@@ -152,7 +157,9 @@ export async function runResumeImprovementWorkflow({
     // Early-stop: if score improvement is below minimum delta AND near the target, diminishing returns
     // NOTE: bestScore update happens AFTER this check — we compare against the PREVIOUS best
     // to detect diminishing returns. Require at least 2 iterations to avoid premature stop on first no-improvement.
-    if (iteration >= 2 && bestScore > 0 && evaluation.overallScore >= (targetScore - PROXIMITY_TO_TARGET_BAND)) {
+    // "at least 2 iterations" = iteration index >= 1. With maxIterations capped at 2 the previous
+    // `>= 2` guard could never be true, leaving this whole branch dead — corrected here.
+    if (iteration >= 1 && bestScore > 0 && evaluation.overallScore >= (targetScore - PROXIMITY_TO_TARGET_BAND)) {
       const delta = evaluation.overallScore - bestScore
       if (delta >= 0 && delta < RESUME_IMPROVEMENT_MIN_DELTA) {
         logInfo("[resume-workflow]", "Diminishing returns — score delta below minimum", { delta, minDelta: RESUME_IMPROVEMENT_MIN_DELTA, iteration })
@@ -171,6 +178,7 @@ export async function runResumeImprovementWorkflow({
           maxIterations,
           language,
           preferredStyle: currentStyle,
+          photoDataUri,
           logLabel: "in early-stop path",
         })
 
@@ -203,9 +211,9 @@ export async function runResumeImprovementWorkflow({
         maxIterations,
         language,
         preferredStyle: currentStyle,
+        photoDataUri,
         logLabel: "— falling back to direct generation",
       })
-
       logInfo("[resume-workflow]", "Workflow complete — target reached", { reachedTarget: true, bestScore: evaluation.overallScore, iterationsUsed: iteration + 1 })
 
       return buildWorkflowResponse({
@@ -231,6 +239,7 @@ export async function runResumeImprovementWorkflow({
       maxIterations,
       language,
       preferredStyle: currentStyle,
+      photoDataUri,
       logLabel: "— falling back to direct generation",
     })
 
@@ -269,6 +278,19 @@ export async function runResumeImprovementWorkflow({
     if (bestIteration === iteration) {
       bestHtml = state.currentHtml
     }
+   } catch (iterationError) {
+      // Transient AI/provider failure mid-loop (e.g. an upstream 502). If we already produced
+      // at least one evaluated result, stop iterating and return the best one we have instead
+      // of discarding a perfectly good resume. Only propagate if nothing has succeeded yet.
+      if (!bestEvaluation) throw iterationError
+      logWarn("[resume-workflow]", "Iteration failed — returning best result so far", {
+        iteration,
+        bestScore,
+        bestIteration,
+        error: iterationError instanceof Error ? iterationError.message : String(iterationError),
+      })
+      break
+   }
   }
 
   // Instead of throwing, return the best result achieved
@@ -296,6 +318,7 @@ export async function runResumeImprovementWorkflow({
       maxIterations,
       language,
       preferredStyle: currentStyle,
+      photoDataUri,
       logLabel: "— post-loop fallback for empty bestHtml",
     })
   }

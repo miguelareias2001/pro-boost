@@ -1,231 +1,180 @@
 # CLAUDE.md
 
-Config for Claude Code (claude.ai/code) @ this repo.
+Claude Code config for this repo.
 
-## Project Overview
+## What
 
-**Pro Boost — AI Resume Optimizer** — credit-based SaaS. Evaluates + improves resumes via LLMBase API (`deepseek/deepseek-v4-flash`). Users buy credits via Stripe, spend 1 credit/eval+gen cycle, get scored feedback + improved resume. Resumes only — no business cards, no email signatures.
+**Pro Boost** — credit-based SaaS. AI evaluates + improves resumes. Users buy credits via Stripe, spend 1 credit per eval+gen cycle. Resumes only — no other document types.
 
-**AI Provider:** **LLMBase.ai** (LLMBase GmbH, Germany — EU-only, GDPR-compliant). OpenAI-SDK-compatible @ `https://api.llmbase.ai/v1`. Model: `qwen/qwen3.5-35b-a3b` via LLMBase. Not direct Qwen. Not Gemini. Not Together AI.
+**AI:** LLMBase.ai (EU/GDPR, Germany). OpenAI-SDK-compatible @ `https://api.llmbase.ai/v1`. Model: `qwen/qwen3.6-35b-a3b`.
+⚠️ **CRITICAL:** Always pass `enable_thinking: false` + `chat_template_kwargs: { enable_thinking: false }`. Without it, model outputs raw reasoning text → JSON parse fails + token overflow.
 
-## Tech Stack
+## Stack
 
-| Layer | Technology | Version |
-|-------|-----------|---------|
-| Framework | Next.js (App Router) | ^15.5.14 |
-| Language | TypeScript (strict) | ^5.9.3 |
-| React | React + React DOM | ^18.3.1 |
-| AI | openai (LLMBase-compatible) | ^4.104.0 |
-| Payments | stripe | ^22.0.0 |
-| JWT | jose | ^6.2.2 |
-| Validation | zod | ^3.25.76 |
-| KV Store | @vercel/kv | ^3.0.0 |
-| HTML Sanitization | sanitize-html | ^2.17.2 |
-| PDF (client) | jspdf | latest |
-| Charts | recharts | 2.15.0 |
-| Toasts | sonner | ^1.7.4 |
-| Forms | react-hook-form | ^7.71.1 |
-| UI | Radix UI + Tailwind CSS | various |
-| i18n | i18next | ^25.8.0 |
+| Layer | Tech |
+|---|---|
+| Framework | Next.js 15 App Router |
+| Language | TypeScript strict |
+| AI | openai SDK (LLMBase-compatible) |
+| Payments | stripe |
+| JWT | jose (HS256) |
+| KV | **ioredis** (Railway Redis, `REDIS_URL`) — NOT Vercel KV |
+| HTML sanitize | sanitize-html |
+| PDF gen | puppeteer-core + @sparticuz/chromium |
+| Text extract | unpdf (PDF), mammoth (DOCX), tesseract.js (OCR fallback) |
+| UI | Radix UI + Tailwind CSS |
+| Package mgr | **pnpm** (not npm) |
 
-## Architecture Overview
+## User Flow (3 steps)
 
-### User Workflow (3 Steps)
+1. **Buy Credits** → Stripe → JWT credit token in `__Host-credit-token` HttpOnly cookie
+2. **Evaluate** (`/evaluate`) → AI scores resume across 12 criteria → consumes 1 credit
+3. **Form** (`/form`) → review extracted data, add photo → **Generate** (`/generate`) → improved resume HTML → download PDF (no extra credit)
 
-1. **Buy Credits** — User selects pack, pays via Stripe Elements
-2. **Evaluate Resume** — User uploads/pastes resume, AI scores across 10 criteria (0-10 each, overall 0-100 weighted)
-3. **Generate Improved Resume** — AI generates improved version based on feedback
+## Credit System
 
-1 credit = 1 eval + 1 gen.
+JWT = fast cache. Stripe metadata = authoritative source of truth.
 
-### Credit System
+- `mintCreditToken()` — creates JWT after Stripe payment
+- `verifyCreditToken()` — decode + Zod validate
+- `useCredit()` — consume 1 credit → fresh JWT (`creditsUsed++`)
+- `getCreditBalance()` — JWT decode + Stripe cross-check
+- Race protection: JTI tracked in KV (`setnxex`) + Stripe `last_consumed_jti` CAS
+- Recovery: `recoverCreditsByEmail()` — scan Stripe PaymentIntents by email
 
-Credits tracked via **JWT tokens** in `__Host-credit-token` HttpOnly cookies (HS256, 90-day expiry). JWT = fast client cache; Stripe metadata = authoritative server backup.
+## Pricing (`lib/pricing.ts`)
 
-**Token lifecycle:**
-1. `mintCreditToken()` — creates JWT after successful Stripe payment
-2. `verifyCreditToken()` — decodes/validates JWT claims with Zod schema
-3. `useCredit()` — consumes 1 credit, returns fresh JWT with `creditsUsed++`
-4. `getCreditBalance()` — reads balance, cross-checks Stripe metadata
+| Pack | Credits | Price | Savings |
+|---|---|---|---|
+| trial | 1 | €1.49 | — |
+| starter | 5 | €3.99 | 46% |
+| standard | 15 | €7.99 | 64% |
+| professional | 50 | €14.99 | 80% |
 
-**Race condition protection:** `consumed-tokens.ts` tracks used JWT IDs (JTIs) in Vercel KV to prevent double-spend on concurrent requests. KV down = falls back to per-process in-memory map.
+All EUR. Stripe amounts in cents (`euroToCents()`). VAT exempt (Portuguese Art. 53 CIVA).
 
-**Recovery:** JWT cookie lost? `recoverCreditsByEmail()` reconstructs balance from Stripe PaymentIntent metadata.
+## Generation Pipeline
 
-### Credit Pack Pricing
+3 paths based on initial eval score:
+- score ≥75 → fast-path: improveContent → generate (2 AI calls)
+- score <75 → improvement workflow loop (max 2 iter, target 78, min delta 2, fast-path at 75)
+- no eval ctx → simple generate
 
-| Pack | Credits | Price | Savings | Per-Credit |
-|------|---------|-------|---------|------------|
-| Trial | 1 | €2.00 | 0% | €2.00 |
-| Starter | 3 | €5.99 | 0% | €2.00 |
-| Standard | 10 | €17.99 | 10% | €1.80 |
-| Professional | 25 | €39.99 | 20% | €1.60 |
+Always 2-step: content-improver (outputs JSON) → resume-generation (outputs HTML). Never skip sanitize-html on AI HTML output.
 
-All EUR. Stripe amounts in cents (`euroToCents()` in `lib/pricing.ts`).
+**Photo:** user crops in `/form` → 240px JPEG data-URI → server injects fixed top-right circular block post-sanitize with `!important` CSS. Model is FORBIDDEN from emitting `<img>` tags.
 
-### Key Directories
+## Evaluation Criteria (12) — `lib/workflow/shared-templates.ts`
 
-```
-app/              — Next.js App Router (pages, layouts, API routes)
-app/api/          — Server-side API endpoints (9 routes)
-components/ui/    — Radix UI primitives (shadcn/ui style)
-components/       — App-specific React components
-lib/              — Core logic (types, pricing, credits, AI client, security)
-```
+| Criterion | Weight |
+|---|---|
+| keyword_alignment | 18% |
+| skills_evidence | 15% |
+| quantification_metrics | 14% |
+| ats_parsing | 12% |
+| format_readability | 10% |
+| achievement_language | 9% |
+| role_relevance | 8% |
+| professional_brand | 6% |
+| education_credentials | 4% |
+| ai_literacy | 2% |
+| consistency_detail | 1% |
+| brevity_impact | 1% |
+
+Eval cache: 24h, keyed by SHA256(resumeText+targetRole+jobDescription+seniority). Cache hit = no credit consumed.
 
 ## API Endpoints (9)
 
 | Method | Path | Purpose |
-|--------|------|---------|
-| POST | `/api/generate-document` | Generate improved resume from evaluation + form data |
-| POST | `/api/create-payment-intent` | Create Stripe PaymentIntent for credit pack purchase |
-| POST | `/api/evaluate-resume` | AI evaluation of resume text against 10 criteria |
-| POST | `/api/credits/confirm` | Confirm credit consumption after evaluation/generation |
-| POST | `/api/credits/recover` | Recover credit balance from Stripe metadata by email |
-| GET | `/api/credits/balance` | Read current credit balance from JWT cookie |
-| POST | `/api/webhooks/stripe` | Stripe webhook handler (payment success/failure) |
+|---|---|---|
+| POST | `/api/evaluate-resume` | AI eval (12 criteria), consumes 1 credit |
+| POST | `/api/generate-document` | Generate improved resume (no extra credit) |
+| POST | `/api/generate-pdf` | Puppeteer PDF from HTML |
+| POST | `/api/create-payment-intent` | Stripe PaymentIntent for pack purchase |
+| POST | `/api/webhooks/stripe` | Stripe webhook → mint credit token |
+| POST | `/api/credits/confirm` | Confirm payment, mint token (client-side confirm path) |
+| POST | `/api/credits/recover` | Recover credits by email + PaymentIntent ID |
+| GET | `/api/credits/balance` | Read credit balance |
 | GET | `/api/csrf-token` | Generate CSRF double-submit token |
-| GET | `/api/cron/cleanup-payment-intents` | Cron job to clean stale payment intents (CRON_SECRET protected) |
+| GET | `/api/cron/cleanup-payment-intents` | Hourly cleanup (CRON_SECRET protected) |
 
 ## Key Lib Files
 
 | File | Purpose |
-|------|---------|
-| `lib/ai-client.ts` | LLMBase API client singleton, `GENERATION_MODEL`, `EVALUATION_MODEL`, `chatWithLogging` |
-| `lib/pricing.ts` | `CREDIT_PACKS` config, `euroToCents()`, `formatPrice()`, `getPackPriceInCents()` |
-| `lib/credits.ts` | `mintCreditToken()`, `verifyCreditToken()`, `useCredit()`, `getCreditBalance()` — JWT credit lifecycle |
-| `lib/credit-cookie.ts` | `__Host-credit-token` cookie: `setCreditCookie()`, `getCreditCookie()`, `clearCreditCookie()` |
-| `lib/stripe-credits.ts` | `backupCreditUsage()`, `recoverCreditsByEmail()`, `getStripeCreditsUsed()` — Stripe metadata backup |
-| `lib/types.ts` | All TypeScript type definitions (`DocumentType`, `FormData`, evaluation types, credit types) |
-| `lib/csrf.ts` | `generateCsrfToken()`, `validateCsrfToken()` — double-submit cookie pattern |
-| `lib/turnstile.ts` | `verifyTurnstile()` — Cloudflare CAPTCHA verification |
-| `lib/rate-limit.ts` | `rateLimit()`, `getClientIp()` — Vercel KV-based rate limiting |
-| `lib/sanitize-config.ts` | `SANITIZE_CONFIG` — allowed tags/attributes for AI HTML output |
-| `lib/errors.ts` | `AppError` hierarchy, `handleApiError()` — structured error handling |
-| `lib/consumed-tokens.ts` | `isConsumed()`, `markConsumed()` — JTI replay prevention |
-| `lib/claim-lock.ts` | `acquireMintLock()`, `releaseMintLock()` — prevents concurrent token minting |
-| `lib/kv.ts` | Vercel KV client with circuit breaker fallback |
+|---|---|
+| `lib/ai-client.ts` | LLMBase singleton, `GENERATION_MODEL`, `EVALUATION_MODEL`, `CONTENT_IMPROVEMENT_MODEL` |
+| `lib/types.ts` | All TypeScript types |
+| `lib/credits.ts` | JWT credit lifecycle |
+| `lib/credit-cookie.ts` | `__Host-credit-token` cookie helpers |
+| `lib/pricing.ts` | `CREDIT_PACKS`, `euroToCents()` |
+| `lib/kv.ts` | ioredis client, circuit-breaker → in-memory fallback |
+| `lib/consumed-tokens.ts` | JTI replay prevention (`setnxex`) |
+| `lib/stripe-credits.ts` | `backupCreditUsage()`, `atomicStripeClaim()`, `recoverCreditsByEmail()` |
+| `lib/errors.ts` | `AppError` hierarchy, `handleApiError()` |
+| `lib/logger.ts` | `logError/logWarn/logInfo/logAudit` — JSON in prod |
+| `lib/rate-limit.ts` | Sliding window via Railway Redis |
+| `lib/sanitize-config.ts` | `SANITIZE_CONFIG` — strips CSS `url()`, allows `data:` on img |
+| `lib/csrf.ts` + `lib/csrf-middleware.ts` | Double-submit cookie, `safeCompare()` constant-time |
+| `lib/extract-text.ts` | PDF/DOCX text extraction, OCR fallback |
+| `lib/evaluate/engine.ts` | `evaluateResumeText()`, KV cache, JSON repair, retry |
+| `lib/evaluate/shared-templates.ts` | `CRITERIA_WEIGHTS`, `detectLanguage()`, `detectFormatMetadata()` |
+| `lib/workflow/resume-workflow.ts` | Iterative improve loop, regression revert, best-result tracking |
+| `lib/workflow/resume-generation.ts` | `generateResumeHtml()`, `buildPhotoBlock()`, style presets |
+| `lib/workflow/content-improver.ts` | `improveResumeContent()` → structured JSON |
+| `lib/admin-auth.ts` | `validateAdminAuth()` — constant-time bearer check |
 
-## Evaluation Criteria (10)
+## Security
 
-| Criterion | Weight |
-|-----------|--------|
-| format_readability | 10% |
-| structure_sections | 10% |
-| achievement_impact | 12% |
-| quantification_metrics | 10% |
-| skills_relevance | 12% |
-| tailoring | 10% |
-| ats_optimization | 8% |
-| clarity_conciseness | 10% |
-| consistency_grammar | 9% |
-| professional_brand | 9% |
-
-Each 0-10. Overall 0-100 (weighted avg).
-
-## Security Features
-
-- **CSRF:** Double-submit cookie pattern (`lib/csrf.ts` + `middleware.ts`)
-- **CAPTCHA:** Cloudflare Turnstile on checkout (optional, env-configured)
-- **Rate Limiting:** Vercel KV-based, per-IP
-- **HTML Sanitization:** `sanitize-html` with strict config on all AI output
-- **JWT Credit Tokens:** HS256, 90-day expiry, HttpOnly, Secure, SameSite=Strict
-- **Security Headers:** HSTS, X-Frame-Options DENY, X-Content-Type-Options nosniff, Referrer-Policy strict-origin
-- **Race Condition Protection:** JTI replay prevention via Vercel KV
-- **Mint Lock:** `acquireMintLock()` prevents concurrent token creation for same payment
-
-## Type System
-
-```typescript
-// Only "resume" — no other document types
-type DocumentType = "resume"
-
-// 6 style variants for generated resumes
-type StyleType = "modern" | "classic" | "creative" | "minimal" | "corporate" | "vibrant"
-
-// Credit JWT payload
-interface CreditPayload {
-  purchaseId: string   // Stripe PaymentIntent ID
-  email: string
-  packId: PackId       // "trial" | "starter" | "standard" | "professional"
-  creditsTotal: number
-  creditsUsed: number
-}
-```
+- **CSRF:** Double-submit cookie (node runtime only — edge runtime unsupported)
+- **CAPTCHA:** Cloudflare Turnstile on checkout (fail-closed in prod)
+- **Rate limit:** per-IP + per-email + global, Railway Redis sliding window
+- **HTML sanitize:** strict `SANITIZE_CONFIG` on all AI HTML output, strips `url()` CSS
+- **JWT:** HS256, 90d expiry, HttpOnly, Secure, SameSite=Strict, `__Host-` prefix
+- **JTI replay:** KV `setnxex` + Stripe CAS crosscheck
+- **Admin:** `ADMIN_API_TOKEN` ≥32 chars, constant-time compare
+- **CSP:** Set in `middleware.ts` Edge runtime
 
 ## Environment Variables
 
 ### Required
 - `LLMBASE_API_KEY` — LLMBase API key
-- `STRIPE_SECRET_KEY` — Stripe server-side key
-- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — Stripe client-side key
-- `STRIPE_WEBHOOK_SECRET` — Stripe webhook signing secret
-- `JWT_SECRET` — HS256 signing key (32+ chars)
+- `STRIPE_SECRET_KEY` — Stripe server key
+- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — Stripe client key
+- `STRIPE_WEBHOOK_SECRET` — webhook signing secret
+- `JWT_SECRET` — HS256 key (≥32 chars, warn if <64)
+- `REDIS_URL` — Railway Redis connection string
 
 ### Optional
 - `TURNSTILE_SECRET_KEY` / `NEXT_PUBLIC_TURNSTILE_SITE_KEY` — CAPTCHA
-- `CRON_SECRET` — Protects cron cleanup endpoint
-- `LLMBASE_MODEL_GENERATION` / `LLMBASE_MODEL_EVALUATION` — Model overrides (default: `qwen/qwen3.5-35b-a3b`)
-- `NEXT_PUBLIC_APP_URL` — Public URL for redirects
-- `NODE_ENV` — development | production | test
-- `ENABLE_DEBUG_LOGGING` — Verbose logs
+- `CRON_SECRET` — protects cron endpoint
+- `ADMIN_API_TOKEN` — admin routes (≥32 chars)
+- `LLMBASE_MODEL_GENERATION` / `LLMBASE_MODEL_EVALUATION` / `LLMBASE_MODEL_CONTENT_IMPROVEMENT` — model overrides
+- `NEXT_PUBLIC_APP_URL` — public URL
+- `ENABLE_DEBUG_LOGGING` — verbose timing logs
 - `LOG_LEVEL` — error | warn | info | debug
 
-## Development Commands
+## Dev Commands
 
 ```bash
-npm install        # Install dependencies
-npm run dev        # Start development server (http://localhost:3000)
-npm run build      # Production build
-npm start          # Run production server
-npm run lint       # Run ESLint
-npm test           # Run test suite (__tests__/*.test.ts via tsx)
+pnpm install
+pnpm dev        # http://localhost:3000
+pnpm build
+pnpm start
+pnpm lint
+pnpm test       # __tests__/*.test.ts via tsx
 ```
 
-**Note:** Build ignores TypeScript/ESLint errors (`ignoreBuildErrors: true` in `next.config.mjs`). Fix them anyway.
+Build ignores TS/ESLint errors (`ignoreBuildErrors: true`). Fix them anyway.
 
-## Important Patterns + Conventions
+## Gotchas
 
-### Error Handling
-- Use `AppError` hierarchy from `lib/errors.ts` (`AuthError`, `ConfigurationError`, `PaymentError`, etc.)
-- API routes use `handleApiError()` for consistent error responses
-- Never catch/swallow errors silently — fail fast/loud
-
-### KV Fallback
-- Vercel KV operations go through `lib/kv.ts` with circuit breaker
-- KV unavailable = system degrades gracefully (in-memory maps, Stripe cross-check)
-
-### AI Model Calls
-- LLMBase always returns content in `message.content` — no reasoning parameter needed
-- Always sanitize AI HTML output through `sanitize-html` with `SANITIZE_CONFIG`
-
-### Stripe Integration
-- All amounts in EUR cents (€5.99 = 599)
-- Use `euroToCents()` from `lib/pricing.ts` — never hardcode cent values
-- Stripe metadata stores `credits_used` and `last_consumed_jti` as backup
-
-### Credit Token Pattern
-- After consuming credit, API returns fresh JWT in `Set-Cookie` header
-- Frontend doesn't manage token state — cookies automatic
-- Balance queries cross-check Stripe metadata for authoritativeness
-
-### CSS + Styling
-- Use `cn()` from `lib/utils.ts` (clsx + twMerge) for class merging
-- Use CSS variables via `hsl(var(--name))` for theming, not hardcoded colors
-
-## Key Gotchas
-
-1. **LLMBase output:** Content always lands in `message.content` — no reasoning toggle needed. Default model `qwen/qwen3.5-35b-a3b` — fast inference, good quality. Override via `LLMBASE_MODEL_EVALUATION` / `LLMBASE_MODEL_GENERATION` env vars.
-2. **Stripe amounts in cents:** €5.99 = 599 (use `euroToCents()`)
-3. **JWT race conditions:** Two concurrent requests with same JWT → `useCredit()` detects JTI replay and returns winning request's replacement token
-4. **KV cold starts:** Vercel KV may be empty after cold start; `getStripeTokenState()` cross-checks Stripe metadata as fallback
-5. **One document type:** `DocumentType = "resume"` only — no business cards or email signatures
-6. **Cookie prefix:** `__Host-` prefix requires `Secure`, `Path=/`, no `Domain` attribute — enforced by browser
-7. **One-time generation:** Use `useRef` flag to prevent duplicate API calls in React StrictMode
-
-## Build Configuration
-
-- **TypeScript:** Strict mode, `ignoreBuildErrors: true` in `next.config.mjs`
-- **ESLint:** `ignoreDuringBuilds: true` (fix errors regardless)
-- **Images:** `unoptimized: true`
-- **Security headers:** Configured in `next.config.mjs` headers array
+1. **`enable_thinking: false` MANDATORY** — Qwen3 emits raw reasoning text without it → JSON parse fails, token overflow. Pass in both `extra_body` and `chat_template_kwargs`.
+2. **pnpm only** — `pnpm` is the package manager, not `npm`.
+3. **Railway Redis, not Vercel KV** — `REDIS_URL` env var. Circuit-breaker falls back to per-process in-memory Map (not cross-instance — accepted tradeoff).
+4. **Stripe cents** — €1.49 = 149, use `euroToCents()`, never hardcode.
+5. **5 style presets** — modern, classic, minimal, corporate, vibrant. No "creative".
+6. **Photo injection is server-side** — model must NOT emit `<img>`. Server calls `buildPhotoBlock()` post-sanitize.
+7. **`__Host-` cookie** — requires `Secure`, `Path=/`, no `Domain` — browser-enforced.
+8. **useRef guard** — `/generate` uses `useRef` to prevent duplicate API calls in StrictMode.
+9. **Cache hit = no credit** — eval cache hit returns result without consuming credit.
+10. **JWT_SECRET** — warn in logs if <64 chars. ADMIN_API_TOKEN must be ≥32 chars.

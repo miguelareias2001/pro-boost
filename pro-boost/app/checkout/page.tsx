@@ -546,6 +546,13 @@ function CheckoutPageContent() {
 									Continue to Payment
 									<ArrowRight className="h-4 w-4 ml-2" />
 								</Button>
+								{!formReady && (
+									<p className="text-xs text-muted-foreground">
+										To continue, please enter your name and a valid email and confirm you are at least{" "}
+										{AGE.minimumAge} years old, the Terms and Privacy Policy, and the digital-content
+										delivery consent.
+									</p>
+								)}
 							</div>
 						)}
 

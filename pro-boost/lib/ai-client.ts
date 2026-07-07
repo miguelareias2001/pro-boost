@@ -10,8 +10,14 @@ const DEFAULT_TEMPERATURE = 0.7
 let _client: OpenAI | null = null
 function getClient(): OpenAI {
   if (!_client) {
+    // Fail closed at call time (not module load — see lazy-init note above): a missing key
+    // means a misconfigured deployment, not a silent request with a bogus "placeholder".
+    const apiKey = process.env.LLMBASE_API_KEY
+    if (!apiKey) {
+      throw new Error("LLMBASE_API_KEY is not configured — refusing to create AI client.")
+    }
     _client = new OpenAI({
-      apiKey: process.env.LLMBASE_API_KEY || "placeholder",
+      apiKey,
       baseURL: "https://api.llmbase.ai/v1",
       timeout: AI_TIMEOUT_MS,
       maxRetries: 2,
@@ -20,9 +26,9 @@ function getClient(): OpenAI {
   return _client
 }
 
-export const GENERATION_MODEL = process.env.LLMBASE_MODEL_GENERATION ?? "qwen/qwen3.5-35b-a3b"
-export const EVALUATION_MODEL = process.env.LLMBASE_MODEL_EVALUATION ?? "qwen/qwen3.5-35b-a3b"
-export const CONTENT_IMPROVEMENT_MODEL = process.env.LLMBASE_MODEL_CONTENT_IMPROVEMENT ?? "qwen/qwen3.5-122b-a10b"
+export const GENERATION_MODEL = process.env.LLMBASE_MODEL_GENERATION ?? "qwen/qwen3.6-35b-a3b"
+export const EVALUATION_MODEL = process.env.LLMBASE_MODEL_EVALUATION ?? "qwen/qwen3.6-35b-a3b"
+export const CONTENT_IMPROVEMENT_MODEL = process.env.LLMBASE_MODEL_CONTENT_IMPROVEMENT ?? "qwen/qwen3.6-35b-a3b"
 
 export async function chatWithLogging(
   params: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
@@ -48,6 +54,13 @@ export async function chatWithLogging(
       model,
       max_tokens: maxTokens,
       temperature,
+      // Qwen3.x are hybrid reasoning models with thinking ENABLED by default. Left on, they
+      // prepend a verbose "Thinking Process:" chain-of-thought to every response — breaking
+      // JSON parsing, overflowing token budgets (truncation), and triggering retry storms.
+      // Disable it: concise direct output, correct parsing, and far cheaper (no thinking tokens).
+      // Both forms sent for portability: top-level (Qwen Cloud) + chat_template_kwargs (vLLM).
+      enable_thinking: false,
+      chat_template_kwargs: { enable_thinking: false },
     }
 
     if (options?.promptCacheKey) {

@@ -10,7 +10,7 @@ import { safeCompare } from "@/lib/request-utils"
  * after 1 hour, freeing up any held capacity.
  *
  * Secured via CRON_SECRET header verification.
- * Called hourly by Vercel Cron.
+ * Called hourly by Railway Cron.
  */
 export async function GET(req: Request) {
 	// Verify cron secret to prevent unauthorized access
