@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils"
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
+  { href: "/resume-scoring", label: "Resume Scoring" },
   { href: "/pricing", label: "Pricing" },
 ] as const
 

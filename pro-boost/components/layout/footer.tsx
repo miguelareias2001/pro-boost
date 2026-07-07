@@ -15,6 +15,13 @@ const LEGAL_LINKS = [
   { href: "/data-processing-addendum", label: "DPA" },
 ] as const
 
+// Product links — surfaces the high-intent SEO page (was orphaned, passed no PageRank).
+const PRODUCT_LINKS = [
+  { href: "/resume-scoring", label: "Resume Scoring" },
+  { href: "/pricing", label: "Pricing" },
+  { href: "/evaluate", label: "Evaluate Resume" },
+] as const
+
 export function Footer() {
   return (
     <footer className="bg-card/50 border-t border-border">
@@ -48,6 +55,16 @@ export function Footer() {
           {/* Legal Links */}
           <div className="flex flex-col gap-3">
             <nav className="flex flex-wrap gap-x-6 gap-y-2">
+              {PRODUCT_LINKS.map(({ href, label }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className="text-sm font-medium text-foreground/80 hover:text-foreground transition-colors"
+                >
+                  {label}
+                </Link>
+              ))}
+              <span className="hidden md:inline text-muted-foreground/40">·</span>
               {LEGAL_LINKS.map(({ href, label }) => (
                 <Link
                   key={href}

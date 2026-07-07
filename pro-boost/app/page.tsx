@@ -158,6 +158,17 @@ export default function HomePage() {
 							description="Receive an optimized version of your resume with actionable insights to land more interviews."
 						/>
 					</div>
+
+					{/* Deep-dive link to the high-intent SEO page (otherwise orphaned) */}
+					<div className="mt-10 text-center">
+						<Link
+							href="/resume-scoring"
+							className="inline-flex items-center gap-1.5 text-sm font-medium text-purple-600 dark:text-purple-400 hover:underline"
+						>
+							Want to know exactly how we score? See all {CRITERIA_COUNT} criteria explained
+							<ArrowRight className="h-4 w-4" />
+						</Link>
+					</div>
 				</div>
 			</section>
 

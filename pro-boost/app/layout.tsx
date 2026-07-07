@@ -8,10 +8,78 @@ import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
 import { Toaster } from "@/components/ui/sonner"
 
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://pro-boost.app"
+const SITE_NAME = "Pro Boost"
+
 export const metadata: Metadata = {
-  title: "Pro Boost - AI Resume Optimizer",
-  description: "Evaluate and improve your resume with AI",
-  generator: 'Pro Boost v1.0'
+  metadataBase: new URL(APP_URL),
+  title: {
+    default: "Pro Boost — AI Resume Scoring & Optimization",
+    template: `%s · ${SITE_NAME}`,
+  },
+  description:
+    "Pro Boost scores your resume across 12 criteria with AI, then generates an ATS-optimized version. EU-hosted, GDPR-compliant. €1.49 trial.",
+  keywords: [
+    "resume review",
+    "CV optimizer",
+    "ATS resume check",
+    "AI resume scorer",
+    "resume scoring",
+    "job application",
+    "Portugal resume",
+    "currículo",
+    "pontuação de currículo",
+  ],
+  authors: [{ name: SITE_NAME }],
+  creator: SITE_NAME,
+  publisher: SITE_NAME,
+  applicationName: "Pro Boost v1.0",
+  alternates: {
+    canonical: "/",
+    languages: {
+      en: "/",
+      pt: "/pt/pontuacao-curriculo",
+    },
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    alternateLocale: ["pt_PT"],
+    url: APP_URL,
+    siteName: SITE_NAME,
+    title: "Pro Boost — AI Resume Scoring & Optimization",
+    description:
+      "Score your resume across 12 criteria with AI, then get an ATS-optimized version. EU-hosted, GDPR-compliant.",
+    images: [
+      {
+        url: "/og.png",
+        width: 1200,
+        height: 630,
+        alt: "Pro Boost — AI Resume Scoring & Optimization",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Pro Boost — AI Resume Scoring & Optimization",
+    description:
+      "Score your resume across 12 criteria with AI, then get an ATS-optimized version.",
+    images: ["/og.png"],
+  },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.png", type: "image/png", sizes: "512x512" },
+    ],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180" }],
+  },
+  manifest: "/manifest.webmanifest",
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large" },
+  },
+  category: "career",
 }
 
 export default function RootLayout({

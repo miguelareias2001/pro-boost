@@ -48,3 +48,8 @@ Thumbs.db
 # MCP / skills
 .mcp.json
 skills-lock.json
+.opencode/
+
+# Local artifacts (OCR training data, status cache) — not needed in repo
+eng.traineddata
+status-cache.json
