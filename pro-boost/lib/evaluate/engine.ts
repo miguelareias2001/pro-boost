@@ -217,7 +217,6 @@ ${inputs ? `Context: ${inputs}` : ""}`
 
   const result = await chatWithLogging(
     {
-      model: EVALUATION_MODEL,
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         // promptText already embeds the resume under "Resume to evaluate:" — don't
@@ -229,7 +228,7 @@ ${inputs ? `Context: ${inputs}` : ""}`
     // A truncated first attempt (finish_reason=length) is retriable, but the retry
     // must use a LARGER budget — same 6000 cap would re-truncate identically,
     // burning a second full LLM call for a guaranteed failure. Give the retry room.
-    { maxTokens: isRetry ? 9000 : 6000, promptCacheKey: isRetry ? undefined : "pro-boost-resume-eval-v2" },
+    { model: EVALUATION_MODEL, maxTokens: isRetry ? 9000 : 6000, promptCacheKey: isRetry ? undefined : "pro-boost-resume-eval-v2" },
   )
 
   const choice = (result as any).choices[0]

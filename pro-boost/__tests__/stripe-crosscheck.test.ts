@@ -71,7 +71,6 @@ function createMockStripe() {
 import Module from "module"
 const _originalRequire = Module.prototype.require
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 Module.prototype.require = function (id: string): any {
 	if (id === "stripe") {
 		// Return a mock constructor that creates our controllable Stripe instance

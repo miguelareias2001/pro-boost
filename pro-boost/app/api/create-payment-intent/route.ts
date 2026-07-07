@@ -120,7 +120,7 @@ export async function POST(req: NextRequest) {
 
 		// Create Stripe PaymentIntent with credit metadata
 		// NO JWT is minted here — token is minted only after payment is confirmed
-		const paymentIntent = await stripe.paymentIntents.create({
+		const paymentIntent = await stripe!.paymentIntents.create({
 			amount: expectedAmount,
 			currency: "eur",
 			receipt_email: validatedEmail,

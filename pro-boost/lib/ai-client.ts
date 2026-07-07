@@ -31,7 +31,7 @@ export const EVALUATION_MODEL = process.env.LLMBASE_MODEL_EVALUATION ?? "qwen/qw
 export const CONTENT_IMPROVEMENT_MODEL = process.env.LLMBASE_MODEL_CONTENT_IMPROVEMENT ?? "qwen/qwen3.6-35b-a3b"
 
 export async function chatWithLogging(
-  params: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
+  params: Omit<OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming, "model">,
   options?: {
     model?: string
     maxTokens?: number
@@ -49,7 +49,11 @@ export async function chatWithLogging(
   const startTime = Date.now()
 
   try {
-    const requestBody: Record<string, unknown> = {
+    const requestBody: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming & {
+      enable_thinking: boolean
+      chat_template_kwargs: { enable_thinking: boolean }
+      prompt_cache_key?: string
+    } = {
       ...params,
       model,
       max_tokens: maxTokens,
@@ -71,9 +75,7 @@ export async function chatWithLogging(
       requestBody.response_format = options.responseFormat
     }
 
-    const result = await getClient().chat.completions.create(
-      requestBody as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming
-    )
+    const result = await getClient().chat.completions.create(requestBody)
 
     const durationMs = Date.now() - startTime
     logInfo("[ai]", "AI response received", {

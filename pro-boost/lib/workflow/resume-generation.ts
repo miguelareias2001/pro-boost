@@ -915,7 +915,7 @@ function validateContentMatchesSource(
   const htmlLower = html.toLowerCase()
 
   // Extract name from HTML (likely in <h1> or at the start)
-  const h1Match = html.match(/<h1[^>]*>(.*?)<\/h1>/is)
+  const h1Match = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)
   const extractedName = h1Match ? h1Match[1].replace(/<[^>]+>/g, "").trim() : ""
 
   // Check if the name from formData appears in the generated output

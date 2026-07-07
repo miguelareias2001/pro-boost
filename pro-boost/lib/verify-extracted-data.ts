@@ -165,7 +165,7 @@ export function verifyExtractedData(
   }
 
   // Verify companies in experience
-  const experience = (extractedData.experience || formData.experience) as Array<{ company?: string }> | undefined
+  const experience = (extractedData.experience || formData?.experience) as Array<{ company?: string }> | undefined
   if (Array.isArray(experience)) {
     for (const exp of experience) {
       if (exp.company && typeof exp.company === "string") {
@@ -183,7 +183,7 @@ export function verifyExtractedData(
   }
 
   // Verify schools in education
-  const education = (extractedData.education || formData.education) as Array<{ school?: string }> | undefined
+  const education = (extractedData.education || formData?.education) as Array<{ school?: string }> | undefined
   if (Array.isArray(education)) {
     for (const edu of education) {
       if (edu.school && typeof edu.school === "string") {

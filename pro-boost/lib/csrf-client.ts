@@ -23,7 +23,7 @@ export function useCsrfToken() {
       try {
         const res = await fetch("/api/csrf-token")
         if (!res.ok) {
-          logError("[csrf-client]", "Failed to fetch CSRF token", err)
+          logError("[csrf-client]", "Failed to fetch CSRF token", new Error(`HTTP ${res.status}`))
           return
         }
         const data = await res.json()

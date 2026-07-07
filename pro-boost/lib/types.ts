@@ -50,6 +50,16 @@ export interface GenerateDocumentRequest {
   photoDataUri?: string
 }
 
+export interface GeneratedFile {
+  id: string
+  type: DocumentType
+  variation: 1
+  filename: string
+  content: string
+  format: "pdf"
+  size: string
+}
+
 export interface GenerateDocumentResponse {
   content: string
   type: DocumentType
