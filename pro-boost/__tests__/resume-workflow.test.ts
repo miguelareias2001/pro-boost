@@ -66,6 +66,8 @@ describe("resume improvement workflow", () => {
     const result = await runResumeImprovementWorkflow({
       formData,
       evaluationContext,
+      targetScore: 88,
+      maxIterations: 3,
       dependencies: {
         evaluate: async (resumeText) => {
           evaluateCalls.push(resumeText)
@@ -94,6 +96,7 @@ describe("resume improvement workflow", () => {
     const result = await runResumeImprovementWorkflow({
       formData,
       evaluationContext: context,
+      targetScore: 85,
       maxIterations: 3,
       dependencies: {
         evaluate: async () => makeEvaluation(80, "score-80"),
@@ -112,6 +115,8 @@ describe("resume improvement workflow", () => {
       improvementScores: [82, 88, 95],
       readinessLevels: ["good", "good", "excellent"],
       summaries: ["initial", "middle", "target"],
+      targetScore: 88,
+      maxIterations: 3,
     })
 
     assert.strictEqual(plan.reachedTarget, true)

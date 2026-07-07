@@ -38,6 +38,11 @@ describe("XSS Regression Tests", () => {
     assert.ok(!result.includes("data:"), `data: scheme should be blocked, got: ${result}`)
   })
 
+  it("allows data: URI on img src (inline images)", () => {
+    const result = sanitize('<img src="data:image/png;base64,iVBORw0KGgo=" alt="photo">')
+    assert.ok(result.includes("data:image/png"), `data: on img should be allowed, got: ${result}`)
+  })
+
   it("strips script tag and its content", () => {
     const result = sanitize('<script>alert("xss")</script><p>Hello</p>')
     assert.ok(!result.includes("<script"), `script tag should be stripped, got: ${result}`)
@@ -184,5 +189,43 @@ describe("XSS Regression Tests", () => {
     const result = sanitize('<div style="list-style:url(\'http://evil.com/track\')">test</div>')
     assert.ok(!result.includes("url("), `url() should be stripped, got: ${result}`)
     assert.ok(!result.includes("evil.com"), `external domain should be stripped, got: ${result}`)
+  })
+
+  // --- M1 regression: CSS escape / comment bypass of url() stripping ---
+
+  it("strips url() obfuscated with CSS unicode escape (exfiltration bypass)", () => {
+    // url\28https://evil/exfil\29 — \28=( \29=)
+    const result = sanitize('<div style="background:url\\28https://evil.com/exfil\\29">test</div>')
+    assert.ok(!result.includes("evil.com"), `unicode-escaped url() target should be stripped, got: ${result}`)
+    assert.ok(!/url\s*\(/i.test(result), `url( should not survive escaping, got: ${result}`)
+  })
+
+  it("strips url() obfuscated with CSS comments (token splitting)", () => {
+    const result = sanitize('<div style="background:url/**/(https://evil.com/track)">test</div>')
+    assert.ok(!result.includes("evil.com"), `comment-split url() target should be stripped, got: ${result}`)
+  })
+
+  it("strips legacy expression() in style attribute", () => {
+    const result = sanitize('<div style="width:expression(alert(1))">test</div>')
+    assert.ok(!result.includes("expression("), `expression() should be stripped, got: ${result}`)
+  })
+
+  // --- M3 regression: data: URI restricted to base64 images on img ---
+
+  it("drops non-image data: URI on img (blocks data:text/html)", () => {
+    const result = sanitize('<img src="data:text/html,<script>alert(1)</script>" alt="x">')
+    assert.ok(!result.includes("data:text/html"), `data:text/html on img should be dropped, got: ${result}`)
+  })
+
+  it("drops SVG data: URI on img (blocks script-bearing SVG)", () => {
+    const result = sanitize('<img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" alt="x">')
+    assert.ok(!/data:image\/svg/i.test(result), `svg data: URI on img should be dropped, got: ${result}`)
+  })
+
+  it("preserves allowed base64 image data: URIs on img (jpeg/png/webp/gif)", () => {
+    const png = sanitize('<img src="data:image/png;base64,iVBORw0KGgo=" alt="x">')
+    assert.ok(png.includes("data:image/png"), `png data: URI should be preserved, got: ${png}`)
+    const jpeg = sanitize('<img src="data:image/jpeg;base64,/9j/4AAQ=" alt="x">')
+    assert.ok(jpeg.includes("data:image/jpeg"), `jpeg data: URI should be preserved, got: ${jpeg}`)
   })
 })

@@ -1,0 +1,186 @@
+/**
+ * Shared templates, language utilities, and criterion mappings
+ * used by both resume-generation.ts and content-improver.ts.
+ *
+ * Single source of truth — import from here, do NOT duplicate.
+ */
+
+// ─── Language utilities ────────────────────────────────────────────
+
+const LANGUAGE_NAMES: Record<string, string> = {
+  pt: "Portuguese",
+  es: "Spanish",
+  fr: "French",
+  de: "German",
+  en: "English",
+}
+
+/** Human-readable language name from code. Defaults to "English". */
+export function getLanguageName(code: string): string {
+  return LANGUAGE_NAMES[code] ?? "English"
+}
+
+/** Language detection keyword lists for resume text scanning.
+ *  Each language has keywords strongly correlated with resume-specific vocabulary. */
+const LANGUAGE_KEYWORDS: Record<string, string[]> = {
+  pt: ["experiência", "formação", "competências", "profissional", "trabalho", "educação", "resumo", "habilidades"],
+  es: ["experiencia", "formación", "competencias", "profesional", "trabajo", "educación", "resumen", "habilidades"],
+  fr: ["expérience", "formation", "compétences", "professionnel", "travail", "éducation", "résumé"],
+  de: ["erfahrung", "bildung", "kenntnisse", "berufserfahrung", "zusammenfassung", "fähigkeiten"],
+}
+
+/** Detected language code type. */
+export type DetectedLanguage = "pt" | "en" | "es" | "fr" | "de"
+
+/** Detect language from resume text using weighted keyword scoring.
+ *  Header (first 500 chars) counts 1×, body (remainder) counts 0.3×.
+ *  Handles mixed-language resumes where contact info is in English
+ *  but experience is in another language. Returns "en" as default. */
+export function detectLanguage(text: string): DetectedLanguage {
+  const lower = text.toLowerCase()
+  const header = lower.slice(0, 500)
+  const body = lower.slice(500)
+
+  const scoreRegion = (words: string[], region: string, weight: number) =>
+    words.reduce((acc, w) => acc + (region.includes(w) ? weight : 0), 0)
+
+  const scores: Record<string, number> = {}
+  for (const lang of Object.keys(LANGUAGE_KEYWORDS)) {
+    scores[lang] = scoreRegion(LANGUAGE_KEYWORDS[lang], header, 1) + scoreRegion(LANGUAGE_KEYWORDS[lang], body, 0.3)
+  }
+  const best = Object.entries(scores).sort(([, a], [, b]) => b - a)[0]
+  return best[1] >= 2 ? best[0] as DetectedLanguage : "en"
+}
+
+const SECTION_HEADINGS: Record<string, string> = {
+  pt: '"Resumo Profissional", "Experiência", "Formação", "Competências"',
+  es: '"Resumen Profesional", "Experiencia", "Educación", "Habilidades"',
+  fr: '"Résumé Professionnel", "Expérience", "Formation", "Compétences"',
+  de: '"Professionelle Zusammenfassung", "Berufserfahrung", "Bildung", "Fähigkeiten"',
+  en: '"Professional Summary", "Experience", "Education", "Skills"',
+}
+
+/** Localised section-heading list for prompts. Defaults to English. */
+export function getSectionHeadings(code: string): string {
+  return SECTION_HEADINGS[code] ?? SECTION_HEADINGS.en
+}
+
+// ─── Style extraction utilities ────────────────────────────────────
+
+/** Known style names for resume generation. */
+export const VALID_STYLE_NAMES = ["modern", "classic", "creative", "minimal", "corporate", "vibrant"] as const
+
+/** Regex to extract resume style from HTML comment. Single source of truth. */
+const STYLE_COMMENT_REGEX = /<!--\s*resume-style:\s*(\w+)\s*-->/i
+
+/** Stricter regex that only matches known style names. */
+const STRICT_STYLE_COMMENT_REGEX = /<!--\s*resume-style:\s*(modern|classic|creative|minimal|corporate|vibrant)\s*-->/i
+
+/** Extracts the resume style name from an HTML comment (e.g. <!-- resume-style: modern -->).
+ *  Normalizes to lowercase and validates against known style names.
+ *  Returns undefined if no style comment is found or the style name is invalid. */
+export function extractStyleFromHtml(html: string): string | undefined {
+  const match = html.match(STYLE_COMMENT_REGEX)
+  if (!match) return undefined
+  const normalized = match[1].toLowerCase()
+  return VALID_STYLE_NAMES.includes(normalized as typeof VALID_STYLE_NAMES[number])
+    ? normalized
+    : undefined
+}
+
+/** Checks whether the HTML contains a valid style comment with a known style name. */
+export function hasValidStyleComment(html: string): boolean {
+  return STRICT_STYLE_COMMENT_REGEX.test(html)
+}
+
+/** Result of format metadata detection — both the metadata string and extracted style. */
+export interface FormatMetadataResult {
+  metadata: string
+  style: string | undefined
+}
+
+/** Detects structural properties from generated HTML and extracts the style name.
+ *  Returns both in a single pass to avoid parsing the same HTML twice. */
+export function detectFormatMetadata(html: string): FormatMetadataResult {
+  const isSingleColumn = !/<table[\s>]/i.test(html) && !/col(?:span|group)/i.test(html)
+  const hasWebSafeFont = /Arial|Helvetica|Georgia|Calibri|Times New Roman|Verdana/i.test(html)
+  const fontMatch = html.match(/font-family:\s*([^;"}]+)/i)
+  const font = fontMatch ? fontMatch[1].trim().split(",")[0].trim().replace(/['"]/g, "") : "sans-serif"
+
+  const sectionHeadings: string[] = []
+  const headingRegex = /<h[1-6][^>]*>([^<]+)<\/h[1-6]>/gi
+  let headingMatch: RegExpExecArray | null
+  while ((headingMatch = headingRegex.exec(html)) !== null) {
+    sectionHeadings.push(headingMatch[1].trim())
+  }
+
+  const hasDateRange = /(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{4}\s*[-–—]\s*(Present|\d{4})/i.test(html)
+  const hasBulletPoints = /<li[\s>]/i.test(html)
+  const hasContactInfo = /@|tel|linkedin|github/i.test(html)
+  // Detect if contact info is in a header/banner element (acceptable placement)
+  const contactInHeader = /<header[^>]*>[\s\S]*?(@|tel:|linkedin|github)[\s\S]*?<\/header>/i.test(html)
+    || /<div[^>]*(?:header|banner|top-bar|contact-bar)[^>]*>[\s\S]*?(@|tel:|linkedin|github)[\s\S]*?<\/div>/i.test(html)
+    || /<div[^>]*style="[^"]*background[^"]*"[\s\S]*?(@|tel:|linkedin|github)[\s\S]*?<\/div>/i.test(html)
+  const style = extractStyleFromHtml(html)
+
+  let contactStatus: string
+  if (!hasContactInfo) {
+    contactStatus = "Missing or in header/footer"
+  } else if (contactInHeader) {
+    contactStatus = "Present in styled header/banner (acceptable — visually prominent, not merged with body content)"
+  } else {
+    contactStatus = "Present in body"
+  }
+
+  const metadata = [
+    "=== RESUME FORMAT METADATA ===",
+    `LAYOUT: ${isSingleColumn ? "Single-column, no tables/graphics" : "Multi-column or table-based"}`,
+    `FONT: ${hasWebSafeFont ? `Web-safe (${font})` : `Non-standard (${font})`}`,
+    `SECTIONS: ${sectionHeadings.length > 0 ? sectionHeadings.join(", ") : "Standard"}`,
+    `DATE_FORMAT: ${hasDateRange ? "MMM YYYY - Present / MMM YYYY" : "Free-form"}`,
+    `BULLETS: ${hasBulletPoints ? "Proper <li> bullets" : "Plain text or missing"}`,
+    `CONTACT: ${contactStatus}`,
+    `STYLE: ${style ?? "unknown"}`,
+    "=== END FORMAT METADATA ===",
+  ].join("\n")
+
+  return { metadata, style }
+}
+
+// ─── Criterion fix templates ───────────────────────────────────────
+
+/**
+ * Per-criterion action templates used in evaluation→generation feedback loop.
+ * resume-generation.ts version (more detailed) is the canonical superset.
+ */
+export const CRITERION_FIX_TEMPLATES: Record<string, string> = {
+  keyword_alignment: "Extract exact terminology from job description. Place keywords in achievement context (not lists). Add hard skills, soft skills, and industry terminology. Use full certification names.",
+  skills_evidence: "Every skill in Skills section must be proven in Experience bullets. Aim for 60% hard/40% soft skills. Remove unproven skills. Add proficiency level context.",
+  quantification_metrics: "Add specific numbers, percentages, or scale indicators to bullets that currently lack them. Use ONLY numbers present in the source data — do not invent figures.",
+  ats_parsing: "Ensure single-column layout. Use standard section headings. Web-safe fonts only (Arial, Calibri, Georgia). No tables/graphics. Contact info in body, not headers/footers.",
+  format_readability: "Set line-height to 1.35, normalize all bullet symbols to plain dashes or dots, ensure consistent font-size hierarchy throughout. 1 page for 0-7 years experience, 2 pages for 8+ years.",
+  achievement_language: "Rewrite duty-language bullets as: [strong verb] + [what you did] + [measurable result]. Every bullet must start with a power verb (Led, Drove, Built, Cut, Grew, etc.).",
+  role_relevance: "Tailor Professional Summary to target role. Prioritize relevant experience. Address job requirements explicitly. Remove minimally relevant content.",
+  professional_brand: "Rewrite the Professional Summary to lead with the candidate's specific value proposition for the target role in the first sentence. Use specific professional title/identity.",
+  education_credentials: "Prominently display degrees with graduation year. List certifications with dates. Add relevant honors. Include professional development courses.",
+  ai_literacy: "Highlight AI tools (ChatGPT, Copilot, etc.) with specific productivity gains. Emphasize automation/scripting experience. Showcase modern tech stack (cloud, CI/CD, containers).",
+  consistency_detail: "Check throughout: past tense for previous roles, present tense only for current role. Every bullet ends with a period. No em-dashes or en-dashes. Consistent date formats.",
+  brevity_impact: "Trim the Professional Summary to 2 sentences. Condense older role bullets to 1 line each. Remove low-impact content. Every word must earn its place.",
+}
+
+// ─── Shared criteria weights ───────────────────────────────────────
+
+export const CRITERIA_WEIGHTS: Record<string, number> = {
+  keyword_alignment: 18,
+  skills_evidence: 15,
+  quantification_metrics: 14,
+  ats_parsing: 12,
+  format_readability: 10,
+  achievement_language: 9,
+  role_relevance: 8,
+  professional_brand: 6,
+  education_credentials: 4,
+  ai_literacy: 2,
+  consistency_detail: 1,
+  brevity_impact: 1,
+}
