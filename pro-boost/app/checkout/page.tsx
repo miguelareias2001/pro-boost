@@ -221,9 +221,44 @@ function CardPaymentForm(props: {
 			})
 
 			if (paymentResult.error) {
-				const msg = paymentResult.error.message || "Payment failed."
+				// Map common decline codes to clearer, actionable copy. Stripe's
+				// default message is acceptable but generic; the decline_code lets
+				// us tell the user *what to do* (try another card, contact bank).
+				const declineCode = paymentResult.error.decline_code
+				const DECLINE_HINTS: Record<string, string> = {
+					insufficient_funds: "Your card was declined for insufficient funds. Please try another card.",
+					generic_decline: "Your card was declined. Please try a different card or contact your bank.",
+					card_declined: "Your card was declined. Please try a different card or contact your bank.",
+					expired_card: "Your card has expired. Please use a different card.",
+					incorrect_cvc: "The security code (CVC) is incorrect. Please check and try again.",
+					processing_error: "An error occurred while processing your card. Please try again.",
+					authentication_required: "Your bank requires additional authentication. Please complete the 3-D Secure prompt and try again.",
+					do_not_honor: "Your bank declined the payment. Please contact your bank or try another card.",
+					transaction_not_allowed: "This transaction isn't allowed on your card. Please try another card.",
+				}
+				const msg = (declineCode && DECLINE_HINTS[declineCode])
+					|| paymentResult.error.message
+					|| "Payment failed. Please try a different card."
 				setError(msg)
 				toast.error("Payment failed", { description: msg })
+				setLoading(false)
+				return
+			}
+
+			// Handle non-succeeded statuses explicitly so the customer is never
+			// left on a stuck "Processing…" spinner with no feedback.
+			const piStatus = paymentResult.paymentIntent?.status
+			if (piStatus && piStatus !== "succeeded") {
+				const STATUS_MESSAGES: Record<string, string> = {
+					requires_payment_method: "Your payment didn't go through. Please check your card details or try another card.",
+					requires_action: "Additional authentication is required. Please complete the verification prompt and try again.",
+					processing: "Your payment is still processing. Please wait a moment and check your credit balance before trying again.",
+					canceled: "The payment was canceled. Please try again when you're ready.",
+				}
+				const msg = STATUS_MESSAGES[piStatus]
+					|| `Payment status: ${piStatus}. If your credits don't appear shortly, use the recovery feature with your Payment ID: ${paymentResult.paymentIntent?.id ?? "unknown"}`
+				setError(msg)
+				toast.error("Payment incomplete", { description: msg })
 				setLoading(false)
 				return
 			}
