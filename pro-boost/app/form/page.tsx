@@ -12,6 +12,7 @@ import { Separator } from "@/components/ui/separator"
 import { ArrowRight, ArrowLeft, Plus, X, CheckCircle2, ImagePlus } from "lucide-react"
 import { toast } from "sonner"
 import type { ExtractedResumeData, ExtractedExperienceEntry, ExtractedEducationEntry } from "@/lib/types"
+import { StylePicker, type StylePresetId } from "@/components/style-picker"
 
 export default function FormPage() {
   const router = useRouter()
@@ -351,6 +352,23 @@ export default function FormPage() {
                   <Plus className="h-4 w-4" />
                 </Button>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Resume Style — template preset picker */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">Resume Style</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground mb-3">
+                Pick a template — this shapes the look of your generated resume. You can leave it
+                unset and the AI will choose based on your field.
+              </p>
+              <StylePicker
+                value={data.preferredStyle}
+                onChange={(style: StylePresetId) => update({ preferredStyle: style })}
+              />
             </CardContent>
           </Card>
 

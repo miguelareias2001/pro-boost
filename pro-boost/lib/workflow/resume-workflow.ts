@@ -81,6 +81,8 @@ export interface RunResumeWorkflowInput {
   maxIterations?: number
   language?: string
   photoDataUri?: string
+  /** User-selected template preset (modern|classic|minimal|corporate|vibrant) */
+  preferredStyle?: string
   dependencies?: Partial<ResumeWorkflowDependencies>
 }
 
@@ -91,6 +93,7 @@ export async function runResumeImprovementWorkflow({
   maxIterations = RESUME_IMPROVEMENT_MAX_ITERATIONS,
   language,
   photoDataUri,
+  preferredStyle,
   dependencies,
 }: RunResumeWorkflowInput): Promise<ResumeWorkflowResponse> {
   const sourceResumeText = evaluationContext.sourceResumeText?.trim()
@@ -127,7 +130,10 @@ export async function runResumeImprovementWorkflow({
   let currentResumeText = sourceResumeText
   let currentContext = evaluationContext
   let currentFormatMetadata: string | undefined = undefined
-  let currentStyle: string | undefined = undefined
+  // Seed with the user's template choice (modern|classic|minimal|corporate|vibrant).
+  // Without this, the first generation falls back to the model's default style
+  // and the user-selected preset is ignored until a later iteration.
+  let currentStyle: string | undefined = preferredStyle
   let bestScore = -1
   let bestIteration = 0
   let bestHtml = ""

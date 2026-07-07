@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
-import type { GenerateDocumentRequest } from "@/lib/types"
+import type { GenerateDocumentRequest, EnhancedEvaluateResumeResponse } from "@/lib/types"
 import { verifyCreditToken } from "@/lib/credits"
 import { getStripeCreditsUsed } from "@/lib/stripe-credits"
 import { handleApiError } from "@/lib/errors"
@@ -9,6 +9,8 @@ import { runResumeImprovementWorkflow } from "@/lib/workflow/resume-workflow"
 import { RESUME_IMPROVEMENT_FAST_PATH_THRESHOLD } from "@/lib/workflow/resume-improvement"
 import { improveResumeContent } from "@/lib/workflow/content-improver"
 import { generateResumeHtml } from "@/lib/workflow/resume-generation"
+import { evaluateResumeText } from "@/lib/evaluate/engine"
+import { extractTextContent } from "@/lib/validate-html"
 import { logInfo, logWarn } from "@/lib/logger"
 import { extractCreditToken, checkRateLimit, RATE_LIMITS } from "@/lib/request-utils"
 
@@ -103,8 +105,34 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
             logWarn("[generate]", "Content improvement failed in fast-path", { error: err instanceof Error ? err.message : String(err) })
             return undefined
           })
-          const content = await generateResumeHtml({ formData, evaluationContext, iteration: 0, maxIterations: 1, language, improvedContent: improvedContent ?? undefined, photoDataUri })
-          return NextResponse.json({ content, type: "resume", variation: 1 }, { headers: { "X-AI-Generated": "true" } })
+          const content = await generateResumeHtml({ formData, evaluationContext, iteration: 0, maxIterations: 1, language, improvedContent: improvedContent ?? undefined, preferredStyle: formData.preferredStyle, photoDataUri })
+
+          // Fast-path users (score ≥75) were missing the "money shot" score card
+          // that iterative users see. Run one try/catch evaluation on the generated
+          // content so we can show before → after. Wrapped so a scoring failure
+          // never blocks a successfully generated resume.
+          let finalEvaluation: EnhancedEvaluateResumeResponse | undefined
+          try {
+            const generatedText = extractTextContent(content)
+            if (generatedText && generatedText.length >= 100) {
+              const evalResult = await evaluateResumeText({
+                resumeText: generatedText,
+                targetRole: evaluationContext.targetRole,
+                seniority: evaluationContext.seniority as "junior" | "mid" | "senior" | "lead" | undefined,
+                jobDescription: evaluationContext.jobDescription,
+              })
+              finalEvaluation = evalResult.response
+              logInfo("[generate]", "Fast-path final evaluation attached", {
+                initialScore, finalScore: finalEvaluation.overallScore,
+              })
+            }
+          } catch (evalError) {
+            logWarn("[generate]", "Fast-path final evaluation failed (non-fatal)", {
+              error: evalError instanceof Error ? evalError.message : String(evalError),
+            })
+          }
+
+          return NextResponse.json({ content, type: "resume", variation: 1, finalEvaluation }, { headers: { "X-AI-Generated": "true" } })
         } catch (fastGenError) {
           return handleApiError(fastGenError, "Fast-path generation")
         }
@@ -116,6 +144,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           formData,
           evaluationContext,
           language,
+          preferredStyle: formData.preferredStyle,
           photoDataUri,
         })
 
@@ -133,6 +162,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       iteration: 0,
       maxIterations: 1,
       language,
+      preferredStyle: formData.preferredStyle,
       photoDataUri,
     })
 
