@@ -95,6 +95,56 @@ function log(
  */
 export function logError(ctx: string, msg: string, err?: unknown): void {
   log("error", ctx, msg, err instanceof Error ? { message: err.message, stack: err.stack } : err);
+  // Fire a webhook on error spikes (Discord/BetterStack). Rate-limited to max
+  // 1 per 5 min per context so a runaway error loop doesn't spam. Fire-and-forget
+  // (never awaited) so error handling stays fast.
+  void notifyErrorWebhook(ctx, msg, err);
+}
+
+/**
+ * Dispatch an error to ERROR_WEBHOOK_URL (Discord/BetterStack) at most once per
+ * 5 minutes per context. No-op if the env var is unset. KV setnxex enforces the
+ * cooldown; in-memory fallback applies when KV is down.
+ */
+const WEBHOOK_COOLDOWN_SEC = 300
+async function notifyErrorWebhook(ctx: string, msg: string, err?: unknown): Promise<void> {
+  const url = process.env.ERROR_WEBHOOK_URL
+  if (!url || !isProduction()) return
+
+  try {
+    // Lazy import to avoid a circular dependency (kv.ts imports this module).
+    const { persistentKv } = await import("./kv")
+    const allowed = await persistentKv.setnxex(
+      `errwebhook:${ctx}`,
+      "1",
+      WEBHOOK_COOLDOWN_SEC,
+    )
+    if (!allowed) return // cooldown active — drop this one
+
+    const payload = {
+      // Discord-compatible webhook payload shape (also fine for BetterStack/Slack via transform).
+      content: `🚨 **Pro Boost error** [${ctx}]`,
+      embeds: [
+        {
+          title: msg.slice(0, 256),
+          description: err instanceof Error ? `${err.message}\n\`\`\`${(err.stack ?? "").slice(0, 1500)}` : undefined,
+          color: 0xff0000,
+          timestamp: formatTime(),
+          footer: { text: `ctx: ${ctx}` },
+        },
+      ],
+    }
+
+    await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      // Don't let a slow webhook hang the serverless call.
+      signal: AbortSignal.timeout(4000),
+    })
+  } catch {
+    // Webhook failures must never break the request — swallow silently.
+  }
 }
 
 export function logWarn(ctx: string, msg: string, data?: unknown): void {

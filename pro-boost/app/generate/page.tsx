@@ -169,6 +169,12 @@ export default function GeneratePage() {
 	const [isGenerating, setIsGenerating] = useState(false)
 	const [cancelledRef] = useState(false)
 	const abortControllerRef = useRef<AbortController | null>(null)
+	// Why the in-flight request was aborted — "user" (cancel button) vs
+	// "timeout" (295s guard). Lets us show the right message on AbortError.
+	const abortReasonRef = useRef<"user" | "timeout" | null>(null)
+	// Container for the resume preview — measured so the 794px A4 iframe scales
+	// to fit on mobile (was hidden entirely below the sm breakpoint).
+	const previewContainerRef = useRef<HTMLDivElement | null>(null)
 	const [previewFile, setPreviewFile] = useState<GeneratedFile | null>(null)
 	const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null)
 	const [creditsRemaining, setCreditsRemaining] = useState<number | null>(null)
@@ -282,6 +288,16 @@ export default function GeneratePage() {
 
 		const controller = new AbortController()
 		abortControllerRef.current = controller
+		abortReasonRef.current = null
+
+		// Auto-timeout guard. The iterative workflow can chain multiple AI calls
+		// near the 300s serverless cap; without this a paid user sits on
+		// "Refining…" forever. 295s < 300s server cap so the client aborts first
+		// and we can show a retry instead of a silent hang.
+		const timeoutId = setTimeout(() => {
+			abortReasonRef.current = "timeout"
+			controller.abort()
+		}, 295_000)
 
 		try {
 			const response = await fetch("/api/generate-document", {
@@ -348,6 +364,14 @@ export default function GeneratePage() {
 			await delay(300)
 		} catch (err) {
 			if (controller.signal.aborted) {
+				// Distinguish auto-timeout from an explicit user cancel.
+				if (abortReasonRef.current === "timeout") {
+					const msg = "Generation is taking longer than expected. Please try again — your credit was not consumed for the failed attempt."
+					setError(msg)
+					setGenerationStage("ready")
+					toast.error("Generation timed out", { description: "Taking longer than expected — retry?" })
+				}
+				// user-initiated cancel: handleCancelGeneration already reset state
 				setIsGenerating(false)
 				return
 			}
@@ -355,6 +379,8 @@ export default function GeneratePage() {
 			setError(errMsg)
 			toast.error("Generation failed", { description: errMsg })
 			setProgress(100)
+		} finally {
+			clearTimeout(timeoutId)
 		}
 
 		if (!controller.signal.aborted) {
@@ -373,6 +399,24 @@ export default function GeneratePage() {
 		}
 	}, [formData, csrfToken, startGeneration])
 
+	// Scale the A4 preview (794px wide) to fit the dialog on any screen.
+	// Math.min(0.55, containerWidth/794) keeps it crisp on desktop and readable
+	// on mobile, where the preview was previously hidden entirely.
+	useEffect(() => {
+		const el = previewContainerRef.current
+		if (!el || !previewFile) return
+
+		const update = () => {
+			const scale = Math.min(0.55, Math.max(0.2, el.clientWidth / 794))
+			el.style.setProperty("--preview-scale", String(scale))
+		}
+		update()
+
+		const ro = new ResizeObserver(update)
+		ro.observe(el)
+		return () => ro.disconnect()
+	}, [previewFile])
+
 	const handleStartGeneration = () => {
 		if (generationStartedRef.current) return
 		generationStartedRef.current = true
@@ -380,6 +424,7 @@ export default function GeneratePage() {
 	}
 
 	const handleCancelGeneration = () => {
+		abortReasonRef.current = "user"
 		if (abortControllerRef.current) {
 			abortControllerRef.current.abort()
 		}
@@ -653,7 +698,7 @@ export default function GeneratePage() {
 											onClick={() => setPreviewFile(file)}
 											variant="outline"
 											size="sm"
-											className="hidden sm:flex flex-1"
+											className="flex flex-1"
 										>
 											Preview
 										</Button>
@@ -738,7 +783,10 @@ export default function GeneratePage() {
 								Resume Preview
 							</DialogTitle>
 						</DialogHeader>
-						<div className="flex-1 px-6 py-2 overflow-hidden flex items-start justify-center">
+						<div
+						ref={previewContainerRef}
+						className="flex-1 max-w-full px-6 py-2 overflow-auto flex items-start justify-center"
+					>
 							{previewFile && (
 								<div
 									className="relative bg-white shadow-lg"
