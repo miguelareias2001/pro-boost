@@ -104,12 +104,12 @@ ${ctx.missingKeywords.slice(0, 8).map((kw, i) => {
   let examplesBlock = ""
   if (needsQuantification || needsActionVerbs) {
     examplesBlock = `
-REWRITE PATTERNS (follow these transformation styles):
-${needsActionVerbs ? `- "Responsible for managing the sales team" → "Directed 12-person sales team; implemented CRM tracking that increased close rate by 23%."
-- "Worked on improving website performance" → "Optimized core web vitals; cut LCP from 4.2s to 1.1s, boosting organic traffic 40%."` : ""}
-${needsQuantification ? `- "Improved customer satisfaction" → "Raised CSAT score from 72% to 91% through automated feedback routing."
-- "Managed multiple projects" → "Coordinated 6 concurrent projects across 3 teams, delivering all within SLA."
-- "Used AI tools for productivity" → "Leveraged ChatGPT to generate unit tests, achieving 85% coverage in 2 weeks."` : ""}
+REWRITE PATTERNS (illustrative structure — the numbers MUST come from the source resume, never invented):
+${needsActionVerbs ? `- "Responsible for managing the sales team" → "Directed [source-stated team size] sales team; [source-stated outcome]."
+- "Worked on improving website performance" → "Optimized [source-stated system]; [source-stated measurable gain]."` : ""}
+${needsQuantification ? `- "Improved customer satisfaction" → "[Source-stated metric] through [source-stated action]."
+- "Managed multiple projects" → "Coordinated [source-stated count] projects [source-stated result]."` : ""}
+IMPORTANT: The brackets above are placeholders. Only fill them with numbers/facts that literally appear in the source resume. If a metric is not in the source, omit it — do NOT invent one to fill the slot.
 `
   }
 
@@ -151,12 +151,13 @@ Candidate form data:
 - Skills: ${(input.formData.skills || []).join(", ")}
 
 === CRITICAL RULES ===
-1. Use ONLY facts from the source data. Where specific metrics are absent, use qualified ranges clearly marked as estimates (e.g., "5+ years", "team of 3-5") — NEVER fabricate exact numbers, companies, or achievements.
-2. Rewrite bullets using strong action verbs: Led, Drove, Built, Cut, Grew, Optimized, Launched, Delivered.
-3. Every experience bullet should follow: [Action verb] + [What] + [Quantified result].
-4. Keep the professional summary to 2-3 punchy sentences.
-5. Maintain correct tense: past for previous roles, present for current.
-6. Skills should be 6-8 items, prioritizing those mentioned in the job description.
+1. Use ONLY facts from the source data. NEVER fabricate exact numbers, companies, achievements, or experience claims. Do NOT use "qualified ranges" as cover to invent figures — if a metric is not in the source, omit it entirely.
+2. PROFESSIONAL SUMMARY MUST BE GROUNDED: build it ONLY from the candidate's actual role, skills, and qualifications as they appear in the source resume. Never invent metrics, achievements, team sizes, revenue, user counts, or years of experience the source does not state. Tightening phrasing is allowed; adding new facts is not.
+3. Rewrite bullets using strong action verbs: Led, Drove, Built, Cut, Grew, Optimized, Launched, Delivered.
+4. Every experience bullet should follow: [Action verb] + [What] + [Quantified result] — but the quantified result MUST come from the source; omit the number if absent.
+5. Keep the professional summary to 2-3 punchy sentences.
+6. Maintain correct tense: past for previous roles, present for current.
+7. Skills should be 6-8 items, prioritizing those mentioned in the job description.
 
 OUTPUT: Valid JSON only. No markdown, no code blocks, no explanation.
 {

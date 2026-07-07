@@ -533,13 +533,12 @@ DENSITY (HARD CAPS):
 - Total Experience bullets across all roles: ≤ 12.
 - Bullets per role: most recent 3-4, second 2-3, third 1-2, older roles 1 line title-only.
 
-SUMMARY EXCELLENCE (MANDATORY — rewrite generic summaries):
-- Professional Summary MUST be punchy and benefit-focused, not generic.
+SUMMARY GROUNDING (MANDATORY — NO FABRICATION):
+- The Professional Summary MUST be built ONLY from facts explicitly present in the ORIGINAL RESUME TEXT above: the candidate's actual role/title, years of experience (only if stated), skills, and qualifications that appear in the source.
+- FORBIDDEN: inventing metrics, achievements, team sizes, revenue, user counts, or any number/detail not literally in the source text. Do NOT invent a years-of-experience figure if the source does not state one.
 - FORBIDDEN generic openings: "I am a...", "Looking for...", "Passionate about...", "Hardworking professional...", "Dedicated..."
-- PREFERRED structure: [Years] + [Role/Specialty] + [Key achievement/skill] + [What you bring]
-  Example: "Senior Software Engineer with 8+ years building scalable systems. Led teams that shipped products serving 10M+ users. Expert in distributed systems, cloud architecture, and developer productivity."
-  Example: "Marketing Manager (5+ years) specializing in B2B SaaS. Built campaigns that generated $2.5M pipeline. Strong in SEO, content strategy, and marketing automation."
-- If the source summary is generic, REWRITE it using extracted experience data to make it specific and achievement-focused.
+- You MAY tighten phrasing, fix grammar, reorder, and make the source's own facts punchier — but you may NOT add new facts. If the source summary is thin, keep it short and truthful rather than padding it with invention.
+- If unsure whether a fact is in the source, omit it.
 
 VISUAL HIERARCHY (MANDATORY):
 - ALWAYS include separator lines between major sections using the SEPARATOR pattern from your chosen style's template.
@@ -666,13 +665,13 @@ Your ONLY job is to RESERVE space so the photo never overlaps text:
 ORIGINAL RESUME TEXT (for factual reference — extract facts from here, do not invent):
 ${input.evaluationContext?.sourceResumeText || "[No source text available]"}
 
-REMINDER: Every fact in the generated resume must match the source text above. If a detail is not in the source, do not include it.
+REMINDER: Every fact in the generated resume must match the source text above. If a detail is not in the source, do not include it. This applies ESPECIALLY to the Professional Summary: it must be a truthful refinement of the candidate's actual background as shown above — never an invented marketing pitch with metrics, achievements, or experience claims that do not appear in the source.
 
 ${evaluationBlock}
 
 PRIORITY ORDER (include in order, stop when page-full):
 1. Name + contact (always: email, phone, city/state).
-2. Professional Summary (2-3 sentences, tailored to target role if known, must include 2+ keywords).
+2. Professional Summary (2-3 sentences, grounded ONLY in source facts — never invent metrics or achievements; include source-stated keywords where they fit naturally).
 3. Most recent role: 3-4 quantified bullets.
 4. Second role: 2-3 quantified bullets.
 5. Education: one line each.
@@ -939,7 +938,93 @@ function validateContentMatchesSource(
     }
   }
 
+  // Professional Summary grounding check: extract the summary section and flag any
+  // quantified claim (%, $, years, headcount) that does not appear in the source.
+  // This is the enforcement layer for the no-fabrication rule — summaries are the
+  // #1 place models invent plausible-sounding metrics.
+  if (sourceText) {
+    const summaryText = extractSummarySectionText(html)
+    if (summaryText) {
+      const claims = extractQuantifiedClaims(summaryText)
+      const sourceLower = sourceText.toLowerCase()
+      for (const claim of claims) {
+        // Require the number AND its unit to co-occur in the source. Checking the bare
+        // number alone would false-positive on dates/addresses (e.g. "8" matching "2018").
+        if (!claim.foundIn(sourceLower)) {
+          warnings.push(`Professional Summary contains "${claim.raw}" — not supported by source resume; likely fabricated`)
+        }
+      }
+    }
+  }
+
   return { ok: warnings.length === 0, warnings }
+}
+
+/**
+ * Extract the Professional Summary section's visible text from generated HTML.
+ * Handles EN/PT/ES/FR/DE heading variants. Returns "" if not found.
+ */
+function extractSummarySectionText(html: string): string {
+  // Heading variants the model is liable to emit for the summary section. Include the
+  // single-word forms ("summary", "profile", "about", "objective", "resumo", "perfil")
+  // because the model sometimes deviates from the instructed "Professional Summary".
+  const headingAlt = "(?:professional summary|summary|profile|about me|about|objective|resumo profissional|resumo|perfil|resumen profesional|resumen|résumé professionnel|professionelle zusammenfassung)"
+  // Match a heading element containing one of the variants, then capture until the next heading.
+  const re = new RegExp(`<h[1-6][^>]*>\\s*${headingAlt}\\s*</h[1-6]>([\\s\\S]*?)(?:<h[1-6]|</section>|</body|$)`, "i")
+  const m = html.match(re)
+  if (!m) return ""
+  return m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+}
+
+interface QuantifiedClaim {
+  raw: string
+  /** Returns true if this claim (number + unit) is supported by the source text. */
+  foundIn: (sourceLower: string) => boolean
+}
+
+/**
+ * Pull quantified claims out of summary text. Each claim knows how to verify itself
+ * against the source (number + unit co-occurrence within a window, to avoid false
+ * positives like matching "8" inside "2018"). Conservative pattern set: only flags
+ * numbers attached to a unit (%, $, years/yrs, or people/team/users counts + M/K/mil).
+ */
+function extractQuantifiedClaims(text: string): QuantifiedClaim[] {
+  const claims: QuantifiedClaim[] = []
+  // Number token optionally followed by a FULL-WORD multiplier only (million/billion/
+  // thousand). Single-letter m/k/b are deliberately omitted: they'd be captured off the
+  // first letter of following words ("5 months" -> "5m"), and a single letter then
+  // matches inside almost any prose word, making fabricated "$5M"/"10K" claims pass.
+  const NUM = "(\\d[\\d,.]*)\\s*(million|billion|thousand)?"
+  const add = (re: RegExp, unitWords: string[]) => {
+    for (const m of text.matchAll(re)) {
+      const raw = m[0].trim()
+      const number = (m[1] ?? "").toLowerCase()
+      const multiplier = (m[2] ?? "").toLowerCase()
+      if (!number) continue
+      claims.push({
+        raw,
+        foundIn: (src) => {
+          // Scan EVERY occurrence of the number — not just the first, which in a resume
+          // usually sits inside an unrelated year/phone number ("2018"). Bidirectional
+          // ±30 window so "$5" (symbol before) and "5%" (symbol after) both resolve.
+          // multiplier is now a full word, so includes() can't match inside another word.
+          let idx = src.indexOf(number)
+          while (idx !== -1) {
+            const window = src.slice(Math.max(0, idx - 30), idx + number.length + 30)
+            if (multiplier && window.includes(multiplier)) return true
+            if (unitWords.some((u) => window.includes(u))) return true
+            idx = src.indexOf(number, idx + number.length)
+          }
+          return false
+        },
+      })
+    }
+  }
+  add(new RegExp(`${NUM}\\s*%`, "gi"), ["%"])
+  add(new RegExp(`\\$\\s*${NUM}`, "gi"), ["$", "€", "eur", "usd"])
+  add(new RegExp(`${NUM}\\s*\\+?\\s*(?:years?|yrs?)`, "gi"), ["year", "yrs", "ano", "anos", "años", "jahr", "jahre"])
+  add(new RegExp(`${NUM}\\s*\\+?\\s*(?:users?|customers?|clients?|people|team\\s*members?|employees?)`, "gi"), ["user", "customer", "client", "people", "team", "employee", "membro", "cliente", "utilizador"])
+  return claims
 }
 
 // CRITERION_FIX_TEMPLATES and CRITERIA_WEIGHTS imported from shared-templates.ts (single source of truth).

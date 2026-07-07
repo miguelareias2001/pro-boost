@@ -161,7 +161,7 @@ export const CRITERION_FIX_TEMPLATES: Record<string, string> = {
   format_readability: "Set line-height to 1.35, normalize all bullet symbols to plain dashes or dots, ensure consistent font-size hierarchy throughout. 1 page for 0-7 years experience, 2 pages for 8+ years.",
   achievement_language: "Rewrite duty-language bullets as: [strong verb] + [what you did] + [measurable result]. Every bullet must start with a power verb (Led, Drove, Built, Cut, Grew, etc.).",
   role_relevance: "Tailor Professional Summary to target role. Prioritize relevant experience. Address job requirements explicitly. Remove minimally relevant content.",
-  professional_brand: "Rewrite the Professional Summary to lead with the candidate's specific value proposition for the target role in the first sentence. Use specific professional title/identity.",
+  professional_brand: "Refine the Professional Summary using ONLY facts present in the source resume: lead with the candidate's actual professional title/identity and source-stated value. Tighten phrasing — never invent metrics, achievements, or experience claims the source does not contain.",
   education_credentials: "Prominently display degrees with graduation year. List certifications with dates. Add relevant honors. Include professional development courses.",
   ai_literacy: "Highlight AI tools (ChatGPT, Copilot, etc.) with specific productivity gains. Emphasize automation/scripting experience. Showcase modern tech stack (cloud, CI/CD, containers).",
   consistency_detail: "Check throughout: past tense for previous roles, present tense only for current role. Every bullet ends with a period. No em-dashes or en-dashes. Consistent date formats.",

@@ -68,10 +68,27 @@ function detectCategory(error: unknown): ErrorCategory {
   if (msg.includes("ocr") || msg.includes("extract-text") || msg.includes("could not extract text")) return "ocr"
 
   // AI service (LLM errors, quota, model issues)
+  // IMPORTANT: a provider 400 "does not support the requested features" or
+  // "model not found" is a PERMANENT configuration mismatch, not a transient
+  // "ai_service" blip. Bucketing it as ai_service would surface 503 + "try
+  // again in a moment" — a lie the user retries forever. Catch these first.
+  // NOTE: bare "does not exist" is intentionally NOT matched — it appears in many
+  // unrelated runtime errors (puppeteer "Target does not exist", file/key lookups,
+  // "PaymentIntent does not exist") that are NOT permanent config faults. Only the
+  // model-scoped phrasing is bucketed here.
+  if (
+    msg.includes("does not support the requested features") ||
+    msg.includes("model not found") ||
+    msg.includes("is not a valid model") ||
+    msg.includes("unknown model") ||
+    /\bmodel\b[\s\S]{0,40}\bdoes not exist\b/.test(msg)
+  ) {
+    return "configuration"
+  }
+
   if (
     msg.includes("llmbase") ||
     msg.includes("openai") ||
-    msg.includes("model not found") ||
     msg.includes("model error") ||
     msg.includes("ai model call") ||
     msg.includes("ai response") ||
@@ -268,6 +285,13 @@ export function handleApiError(
 			publicMessage =
 				"API quota exceeded. Please check your billing details or try again later."
 			statusCode = 503
+		} else if (category === "configuration") {
+			// Permanent server-side misconfiguration (wrong model, missing env). NOT
+			// retryable — the user cannot fix this by trying again, so do NOT say
+			// "try again in a moment". Support is notified via the internalId log.
+			publicMessage =
+				"We're experiencing a service issue. Our team has been notified — please contact support if it persists."
+			statusCode = 500
 		} else if (category === "ai_service") {
 			// LLMBase/model upstream failures (502 backend unavailable, 402 insufficient balance,
 			// model errors, empty/truncated output). Surface a friendly, retryable message instead

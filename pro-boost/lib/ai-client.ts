@@ -1,5 +1,5 @@
 import OpenAI from "openai"
-import { logError, logInfo, logDebug } from "./logger"
+import { logError, logInfo, logDebug, logWarn } from "./logger"
 
 const AI_TIMEOUT_MS = 250_000  // Must be < client abort (310s) so server returns proper error first
 const DEFAULT_MAX_TOKENS = 4096
@@ -48,24 +48,23 @@ export async function chatWithLogging(
 
   const startTime = Date.now()
 
-  try {
-    const requestBody: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming & {
-      enable_thinking: boolean
-      chat_template_kwargs: { enable_thinking: boolean }
-      prompt_cache_key?: string
-    } = {
-      ...params,
-      model,
-      max_tokens: maxTokens,
-      temperature,
-      // Qwen3.x are hybrid reasoning models with thinking ENABLED by default. Left on, they
-      // prepend a verbose "Thinking Process:" chain-of-thought to every response — breaking
-      // JSON parsing, overflowing token budgets (truncation), and triggering retry storms.
-      // Disable it: concise direct output, correct parsing, and far cheaper (no thinking tokens).
-      // Both forms sent for portability: top-level (Qwen Cloud) + chat_template_kwargs (vLLM).
-      enable_thinking: false,
-      chat_template_kwargs: { enable_thinking: false },
-    }
+  const requestBody: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming & {
+    enable_thinking: boolean
+    chat_template_kwargs: { enable_thinking: boolean }
+    prompt_cache_key?: string
+  } = {
+    ...params,
+    model,
+    max_tokens: maxTokens,
+    temperature,
+    // Qwen3.x are hybrid reasoning models with thinking ENABLED by default. Left on, they
+    // prepend a verbose "Thinking Process:" chain-of-thought to every response — breaking
+    // JSON parsing, overflowing token budgets (truncation), and triggering retry storms.
+    // Disable it: concise direct output, correct parsing, and far cheaper (no thinking tokens).
+    // Both forms sent for portability: top-level (Qwen Cloud) + chat_template_kwargs (vLLM).
+    enable_thinking: false,
+    chat_template_kwargs: { enable_thinking: false },
+  }
 
     if (options?.promptCacheKey) {
       requestBody.prompt_cache_key = options.promptCacheKey
@@ -75,22 +74,96 @@ export async function chatWithLogging(
       requestBody.response_format = options.responseFormat
     }
 
-    const result = await getClient().chat.completions.create(requestBody)
+    // Some LLMBase models (reasoning models like gpt-oss) reject features the app
+    // always sends — temperature, max_tokens, response_format, prompt_cache_key.
+    // That's a permanent 400 for that model, NOT a transient blip: without this
+    // fallback the request fails hard and the user sees a misleading "try again"
+    // message for an error retries can never fix. Detect the rejection, drop the
+    // unsupported params, retry exactly once.
+    try {
+      const result = await getClient().chat.completions.create(requestBody)
 
-    const durationMs = Date.now() - startTime
-    logInfo("[ai]", "AI response received", {
-      inputTokens: result.usage?.prompt_tokens ?? 0,
-      outputTokens: result.usage?.completion_tokens ?? 0,
-      durationMs,
-    })
+      const durationMs = Date.now() - startTime
+      logInfo("[ai]", "AI response received", {
+        inputTokens: result.usage?.prompt_tokens ?? 0,
+        outputTokens: result.usage?.completion_tokens ?? 0,
+        durationMs,
+      })
 
-    return result
-  } catch (error) {
-    logError(
-      "[ai]",
-      "AI API error",
-      error instanceof Error ? error : new Error(String(error)),
-    )
-    throw error
+      return result
+    } catch (error) {
+      const unsupported = parseUnsupportedFeatures(error)
+      if (unsupported.length === 0) {
+        logError(
+          "[ai]",
+          "AI API error",
+          error instanceof Error ? error : new Error(String(error)),
+        )
+        throw error
+      }
+      logWarn("[ai]", `Model rejected features — retrying without ${unsupported.join(", ")}`, { model })
+      for (const feat of unsupported) {
+        delete (requestBody as unknown as Record<string, unknown>)[feat]
+      }
+      try {
+        const result = await getClient().chat.completions.create(requestBody)
+
+        const durationMs = Date.now() - startTime
+        logInfo("[ai]", "AI response received (feature-stripped retry)", {
+          inputTokens: result.usage?.prompt_tokens ?? 0,
+          outputTokens: result.usage?.completion_tokens ?? 0,
+          durationMs,
+        })
+        return result
+      } catch (retryError) {
+        // Keep the [ai] debug trail intact: without this the retry failure escapes
+        // untagged, leaving a "retrying…" warn with no matching error record.
+        logError(
+          "[ai]",
+          "AI API error (feature-stripped retry)",
+          retryError instanceof Error ? retryError : new Error(String(retryError)),
+        )
+        throw retryError
+      }
+    }
+}
+
+/**
+ * Parse the provider's "Model X does not support the requested features: a, b, c"
+ * 400 error into the list of param keys to strip. Returns [] for any other error
+ * (so non-compatibility failures are re-thrown unchanged, never silently retried).
+ */
+function parseUnsupportedFeatures(error: unknown): string[] {
+  if (!(error instanceof Error)) return []
+  // `[\s\S]+` (not `.+`) so a multi-line feature list still parses; `$` stays
+  // end-of-string so we capture the full tail after the colon.
+  const match = error.message.match(/does not support the requested features?:\s*([\s\S]+)$/i)
+  if (!match) return []
+  // Map the human-readable feature names back to the request-body keys we send.
+  // MUST include enable_thinking + chat_template_kwargs: the app sends both on
+  // every call, so a model that rejects either hits this path — without these
+  // entries the rejection parses to [] and the feature-strip retry never fires.
+  const NAME_TO_KEY: Record<string, string> = {
+    enable_thinking: "enable_thinking",
+    chat_template_kwargs: "chat_template_kwargs",
+    temperature: "temperature",
+    max_tokens: "max_tokens",
+    max_completion_tokens: "max_completion_tokens",
+    top_p: "top_p",
+    presence_penalty: "presence_penalty",
+    frequency_penalty: "frequency_penalty",
+    response_format: "response_format",
+    prompt_cache_key: "prompt_cache_key",
+    logprobs: "logprobs",
+    seed: "seed",
+    stop: "stop",
+    user: "user",
+    n: "n",
   }
+  return match[1]
+    .split(/[,.]/)
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+    .map((name) => NAME_TO_KEY[name])
+    .filter(Boolean)
 }

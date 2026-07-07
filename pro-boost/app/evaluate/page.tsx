@@ -172,15 +172,22 @@ function EvaluatePageContent() {
 					auth: "Your credit session has expired. Please recover your credits.",
 					payment: "There was a payment or credit issue. Please check your credit balance.",
 					validation: "Missing or invalid input. Please check your resume content and try again.",
+					configuration: "We're experiencing a service issue. Our team has been notified — please contact support if it persists.",
 				}
 
-				const isQuotaOrOverload = errorMessage.toLowerCase().includes("quota") ||
+				// Only treat TRUE provider overload as retryable: HTTP 429/503/529, or an
+				// explicit "overloaded"/"quota" message. DO NOT substring-match on words like
+				// "unavailable"/"limit" — those appear in permanent config/validation errors
+				// too, and telling the user to "try again in a few moments" for an error
+				// retries can never fix is misleading and unacceptable for a paying customer.
+				const isTrueOverload = res.status === 429 || res.status === 503 || res.status === 529 ||
 					errorMessage.toLowerCase().includes("overloaded") ||
-					errorMessage.toLowerCase().includes("overload") ||
-					errorMessage.toLowerCase().includes("limit") ||
-					errorMessage.toLowerCase().includes("unavailable")
+					errorMessage.toLowerCase().includes("quota")
 
-				if (isQuotaOrOverload) {
+				// Configuration errors are permanent — never offer "try again" framing.
+				const isPermanent = category === "configuration" || category === "validation"
+
+				if (isTrueOverload && !isPermanent) {
 					const overloadMsg = "The AI service is currently unavailable due to high demand. Please try again in a few moments."
 					setEvaluationError(overloadMsg)
 					setIsEvalQuotaError(true)
