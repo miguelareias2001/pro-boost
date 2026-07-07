@@ -4,7 +4,8 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { CreditRecovery } from "@/components/credit-recovery"
 import { PricingGrid } from "@/components/pricing-grid"
-import { Sparkles, RotateCcw } from "lucide-react"
+import { Sparkles, RotateCcw, Shield, Lock, Globe, ReceiptText } from "lucide-react"
+import Link from "next/link"
 
 export default function PricingPage() {
 	const [showRecovery, setShowRecovery] = useState(false)
@@ -37,6 +38,26 @@ export default function PricingPage() {
 			<section className="bg-muted/30 py-16 md:py-20">
 				<div className="container mx-auto px-4">
 					<PricingGrid showTitle={false} />
+
+					{/* Trust badges — surface what's otherwise buried in the footer */}
+					<div className="mx-auto mt-10 flex max-w-3xl flex-wrap items-center justify-center gap-x-6 gap-y-3 text-xs text-muted-foreground">
+						<span className="inline-flex items-center gap-1.5">
+							<Lock className="h-3.5 w-3.5" aria-hidden="true" />
+							Secure payment by Stripe
+						</span>
+						<Link href="/withdrawal" className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors">
+							<Shield className="h-3.5 w-3.5" aria-hidden="true" />
+							14-day right of withdrawal
+						</Link>
+						<span className="inline-flex items-center gap-1.5">
+							<Globe className="h-3.5 w-3.5" aria-hidden="true" />
+							EU-hosted · GDPR
+						</span>
+						<Link href="/refund" className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors">
+							<ReceiptText className="h-3.5 w-3.5" aria-hidden="true" />
+							Refund policy
+						</Link>
+					</div>
 
 					{/* Recovery section */}
 					<div className="mx-auto mt-8 max-w-md text-center">

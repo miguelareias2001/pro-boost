@@ -24,7 +24,6 @@ const nextConfig = {
     unoptimized: true,
   },
   outputFileTracingRoot: __dirname,
-  serverExternalPackages: ["canvas", "@napi-rs/canvas"],
   async headers() {
     return [
       {

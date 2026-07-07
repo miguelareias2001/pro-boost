@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import Link from "next/link"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Card, CardContent } from "@/components/ui/card"
 import { Target } from "lucide-react"
@@ -79,9 +80,17 @@ export function CreditBalance() {
 							</div>
 						</div>
 						{balance.remaining === 0 && (
-							<p className="text-xs text-amber-600 dark:text-amber-400">
-								No credits remaining. Purchase a new pack to continue.
-							</p>
+							<div className="pt-1 space-y-2">
+								<p className="text-xs text-amber-600 dark:text-amber-400">
+									No credits remaining.
+								</p>
+								<Link
+									href="/pricing"
+									className="block text-center text-xs font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 px-3 py-2 transition-colors"
+								>
+									Buy more credits
+								</Link>
+							</div>
 						)}
 					</CardContent>
 				</Card>

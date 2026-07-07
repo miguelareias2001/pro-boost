@@ -171,6 +171,7 @@ export default function GeneratePage() {
 	const abortControllerRef = useRef<AbortController | null>(null)
 	const [previewFile, setPreviewFile] = useState<GeneratedFile | null>(null)
 	const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null)
+	const [creditsRemaining, setCreditsRemaining] = useState<number | null>(null)
 
 	const currentStageMessage = STAGES.find((s) => s.id === generationStage)?.message ?? ""
 
@@ -186,7 +187,8 @@ export default function GeneratePage() {
 			})
 			.then((data) => {
 				if (!data) return
-				// Verified: user has valid credits
+				// Verified: user has valid credits — capture remaining for upsell CTA
+				if (typeof data.remaining === "number") setCreditsRemaining(data.remaining)
 			})
 			.catch(() => {
 				router.push("/evaluate")
@@ -412,24 +414,6 @@ export default function GeneratePage() {
 				`Failed to download ${file.filename}: ${err instanceof Error ? err.message : "Unknown error"}`
 			)
 		} finally {
-			setDownloadingFileId(null)
-		}
-	}
-
-	const downloadAll = async () => {
-		if (isExportingRef.current) return
-
-		isExportingRef.current = true
-		setIsExporting(true)
-
-		try {
-			for (const file of generatedFiles) {
-				setDownloadingFileId(file.id)
-				await downloadFile(file)
-			}
-		} finally {
-			isExportingRef.current = false
-			setIsExporting(false)
 			setDownloadingFileId(null)
 		}
 	}
@@ -703,19 +687,31 @@ export default function GeneratePage() {
 					<Card className="rounded-xl border bg-card animate-fadeIn">
 						<CardContent className="pt-6">
 							<h3 className="font-semibold text-center mb-4">What would you like to do next?</h3>
+							{/* Upsell — highest-intent moment. Show when running low on credits. */}
+							{creditsRemaining !== null && creditsRemaining < 2 && (
+								<div className="mb-4 flex flex-col sm:flex-row items-center justify-center gap-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
+									<div className="text-center sm:text-left">
+										<p className="text-sm font-medium">
+											{creditsRemaining === 0 ? "You're out of credits." : `Only ${creditsRemaining} credit left.`}
+										</p>
+										<p className="text-xs text-muted-foreground">
+											Keep your job search moving — get 5 more evaluations for €3.99.
+										</p>
+									</div>
+									<Button asChild className="shrink-0">
+										<Link href="/pricing">
+											<Sparkles className="h-4 w-4 mr-2" />
+											Get 5 credits — €3.99
+										</Link>
+									</Button>
+								</div>
+							)}
 							<div className="flex flex-col sm:flex-row justify-center gap-3">
-								<Button
-									onClick={downloadAll}
-									disabled={isExporting}
-									variant="outline"
-								>
-									<Download className="h-4 w-4 mr-2" />
-									{isExporting ? "Exporting…" : "Download All"}
+								<Button variant="outline" onClick={handleEditAndRegenerate}>
+									<FileEdit className="h-4 w-4 mr-2" />
+									Edit Data & Regenerate
 								</Button>
-							<Button variant="outline" onClick={handleEditAndRegenerate}>
-								<FileEdit className="h-4 w-4 mr-2" />
-								Edit Data & Regenerate
-							</Button>								<Button variant="outline" onClick={() => router.push("/evaluate")}>
+								<Button variant="outline" onClick={() => router.push("/evaluate")}>
 									<RefreshCw className="h-4 w-4 mr-2" />
 									New Evaluation
 								</Button>
