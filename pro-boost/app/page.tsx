@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 import { CreditRecovery } from "@/components/credit-recovery"
 import { AiTransparencyNotice } from "@/components/legal/ai-transparency-notice"
+import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates"
 import { useState } from "react"
 
 // ---------------------------------------------------------------------------
@@ -29,7 +30,7 @@ const FAQ_ITEMS = [
 	{
 		question: "How does Pro Boost work?",
 		answer:
-			"Upload your resume, and our AI analyzes it across 10 criteria including ATS compatibility, impact, and skills relevance. You receive detailed scores and an improved version of your resume.",
+			`Upload your resume, and our AI analyzes it across ${CRITERIA_COUNT} criteria including ATS compatibility, impact, and skills relevance. You receive detailed scores and an improved version of your resume.`,
 	},
 	{
 		question: "What does one credit include?",
@@ -94,7 +95,7 @@ export default function HomePage() {
 
 					{/* Subheadline */}
 					<p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground md:text-xl">
-						Get your resume scored across 10 criteria by AI, then receive an
+						Get your resume scored across {CRITERIA_COUNT} criteria by AI, then receive an
 						improved version ready to submit.
 					</p>
 
@@ -147,7 +148,7 @@ export default function HomePage() {
 						<StepCard
 							icon={<Brain className="h-6 w-6" />}
 							title="AI Scoring &amp; Analysis"
-							description="Our AI evaluates your resume across 10 key criteria with detailed feedback and scores."
+							description={`Our AI evaluates your resume across ${CRITERIA_COUNT} key criteria with detailed feedback and scores.`}
 						/>
 
 						{/* Step 3 — Download */}

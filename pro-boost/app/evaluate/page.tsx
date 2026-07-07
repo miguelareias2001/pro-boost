@@ -209,7 +209,7 @@ function EvaluatePageContent() {
 			setErrorRefId(null)
 			setResult(data)
 
-			toast.success("Evaluation complete!", { description: "Your resume has been scored across 10 criteria." })
+			toast.success("Evaluation complete!", { description: `Your resume has been scored across ${data.criteria.length} criteria.` })
 
 			// Refresh balance — cookie was rotated by the server
 			fetch("/api/credits/balance")

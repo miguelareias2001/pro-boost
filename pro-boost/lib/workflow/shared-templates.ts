@@ -184,3 +184,10 @@ export const CRITERIA_WEIGHTS: Record<string, number> = {
   consistency_detail: 1,
   brevity_impact: 1,
 }
+
+/**
+ * Single source of truth for the criteria count used in marketing/UI copy.
+ * Bind all "scored across N criteria" copy to this so it can never drift
+ * from the engine. Engine has 12 — never write "10" in copy.
+ */
+export const CRITERIA_COUNT = Object.keys(CRITERIA_WEIGHTS).length
