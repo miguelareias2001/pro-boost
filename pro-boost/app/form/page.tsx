@@ -18,6 +18,10 @@ export default function FormPage() {
   const router = useRouter()
   const [data, setData] = useState<ExtractedResumeData | null>(null)
   const [newSkill, setNewSkill] = useState("")
+  // GDPR consent for the optional profile photo (personal data, near Art. 9).
+  // The photo is processed only to embed it in the generated resume; we don't
+  // retain it server-side. User must consent before attaching one.
+  const [photoConsent, setPhotoConsent] = useState(false)
 
   useEffect(() => {
     const saved = localStorage.getItem("formData")
@@ -165,7 +169,13 @@ export default function FormPage() {
                     </div>
                   )}
                   <div className="flex gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={() => document.getElementById("photoInput")?.click()}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!photoConsent}
+                      onClick={() => document.getElementById("photoInput")?.click()}
+                    >
                       {data.photoDataUri ? "Change photo" : "Upload photo"}
                     </Button>
                     {data.photoDataUri && (
@@ -187,6 +197,28 @@ export default function FormPage() {
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">Appears in the top-right of the header. Leave empty for an ATS / region-neutral resume.</p>
+                <label className="flex items-start gap-2 text-xs text-muted-foreground mt-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={photoConsent}
+                    onChange={(e) => {
+                      setPhotoConsent(e.target.checked)
+                      // Withdrawing consent removes the photo immediately.
+                      if (!e.target.checked && data.photoDataUri) {
+                        update({ photoDataUri: undefined })
+                      }
+                    }}
+                    className="mt-0.5 h-3.5 w-3.5 rounded border-input accent-primary"
+                  />
+                  <span>
+                    I consent to my photo being processed solely to embed it in my generated resume.
+                    Pro Boost does not retain the photo beyond the generated document, does not use it
+                    for any other purpose, and deletes it from this browser when I clear my data.{" "}
+                    <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline dark:text-blue-400">
+                      Privacy policy
+                    </a>.
+                  </span>
+                </label>
               </div>
             </CardContent>
           </Card>

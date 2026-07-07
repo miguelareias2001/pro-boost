@@ -101,6 +101,10 @@ How to use your credits:
 - 1 credit = 1 full cycle (AI evaluation across 12 criteria + an improved resume).
 - Your credits are tied to this email. If you lose your session, recover them at ${APP_URL}/pricing ("Already purchased? Recover your credits").
 
+Need an invoice for reimbursement? Reply to this email with your name and (if applicable) company
+and tax/VAT number. We'll issue a PDF invoice showing the Art. 53 CIVA VAT-exempt basis (Portuguese
+small-business exemption — no VAT is charged).
+
 Thank you,
 The Pro Boost team
 ${APP_URL}`
@@ -114,6 +118,7 @@ ${APP_URL}`
   <li>1 credit = 1 full cycle (AI evaluation across 12 criteria + an improved resume).</li>
   <li>Your credits are tied to this email. If you lose your session, recover them at ${APP_URL}/pricing ("Already purchased? Recover your credits").</li>
 </ul>
+<p><strong>Need an invoice for reimbursement?</strong> Reply to this email with your name and (if applicable) company and tax/VAT number. We'll issue a PDF invoice noting the Art. 53 CIVA VAT-exempt basis (no VAT is charged).</p>
 <p>Thank you,<br/>The Pro Boost team<br/>${APP_URL}</p>`
 
   return sendEmail({
