@@ -81,19 +81,21 @@ const WithdrawalPage: NextPage = () => {
           {WITHDRAWAL.digitalContentException}
         </LegalAlert>
         <p className="mt-4 mb-2">
-          When you purchase credits and proceed to use the Service (i.e. the AI evaluates or generates
-          your resume), the digital content is delivered immediately. At checkout, you are presented
-          with the following consent statement:
+          When you purchase credits and then proceed to use the Service (i.e. the moment you confirm an
+          AI evaluation of your resume), the digital content is delivered immediately. Just before the
+          evaluation begins, you are asked to confirm the following consent statement:
         </p>
         <p className="italic text-muted-foreground mb-4">
-          &quot;I consent to immediate delivery of this digital service and acknowledge that I lose my
-          14-day right of withdrawal under EU law once delivery begins.&quot;
+          &quot;I understand Pro Boost delivers the AI evaluation and improved resume immediately, so I
+          consent to begin the service and acknowledge that I thereby waive my 14-day right of withdrawal
+          for this purchase.&quot;
         </p>
         <p>
-          By checking this box and completing your purchase, you explicitly consent to the immediate
+          By checking the consent box and confirming the evaluation, you explicitly consent to the immediate
           delivery of the digital service, which invokes the exception under Article 16(m) of
           Directive 2011/83/EU. This means your right of withdrawal is waived from the moment the
-          AI service begins processing your request.
+          AI service begins processing your request. Your consent is recorded and timestamped with the
+          evaluation for our records.
         </p>
       </LegalSection>
 

@@ -3,7 +3,7 @@ import { verifyCreditToken, useCredit, getReplacementCreditToken, refreshCreditT
 import { setCreditCookie, clearCreditCookie } from "@/lib/credit-cookie"
 import { backupCreditUsage, getStripeTokenState } from "@/lib/stripe-credits"
 import { handleApiError, AppError, ConfigurationError } from "@/lib/errors"
-import { logError, logWarn, logInfo } from "@/lib/logger"
+import { logError, logWarn, logInfo, logAudit } from "@/lib/logger"
 import { evaluateResumeText } from "@/lib/evaluate/engine"
 import { validateCsrfRequest } from "@/lib/csrf-middleware"
 import { extractCreditToken } from "@/lib/request-utils"
@@ -71,6 +71,24 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const targetRole = formData.get("targetRole") as string | undefined
     const seniority = formData.get("seniority") as EvaluateResumeRequest["seniority"] | undefined
 
+    // Withdrawal-right consent (Art. 16(m) DPRCR): digital content delivered
+    // online loses the 14-day withdrawal right ONLY if the consumer consented
+    // and acknowledged losing it before delivery. Captured in the pre-consume
+    // dialog. Refuse to consume a credit without it.
+    const withdrawalConsent = formData.get("withdrawalConsent")
+    const withdrawalConsentTs = formData.get("withdrawalConsentTs") as string | null
+    if (withdrawalConsent !== "true") {
+      return NextResponse.json(
+        {
+          error:
+            "Withdrawal-right consent is required before evaluating. Please confirm in the dialog.",
+          category: "validation",
+          internalId: crypto.randomUUID(),
+        },
+        { status: 400 },
+      )
+    }
+
     if (!process.env.LLMBASE_API_KEY) {
       throw new ConfigurationError("LLMBase API key not configured")
     }
@@ -127,6 +145,17 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     currentStep = "credit-consume"
     let newToken: string = creditToken
     const tCreditStart = Date.now()
+
+    // Record withdrawal-right consent as an audit event tied to this purchase.
+    // Email is intentionally omitted here — the purchaseId + timestamp are
+    // sufficient to prove consent; PII lives in the payment record.
+    logAudit("[evaluate]", "withdrawal_consent", {
+      purchaseId: creditPayload.purchaseId,
+      packId: creditPayload.packId,
+      consentTs: withdrawalConsentTs ? Number(withdrawalConsentTs) : null,
+      consentGiven: true,
+    })
+
     try {
       const creditResult = await useCredit(creditToken)
       newToken = creditResult.newToken

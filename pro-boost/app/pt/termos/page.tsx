@@ -144,8 +144,11 @@ const TermosPage: NextPage = () => {
         <p className="font-semibold mb-2">Exceção para Conteúdo Digital</p>
         <p className="mb-4">
           Para conteúdo digital (avaliações de currículos por IA e documentos gerados),
-          o direito de resolução é renunciado quando consente com a entrega imediata no
-          momento do checkout, conforme permitido pela Diretiva 2011/83/UE, Artigo 16.º, alínea m).
+          o direito de resolução é renunciado quando, imediatamente antes de a IA avaliar o seu
+          currículo, consente e reconhece expressamente a entrega imediata do serviço — através da
+          caixa de consentimento apresentada antes da avaliação. Esta renúncia é permitida pela
+          Diretiva 2011/83/UE, Artigo 16.º, alínea m). O seu consentimento é registado com a
+          avaliação, juntamente com a respetiva data e hora.
         </p>
 
         <p className="mb-4">

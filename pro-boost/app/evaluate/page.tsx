@@ -24,6 +24,7 @@ import { CriteriaAnalysis } from "@/components/evaluate/criteria-analysis"
 import { KeywordAnalysis } from "@/components/evaluate/keyword-analysis"
 import { ImprovementRoadmap } from "@/components/evaluate/improvement-roadmap"
 import { InsightsPanel } from "@/components/evaluate/insights-panel"
+import { EvaluateConfirmDialog } from "@/components/evaluate/evaluate-confirm-dialog"
 import { createEvaluationSummary, saveEvaluationSummary } from "@/lib/evaluate/summary"
 import { CRITERIA_WEIGHTS } from "@/lib/workflow/shared-templates"
 import { toast } from "sonner"
@@ -60,6 +61,7 @@ function EvaluatePageContent() {
 	const [errorRefId, setErrorRefId] = useState<string | null>(null)
 	const [csrfToken, setCsrfToken] = useState<string | null>(null)
 	const [forcePasteTab, setForcePasteTab] = useState(0)
+	const [confirmOpen, setConfirmOpen] = useState(false)
 
 	const clearErrorState = () => {
 		setEvaluationError(null)
@@ -123,6 +125,10 @@ function EvaluatePageContent() {
 		formData.append("jobDescription", jobDescription)
 		formData.append("targetRole", targetRole)
 		if (seniority) formData.append("seniority", seniority)
+		// Withdrawal-right consent (Art. 16(m) DPRCR) — captured in the pre-consume
+		// dialog. Server refuses to consume a credit without it + logs the audit.
+		formData.append("withdrawalConsent", "true")
+		formData.append("withdrawalConsentTs", String(Date.now()))
 
 		const controller = new AbortController()
 		const timeoutId = setTimeout(() => controller.abort(), 310_000)
@@ -365,7 +371,7 @@ function EvaluatePageContent() {
 				{/* Submit Button */}
 				<div className="flex justify-center mb-8">
 					<Button
-						onClick={performEvaluation}
+						onClick={() => setConfirmOpen(true)}
 						disabled={isSubmitDisabled || (balance !== null && balance.remaining === 0)}
 						size="lg"
 						className="gap-2 w-full md:w-auto"
@@ -429,7 +435,7 @@ function EvaluatePageContent() {
 										setIsEvalQuotaError(false)
 										setErrorCategory(null)
 										setErrorRefId(null)
-										performEvaluation()
+										setConfirmOpen(true)
 									}}
 									variant="outline"
 									size="sm"
@@ -602,6 +608,21 @@ function EvaluatePageContent() {
 					</div>
 				</div>
 			)}
+
+			{/* Pre-consume confirmation + withdrawal-right consent (Art. 16(m) DPRCR) */}
+			<EvaluateConfirmDialog
+				open={confirmOpen}
+				onOpenChange={setConfirmOpen}
+				onConfirm={() => {
+					setConfirmOpen(false)
+					performEvaluation()
+				}}
+				balance={balance}
+				fileName={selectedFile?.name ?? null}
+				resumeText={resumeText}
+				targetRole={targetRole}
+				jobDescription={jobDescription}
+			/>
 		</div>
 	)
 }
