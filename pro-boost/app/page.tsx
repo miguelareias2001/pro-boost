@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 import { CreditRecovery } from "@/components/credit-recovery"
 import { AiTransparencyNotice } from "@/components/legal/ai-transparency-notice"
+import { QuickCheck } from "@/components/quick-check"
 import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates"
 import { useState } from "react"
 
@@ -108,7 +109,7 @@ export default function HomePage() {
 							</Link>
 						</Button>
 						<Button size="lg" variant="outline" asChild>
-							<Link href="/pricing">View Pricing</Link>
+							<Link href="#quick-check">Try Free Quick-Check</Link>
 						</Button>
 					</div>
 
@@ -122,9 +123,26 @@ export default function HomePage() {
 			</section>
 
 			{/* ---------------------------------------------------------------- */}
+			{/* Free Quick-Check (lead magnet — sits above How-It-Works)          */}
+			{/* ---------------------------------------------------------------- */}
+			<section id="quick-check" className="bg-background py-20 md:py-24">
+				<div className="container mx-auto px-4 max-w-2xl">
+					<h2 className="text-center text-3xl font-bold font-display md:text-4xl">
+						See how your resume scores — free
+					</h2>
+					<p className="mt-3 text-center text-muted-foreground">
+						Instant check, no sign-up, no card. Then decide if you want the full AI report.
+					</p>
+					<div className="mt-10">
+						<QuickCheck />
+					</div>
+				</div>
+			</section>
+
+			{/* ---------------------------------------------------------------- */}
 			{/* How It Works                                                      */}
 			{/* ---------------------------------------------------------------- */}
-			<section id="how-it-works" className="bg-background py-20 md:py-24">
+			<section id="how-it-works" className="bg-muted/30 py-20 md:py-24">
 				<div className="container mx-auto px-4">
 					<h2 className="text-center text-3xl font-bold font-display md:text-4xl">
 						How It Works
