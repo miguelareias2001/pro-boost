@@ -108,8 +108,13 @@ const PoliticaDePrivacidadePage: NextPage = () => {
         </ul>
 
         <LegalAlert variant="success" title="Sem Rastreio Comportamental">
-          Não utilizamos Google Analytics, Facebook Pixel ou serviços de rastreio semelhantes.
-          Não rastreamos o seu comportamento em vários websites para fins publicitários.
+          Não utilizamos Google Analytics, Facebook Pixel ou serviços de rastreio comportamental
+          ou publicitário semelhantes, nem o rastreamos entre outros websites. Podemos utilizar uma
+          ferramenta de analítica autoalojada, sem cookies e anónima (Umami), que regista apenas
+          visualizações de página agregadas e não trata dados pessoais. Consulte a nossa{" "}
+          <a href="/cookies" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+            Política de Cookies
+          </a>{" "}para detalhes.
         </LegalAlert>
       </LegalSection>
 

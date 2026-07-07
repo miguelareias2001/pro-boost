@@ -60,8 +60,13 @@ const PrivacyPolicyPage: NextPage = () => {
         </ul>
 
         <LegalAlert variant="success" title="No Behavioral Tracking">
-          We do not use Google Analytics, Facebook Pixel, or similar tracking services.
-          We do not track your behavior across websites for advertising purposes.
+          We do not use Google Analytics, Facebook Pixel, or similar behavioral/advertising
+          tracking services, and we do not track you across other websites. We may use a
+          privacy-friendly, self-hosted, cookie-less analytics tool (Umami) that records only
+          aggregated pageviews and processes no personal data. See our{" "}
+          <a href="/cookies" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+            Cookie Policy
+          </a>{" "}for details.
         </LegalAlert>
       </LegalSection>
 
@@ -353,8 +358,9 @@ const PrivacyPolicyPage: NextPage = () => {
       {/* Section 10: Cookies */}
       <LegalSection title="12. Cookies and Tracking">
         <p>
-          We use only essential cookies required for the site to function. We do not use analytics
-          or marketing cookies. For detailed information, see our{" "}
+          We use only essential cookies required for the site to function. We do not use marketing
+          cookies. Where analytics are enabled, they are privacy-friendly, self-hosted, and
+          cookie-less (no consent banner required). For detailed information, see our{" "}
           <a href="/cookies" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
             Cookie Policy
           </a>.

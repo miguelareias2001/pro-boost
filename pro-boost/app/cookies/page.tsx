@@ -52,9 +52,11 @@ const CookiesPage: NextPage = () => {
           {" "}for details.
         </p>
 
-        <LegalAlert variant="success" title="No Analytics or Marketing Cookies">
-          Pro Boost does not use Google Analytics, Facebook Pixel, or any other tracking or marketing cookies.
-          Your browsing activity is not tracked for advertising purposes.
+        <LegalAlert variant="success" title="No Marketing Cookies; Anonymous Analytics Only">
+          Pro Boost does not use Google Analytics, Facebook Pixel, or any marketing/advertising
+          cookies, and we never track your browsing for advertising. Where analytics are enabled,
+          we use a self-hosted, cookie-less tool (Umami) that records only aggregated pageviews and
+          sets no cookies — so no consent banner is required under ePrivacy.
         </LegalAlert>
       </LegalSection>
 

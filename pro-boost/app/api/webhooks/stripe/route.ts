@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import type Stripe from "stripe"
 import { mintCreditToken } from "@/lib/credits"
+import { sendCreditsDeliveredEmail } from "@/lib/email"
 import { acquireMintLock, releaseMintLock } from "@/lib/claim-lock"
 import type { PackId } from "@/lib/pricing"
 import { stripe } from "@/lib/stripe"
@@ -140,6 +141,10 @@ export async function POST(req: NextRequest) {
 
 					logAudit("[stripe-webhook]", "credit_token_minted", { paymentIntentId, packId, creditsTotal })
 					logInfo("[stripe-webhook]", "Credit token minted via webhook", { paymentIntentId })
+
+					// Fire-and-forget transactional email (no-ops if Zoho SMTP unset).
+					// Never await — a slow SMTP must not hold up the webhook response.
+					void sendCreditsDeliveredEmail({ email, creditsTotal, packId }).catch(() => {})
 
 					return NextResponse.json({
 						received: true,

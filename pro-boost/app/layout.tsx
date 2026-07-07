@@ -7,6 +7,7 @@ import CookieConsentBanner from "@/components/cookie-consent"
 import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
 import { Toaster } from "@/components/ui/sonner"
+import { Analytics } from "@/components/analytics"
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://pro-boost.app"
 const SITE_NAME = "Pro Boost"
@@ -101,6 +102,7 @@ export default function RootLayout({
             <main className="min-h-[calc(100vh-4rem)]">{children}</main>
             <Footer />
             <CookieConsentBanner />
+            <Analytics />
             <Toaster position="bottom-right" richColors closeButton />
           </ErrorBoundary>
         </ThemeProvider>
