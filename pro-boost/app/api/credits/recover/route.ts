@@ -10,7 +10,7 @@ import { setCreditCookie } from "@/lib/credit-cookie"
 import { validateCsrfRequest } from "@/lib/csrf-middleware"
 import { logError, logInfo, logWarn, logAudit } from "@/lib/logger"
 import { checkRateLimit, requireStripe, RATE_LIMITS } from "@/lib/request-utils"
-import { atomicStripeClaim } from "@/lib/stripe-credits"
+import { atomicStripeClaim, recoverCreditsByEmail } from "@/lib/stripe-credits"
 
 export async function POST(req: NextRequest) {
 	try {
@@ -50,11 +50,81 @@ export async function POST(req: NextRequest) {
 		}
 		const normalizedEmail = emailCheck.normalized
 
+		// --- Email-only recovery path ---
+		// A buyer who lost their cookie AND can't find the Stripe receipt (no pi_ id)
+		// was permanently locked out → chargeback risk. recoverCreditsByEmail scans
+		// PaymentIntents by email. Tight per-email rate limit + audit to curb the
+		// inherent email-spoofing surface (an exact email match on a real purchase
+		// is required; credits re-minted reflect already-used counts from Stripe).
 		if (!paymentIntentId || typeof paymentIntentId !== "string") {
-			return NextResponse.json(
-				{ error: "Payment Intent ID is required. You can find this in your Stripe receipt email." },
-				{ status: 400 }
+			const emailRateLimit = await checkRateLimit(
+				`recover:email:${normalizedEmail}`,
+				3, // max 3 email-only recovery attempts per hour
+				60 * 60 * 1000,
+				"Too many email recovery attempts. Please try again later or use your Payment ID.",
 			)
+			if (emailRateLimit) {
+				logWarn("[recover]", "Email recovery rate limited", { normalizedEmail })
+				return emailRateLimit
+			}
+
+			logInfo("[recover]", "Email-only recovery requested", { normalizedEmail })
+			const records = await recoverCreditsByEmail(normalizedEmail)
+			if (records.length === 0) {
+				return NextResponse.json(
+					{
+						error:
+							"No completed credit-pack purchases found for this email. Check the address or enter your Payment ID (pi_…) from the Stripe receipt.",
+					},
+					{ status: 404 },
+				)
+			}
+
+			// Pick the purchase with the most remaining credits (most useful to the
+			// user right now). Records are already sorted newest-first as a tiebreak.
+			const best = records.reduce((acc, r) => {
+				const rem = r.creditsTotal - r.creditsUsed
+				const accRem = acc.creditsTotal - acc.creditsUsed
+				return rem > accRem ? r : acc
+			}, records[0])
+
+			const creditsTotal = best.creditsTotal
+			let creditsUsed = best.creditsUsed
+			// Plausibility clamp (same guard as the PI path).
+			if (creditsUsed > creditsTotal) creditsUsed = creditsTotal
+			if (creditsUsed < 0 || creditsTotal <= 0) {
+				return NextResponse.json(
+					{ error: "Invalid credit metadata. Please contact support." },
+					{ status: 500 },
+				)
+			}
+
+			const creditToken = await mintCreditToken({
+				purchaseId: best.paymentIntentId,
+				email: normalizedEmail,
+				packId: best.packId as PackId,
+				creditsTotal,
+				creditsUsed,
+			})
+
+			logAudit("[recover]", "credits_recovered_by_email", {
+				paymentIntentId: best.paymentIntentId,
+				creditsTotal,
+				creditsUsed,
+				totalPurchasesFound: records.length,
+			})
+
+			const response = NextResponse.json({
+				balance: {
+					total: creditsTotal,
+					used: creditsUsed,
+					remaining: creditsTotal - creditsUsed,
+				},
+				recovered: false,
+				additionalPurchases: records.length > 1 ? records.length - 1 : 0,
+			})
+			setCreditCookie(req, response, creditToken)
+			return response
 		}
 
 		logInfo("[recover]", "Credit recovery requested", { paymentIntentId })
