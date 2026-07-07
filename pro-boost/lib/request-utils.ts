@@ -34,6 +34,10 @@ export const RATE_LIMITS = {
 	paymentIntentGlobal: { max: 100, windowMs: 60_000 },
 	confirm: { max: 10, windowMs: 60_000 },
 	recover: { max: 5, windowMs: 3_600_000 },
+	// Generation isn't credit-gated per-call (only evaluation consumes a credit), so a
+	// valid session could otherwise trigger unlimited AI/Puppeteer work. Cap it directly.
+	generate: { max: 15, windowMs: 60_000 },
+	pdf: { max: 15, windowMs: 60_000 },
 } as const
 
 /** Check rate limit and return a 429 response if exceeded, or null if allowed. */

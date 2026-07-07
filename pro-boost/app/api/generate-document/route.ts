@@ -10,7 +10,7 @@ import { RESUME_IMPROVEMENT_FAST_PATH_THRESHOLD } from "@/lib/workflow/resume-im
 import { improveResumeContent } from "@/lib/workflow/content-improver"
 import { generateResumeHtml } from "@/lib/workflow/resume-generation"
 import { logInfo, logWarn } from "@/lib/logger"
-import { extractCreditToken } from "@/lib/request-utils"
+import { extractCreditToken, checkRateLimit, RATE_LIMITS } from "@/lib/request-utils"
 
 export const runtime = "nodejs"
 export const maxDuration = 300 // 5 minutes for serverless functions
@@ -64,6 +64,19 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       logWarn("[generate]", "Stripe unavailable — skipping cross-check (JWT-only trust)", { purchaseId: creditPayload.purchaseId })
     }
     // --- End credit verification ---
+
+    // Generation isn't credit-gated per-call — rate-limit by purchaseId so a single
+    // valid session can't trigger unbounded AI + PDF-adjacent work.
+    const rateLimitResponse = await checkRateLimit(
+      `generate:${creditPayload.purchaseId}`,
+      RATE_LIMITS.generate.max,
+      RATE_LIMITS.generate.windowMs,
+      "Too many generation requests.",
+    )
+    if (rateLimitResponse) {
+      logWarn("[generate]", "Rate limited", { purchaseId: creditPayload.purchaseId })
+      return rateLimitResponse
+    }
 
     const { formData, evaluationContext, photoDataUri }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
 

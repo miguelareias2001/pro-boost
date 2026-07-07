@@ -238,6 +238,7 @@ function CardPaymentForm(props: {
 						},
 						body: JSON.stringify({
 							paymentIntentId: paymentResult.paymentIntent.id,
+							clientSecret: data.clientSecret,
 						}),
 					})
 

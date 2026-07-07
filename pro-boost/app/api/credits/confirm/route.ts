@@ -9,7 +9,7 @@ import { stripe } from "@/lib/stripe"
 import { setCreditCookie } from "@/lib/credit-cookie"
 import { validateCsrfRequest } from "@/lib/csrf-middleware"
 import { logInfo, logWarn, logAudit } from "@/lib/logger"
-import { checkRateLimit, requireStripe, RATE_LIMITS } from "@/lib/request-utils"
+import { checkRateLimit, requireStripe, RATE_LIMITS, safeCompare } from "@/lib/request-utils"
 import { atomicStripeClaim } from "@/lib/stripe-credits"
 
 export async function POST(req: NextRequest) {
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
 		if (stripeResponse) return stripeResponse
 
 		const body = await req.json()
-		const { paymentIntentId } = body as { paymentIntentId?: string }
+		const { paymentIntentId, clientSecret } = body as { paymentIntentId?: string; clientSecret?: string }
 
 		// Guard: paymentIntentId is required
 		if (!paymentIntentId || typeof paymentIntentId !== "string") {
@@ -48,10 +48,30 @@ export async function POST(req: NextRequest) {
 			)
 		}
 
+		// Guard: clientSecret is required — proves the caller is the browser that
+		// actually confirmed this payment, not just someone who obtained the
+		// PaymentIntent ID (which appears in logs/webhooks/URLs and isn't secret).
+		if (!clientSecret || typeof clientSecret !== "string") {
+			return NextResponse.json(
+				{ error: "Payment verification failed. Please contact support." },
+				{ status: 403 }
+			)
+		}
+
 		logInfo("[credit-confirm]", "Confirming credits", { paymentIntentId })
 
 		// Retrieve the PaymentIntent from Stripe
 		const paymentIntent = await stripe!.paymentIntents.retrieve(paymentIntentId)
+
+		// Guard: the submitted client_secret must match this PaymentIntent's own secret
+		// (constant-time compare — this is the actual proof-of-purchase check).
+		if (!safeCompare(clientSecret, paymentIntent.client_secret ?? "")) {
+			logWarn("[credit-confirm]", "Client secret mismatch — possible IDOR attempt", { paymentIntentId })
+			return NextResponse.json(
+				{ error: "Payment verification failed. Please contact support." },
+				{ status: 403 }
+			)
+		}
 
 		// Guard: payment must have succeeded
 		if (paymentIntent.status !== "succeeded") {

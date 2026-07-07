@@ -5,6 +5,9 @@ import chromium from "@sparticuz/chromium"
 import { logWarn } from "@/lib/logger"
 import sanitizeHtml from "sanitize-html"
 import { SANITIZE_CONFIG } from "@/lib/sanitize-config"
+import { verifyCreditToken } from "@/lib/credits"
+import { clearCreditCookie } from "@/lib/credit-cookie"
+import { extractCreditToken, checkRateLimit, RATE_LIMITS } from "@/lib/request-utils"
 
 export const runtime = "nodejs"
 export const maxDuration = 120
@@ -147,6 +150,45 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 		const csrfResult = validateCsrfRequest(req)
 		if (!csrfResult.valid) {
 			return NextResponse.json({ error: csrfResult.error }, { status: 403 })
+		}
+
+		// This endpoint is unmetered (no credit consumed per call — same as generation),
+		// so it still requires a valid credit session and its own rate limit. Without this
+		// it was a fully open Puppeteer-as-a-service endpoint: free cost-drain / DoS, and an
+		// SSRF vector via <img src> in attacker-supplied htmlContent.
+		const creditToken = extractCreditToken(req)
+		if (!creditToken) {
+			logWarn("[generate-pdf]", "No credit token provided")
+			const response = NextResponse.json({ error: "Credit token required." }, { status: 401 })
+			clearCreditCookie(req, response)
+			return response
+		}
+		let creditPayload
+		try {
+			creditPayload = await verifyCreditToken(creditToken)
+		} catch {
+			logWarn("[generate-pdf]", "Invalid or expired credit token")
+			const response = NextResponse.json({ error: "Invalid or expired credit token." }, { status: 401 })
+			clearCreditCookie(req, response)
+			return response
+		}
+		if (creditPayload.creditsUsed === 0) {
+			logWarn("[generate-pdf]", "No credits used — evaluation not done", { purchaseId: creditPayload.purchaseId })
+			return NextResponse.json(
+				{ error: "No evaluation found. Please evaluate a resume first." },
+				{ status: 403 },
+			)
+		}
+
+		const rateLimitResponse = await checkRateLimit(
+			`pdf:${creditPayload.purchaseId}`,
+			RATE_LIMITS.pdf.max,
+			RATE_LIMITS.pdf.windowMs,
+			"Too many PDF generation requests.",
+		)
+		if (rateLimitResponse) {
+			logWarn("[generate-pdf]", "Rate limited", { purchaseId: creditPayload.purchaseId })
+			return rateLimitResponse
 		}
 
 		const body = await req.json() as GeneratePdfRequest
