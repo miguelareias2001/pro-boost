@@ -13,6 +13,7 @@ import {
 	DialogContent,
 	DialogHeader,
 	DialogTitle,
+	DialogDescription,
 	DialogFooter,
 } from "@/components/ui/dialog"
 import {
@@ -31,6 +32,7 @@ import {
 	Play,
 	Home,
 	FileEdit,
+	Copy,
 } from "lucide-react"
 import type { GeneratedFile, GenerateDocumentResponse, ResumeWorkflowAttempt, EnhancedEvaluateResumeResponse } from "@/lib/types"
 import { loadEvaluationSummary, type EvaluationSummary } from "@/lib/evaluate/summary"
@@ -434,6 +436,20 @@ export default function GeneratePage() {
 		router.push("/evaluate")
 	}
 
+	const copyPlainText = async (file: GeneratedFile) => {
+		try {
+			const text = extractVisibleText(file.content)
+			if (navigator.clipboard?.writeText) {
+				await navigator.clipboard.writeText(text)
+				toast.success("Copied", { description: "Resume text copied to clipboard." })
+			} else {
+				toast.error("Copy failed", { description: "Clipboard not available in this browser." })
+			}
+		} catch {
+			toast.error("Copy failed", { description: "Could not copy resume text." })
+		}
+	}
+
 	const downloadFile = async (file: GeneratedFile) => {
 		if (!file.content || file.content.trim().length === 0) {
 			return
@@ -720,6 +736,15 @@ export default function GeneratePage() {
 												</>
 											)}
 										</Button>
+										<Button
+											onClick={() => copyPlainText(file)}
+											variant="outline"
+											size="sm"
+											className="flex-1"
+										>
+											<Copy className="h-3 w-3 mr-2" />
+											Copy text
+										</Button>
 									</div>
 								</CardContent>
 							</Card>
@@ -782,6 +807,9 @@ export default function GeneratePage() {
 							<DialogTitle>
 								Resume Preview
 							</DialogTitle>
+							<DialogDescription className="sr-only">
+								A preview of your generated resume. Close to return to the download options.
+							</DialogDescription>
 						</DialogHeader>
 						<div
 						ref={previewContainerRef}

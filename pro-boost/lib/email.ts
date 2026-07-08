@@ -19,29 +19,34 @@ function fromAddress(): string {
   return process.env.ZOHO_SMTP_USER || "no-reply@pro-boost.app"
 }
 
+// Cached transporter + the user it was built for. Lazily created via dynamic
+// import so dev environments without nodemailer configured pay no cost.
 let transporter: Transporter | null = null
 let transporterFor: string | null = null
+let transporterPromise: Promise<Transporter | null> | null = null
 
 function isConfigured(): boolean {
   return !!(process.env.ZOHO_SMTP_USER && process.env.ZOHO_SMTP_PASS)
 }
 
-function getTransporter(): Transporter | null {
+async function getTransporter(): Promise<Transporter | null> {
   if (!isConfigured()) return null
   const user = process.env.ZOHO_SMTP_USER!
   // Recreate if the env changed (rare, but cheap to guard).
   if (transporter && transporterFor === user) return transporter
-  // Lazy import so dev environments without nodemailer config don't pay the cost.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const nodemailer = require("nodemailer") as typeof import("nodemailer")
-  transporter = nodemailer.createTransport({
-    host: "smtp.zoho.eu",
-    port: 465,
-    secure: true,
-    auth: { user, pass: process.env.ZOHO_SMTP_PASS },
-  })
+  if (transporterPromise && transporterFor === user) return transporterPromise
   transporterFor = user
-  return transporter
+  transporterPromise = (async () => {
+    const nodemailer = await import("nodemailer")
+    transporter = nodemailer.createTransport({
+      host: "smtp.zoho.eu",
+      port: 465,
+      secure: true,
+      auth: { user, pass: process.env.ZOHO_SMTP_PASS },
+    })
+    return transporter
+  })()
+  return transporterPromise
 }
 
 export interface SendEmailInput {
@@ -61,7 +66,7 @@ export async function sendEmail(input: SendEmailInput): Promise<boolean> {
     logInfo("[email]", "Email not sent — Zoho SMTP not configured", { to: input.to, subject: input.subject })
     return false
   }
-  const t = getTransporter()
+  const t = await getTransporter()
   if (!t) return false
   try {
     await t.sendMail({

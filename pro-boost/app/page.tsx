@@ -21,7 +21,10 @@ import { CreditRecovery } from "@/components/credit-recovery"
 import { AiTransparencyNotice } from "@/components/legal/ai-transparency-notice"
 import { QuickCheck } from "@/components/quick-check"
 import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates"
+import { CREDIT_PACKS } from "@/lib/pricing"
 import { useState } from "react"
+
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://pro-boost.app"
 
 // ---------------------------------------------------------------------------
 // FAQ data — single source of truth
@@ -67,8 +70,47 @@ const FAQ_ITEMS = [
 export default function HomePage() {
 	const [showRecovery, setShowRecovery] = useState(false)
 
+	// JSON-LD structured data. FAQ + Product/Offers, prices bound to CREDIT_PACKS
+	// so they can never drift from the real prices. Note: Google removed FAQ
+	// rich results for all sites (May 2026), but the schema still helps AI-search
+	// crawlers and is harmless.
+	const jsonLd = {
+		"@context": "https://schema.org",
+		"@graph": [
+			{
+				"@type": "WebSite",
+				"name": "Pro Boost",
+				"url": APP_URL,
+			},
+			{
+				"@type": "FAQPage",
+				mainEntity: FAQ_ITEMS.map((item) => ({
+					"@type": "Question",
+					name: item.question,
+					acceptedAnswer: { "@type": "Answer", text: item.answer },
+				})),
+			},
+			{
+				"@type": "Product",
+				name: "Pro Boost — AI Resume Evaluation & Improvement",
+				description: `AI resume scoring across ${CRITERIA_COUNT} criteria plus an ATS-optimized rewrite. EU-hosted, GDPR-compliant.`,
+				offers: Object.values(CREDIT_PACKS).map((pack) => ({
+					"@type": "Offer",
+					name: `${pack.label} (${pack.credits} credit${pack.credits !== 1 ? "s" : ""})`,
+					price: pack.price.toFixed(2),
+					priceCurrency: "EUR",
+					url: `${APP_URL}/pricing`,
+				})),
+			},
+		],
+	}
+
 	return (
 		<main className="min-h-screen">
+			<script
+				type="application/ld+json"
+				dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+			/>
 			{/* ---------------------------------------------------------------- */}
 			{/* Hero Section                                                      */}
 			{/* ---------------------------------------------------------------- */}
