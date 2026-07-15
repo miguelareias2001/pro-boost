@@ -48,6 +48,17 @@ export async function chatWithLogging(
 
   const startTime = Date.now()
 
+  const logReceived = (
+    result: { usage?: { prompt_tokens?: number; completion_tokens?: number } },
+    label: string,
+  ) => {
+    logInfo("[ai]", label, {
+      inputTokens: result.usage?.prompt_tokens ?? 0,
+      outputTokens: result.usage?.completion_tokens ?? 0,
+      durationMs: Date.now() - startTime,
+    })
+  }
+
   const requestBody: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming & {
     enable_thinking: boolean
     chat_template_kwargs: { enable_thinking: boolean }
@@ -82,14 +93,7 @@ export async function chatWithLogging(
     // unsupported params, retry exactly once.
     try {
       const result = await getClient().chat.completions.create(requestBody)
-
-      const durationMs = Date.now() - startTime
-      logInfo("[ai]", "AI response received", {
-        inputTokens: result.usage?.prompt_tokens ?? 0,
-        outputTokens: result.usage?.completion_tokens ?? 0,
-        durationMs,
-      })
-
+      logReceived(result, "AI response received")
       return result
     } catch (error) {
       const unsupported = parseUnsupportedFeatures(error)
@@ -107,13 +111,7 @@ export async function chatWithLogging(
       }
       try {
         const result = await getClient().chat.completions.create(requestBody)
-
-        const durationMs = Date.now() - startTime
-        logInfo("[ai]", "AI response received (feature-stripped retry)", {
-          inputTokens: result.usage?.prompt_tokens ?? 0,
-          outputTokens: result.usage?.completion_tokens ?? 0,
-          durationMs,
-        })
+        logReceived(result, "AI response received (feature-stripped retry)")
         return result
       } catch (retryError) {
         // Keep the [ai] debug trail intact: without this the retry failure escapes
@@ -143,27 +141,16 @@ function parseUnsupportedFeatures(error: unknown): string[] {
   // MUST include enable_thinking + chat_template_kwargs: the app sends both on
   // every call, so a model that rejects either hits this path — without these
   // entries the rejection parses to [] and the feature-strip retry never fires.
-  const NAME_TO_KEY: Record<string, string> = {
-    enable_thinking: "enable_thinking",
-    chat_template_kwargs: "chat_template_kwargs",
-    temperature: "temperature",
-    max_tokens: "max_tokens",
-    max_completion_tokens: "max_completion_tokens",
-    top_p: "top_p",
-    presence_penalty: "presence_penalty",
-    frequency_penalty: "frequency_penalty",
-    response_format: "response_format",
-    prompt_cache_key: "prompt_cache_key",
-    logprobs: "logprobs",
-    seed: "seed",
-    stop: "stop",
-    user: "user",
-    n: "n",
-  }
+  // Every key maps to itself — a Set is all we need to whitelist the strippable
+  // feature names the provider returns in its 400 error.
+  const STRIPPABLE = new Set([
+    "enable_thinking", "chat_template_kwargs", "temperature", "max_tokens",
+    "max_completion_tokens", "top_p", "presence_penalty", "frequency_penalty",
+    "response_format", "prompt_cache_key", "logprobs", "seed", "stop", "user", "n",
+  ])
   return match[1]
     .split(/[,.]/)
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean)
-    .map((name) => NAME_TO_KEY[name])
-    .filter(Boolean)
+    .filter((name) => STRIPPABLE.has(name))
 }

@@ -161,10 +161,8 @@ export default function GeneratePage() {
 	const [workflowAttempts, setWorkflowAttempts] = useState<ResumeWorkflowAttempt[]>([])
 	const [finalEvaluation, setFinalEvaluation] = useState<EnhancedEvaluateResumeResponse | null>(null)
 	const generationStartedRef = useRef(false)
-	const isExportingRef = useRef(false)
 	const [evaluationContext, setEvaluationContext] = useState<EvaluationSummary | null>(null)
 	const [csrfToken, setCsrfToken] = useState<string | null>(null)
-	const [isExporting, setIsExporting] = useState(false)
 
 	// New state for redesign
 	const [generationStage, setGenerationStage] = useState<GenerationStage>("ready")
@@ -381,6 +379,8 @@ export default function GeneratePage() {
 			setError(errMsg)
 			toast.error("Generation failed", { description: errMsg })
 			setProgress(100)
+			setIsGenerating(false)
+			return
 		} finally {
 			clearTimeout(timeoutId)
 		}

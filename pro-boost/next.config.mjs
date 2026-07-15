@@ -14,6 +14,7 @@ const securityHeaders = [
 ]
 
 const nextConfig = {
+  poweredByHeader: false,
   eslint: {
     ignoreDuringBuilds: false,
   },

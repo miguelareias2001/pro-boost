@@ -1,5 +1,6 @@
 import type React from "react"
 import type { Metadata } from "next"
+import { headers } from "next/headers"
 import "./globals.css"
 import { ThemeProvider } from "next-themes"
 import ErrorBoundary from "@/components/error-boundary"
@@ -8,12 +9,13 @@ import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
 import { Toaster } from "@/components/ui/sonner"
 import { Analytics } from "@/components/analytics"
+import { SITE_URL } from "@/lib/site-url"
+import type { Locale } from "@/lib/i18n/get-locale"
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://pro-boost.app"
 const SITE_NAME = "Pro Boost"
 
 export const metadata: Metadata = {
-  metadataBase: new URL(APP_URL),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "Pro Boost — AI Resume Scoring & Optimization",
     template: `%s · ${SITE_NAME}`,
@@ -34,7 +36,7 @@ export const metadata: Metadata = {
   authors: [{ name: SITE_NAME }],
   creator: SITE_NAME,
   publisher: SITE_NAME,
-  applicationName: "Pro Boost v1.0",
+  applicationName: SITE_NAME,
   alternates: {
     canonical: "/",
     languages: {
@@ -46,7 +48,7 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_US",
     alternateLocale: ["pt_PT"],
-    url: APP_URL,
+    url: SITE_URL,
     siteName: SITE_NAME,
     title: "Pro Boost — AI Resume Scoring & Optimization",
     description:
@@ -76,20 +78,22 @@ export const metadata: Metadata = {
   },
   manifest: "/manifest.webmanifest",
   robots: {
-    index: true,
-    follow: true,
-    googleBot: { index: true, follow: true, "max-image-preview": "large" },
+    googleBot: { "max-image-preview": "large" },
   },
   category: "career",
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
+  // Locale is set by middleware (x-path-locale) so <html lang> matches the route.
+  const localeHeader = (await headers()).get("x-path-locale")
+  const locale: Locale = localeHeader === "pt" ? "pt" : "en"
+
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />

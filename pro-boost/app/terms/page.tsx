@@ -3,7 +3,6 @@ import { LegalPageLayout } from "@/components/legal/LegalPageLayout"
 import { LegalSection } from "@/components/legal/LegalSection"
 import { LegalAlert } from "@/components/legal/LegalAlert"
 import { COMPANY, CONTACT, AUTHORITIES, LEGAL_DATES, PRICING } from "@/lib/legal-constants"
-import { LanguageToggle } from "@/components/legal/language-toggle"
 
 const TermsPage: NextPage = () => {
   return (

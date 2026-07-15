@@ -22,9 +22,8 @@ import { AiTransparencyNotice } from "@/components/legal/ai-transparency-notice"
 import { QuickCheck } from "@/components/quick-check"
 import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates"
 import { CREDIT_PACKS } from "@/lib/pricing"
-import { useState } from "react"
-
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://pro-boost.app"
+import { useState, useMemo } from "react"
+import { SITE_URL } from "@/lib/site-url"
 
 // ---------------------------------------------------------------------------
 // FAQ data — single source of truth
@@ -74,13 +73,13 @@ export default function HomePage() {
 	// so they can never drift from the real prices. Note: Google removed FAQ
 	// rich results for all sites (May 2026), but the schema still helps AI-search
 	// crawlers and is harmless.
-	const jsonLd = {
+	const jsonLdHtml = useMemo(() => JSON.stringify({
 		"@context": "https://schema.org",
 		"@graph": [
 			{
 				"@type": "WebSite",
 				"name": "Pro Boost",
-				"url": APP_URL,
+				"url": SITE_URL,
 			},
 			{
 				"@type": "FAQPage",
@@ -99,17 +98,17 @@ export default function HomePage() {
 					name: `${pack.label} (${pack.credits} credit${pack.credits !== 1 ? "s" : ""})`,
 					price: pack.price.toFixed(2),
 					priceCurrency: "EUR",
-					url: `${APP_URL}/pricing`,
+					url: `${SITE_URL}/pricing`,
 				})),
 			},
 		],
-	}
+	}), [])
 
 	return (
 		<main className="min-h-screen">
 			<script
 				type="application/ld+json"
-				dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+				dangerouslySetInnerHTML={{ __html: jsonLdHtml }}
 			/>
 			{/* ---------------------------------------------------------------- */}
 			{/* Hero Section                                                      */}

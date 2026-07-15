@@ -48,6 +48,13 @@ export interface APIError {
   details?: string
 }
 
+/** Credit balance shape returned by /api/credits/balance and used across the UI. */
+export interface CreditBalanceData {
+  total: number
+  used: number
+  remaining: number
+}
+
 export interface GenerateDocumentRequest {
   type: DocumentType
   formData: FormData

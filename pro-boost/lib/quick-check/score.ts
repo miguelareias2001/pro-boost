@@ -52,6 +52,9 @@ const ACTION_VERBS = [
   "collaborated", "partnered", "executed", "planned", "transformed", "modernized",
 ]
 
+// Pre-computed once; ACTION_VERBS never changes between calls.
+const VERB_SET = new Set(ACTION_VERBS)
+
 // Standard resume section headings (lowercased substrings).
 const SECTION_PATTERNS: { id: string; label: string; patterns: RegExp[] }[] = [
   { id: "experience", label: "Work experience", patterns: [/experience/i, /employment history/i, /work history/i, /profiss?ional/i] },
@@ -132,9 +135,13 @@ function checkLength(words: number): QuickCheckFinding {
 }
 
 function checkSections(text: string): QuickCheckFinding {
-  const present = SECTION_PATTERNS.filter((s) => hasSection(text, s.patterns))
+  const present: typeof SECTION_PATTERNS = []
+  const missing: string[] = []
+  for (const s of SECTION_PATTERNS) {
+    if (hasSection(text, s.patterns)) present.push(s)
+    else missing.push(s.label)
+  }
   const ratio = present.length / SECTION_PATTERNS.length
-  const missing = SECTION_PATTERNS.filter((s) => !present.includes(s)).map((s) => s.label)
   const score = Math.round(ratio * 100)
   const detail =
     missing.length === 0
@@ -143,17 +150,15 @@ function checkSections(text: string): QuickCheckFinding {
   return { id: "sections", score, label: "Section structure", detail }
 }
 
-function checkActionVerbs(lines: string[]): QuickCheckFinding {
-  const bullets = lines.filter(isBulletLine)
+function checkActionVerbs(bullets: string[]): QuickCheckFinding {
   const bulletCount = Math.max(bullets.length, 1)
-  const verbSet = new Set(ACTION_VERBS)
   let withVerb = 0
   for (const b of bullets) {
     // Strip leading bullet marker ("- ", "* ", "• ", "1. ") before reading the
     // first word, otherwise the marker is seen as the verb.
     const stripped = b.trim().replace(/^([-*•‣◦▪]|(\d+[.)]))\s+/, "")
     const first = stripped.split(/\s+/)[0]?.toLowerCase().replace(/[^a-z]/g, "")
-    if (first && verbSet.has(first)) withVerb++
+    if (first && VERB_SET.has(first)) withVerb++
   }
   const ratio = withVerb / bulletCount
   const score = Math.round(ratio * 100)
@@ -166,8 +171,7 @@ function checkActionVerbs(lines: string[]): QuickCheckFinding {
   return { id: "action_verbs", score, label: "Action verbs", detail }
 }
 
-function checkQuantification(lines: string[]): QuickCheckFinding {
-  const bullets = lines.filter(isBulletLine)
+function checkQuantification(bullets: string[]): QuickCheckFinding {
   const bulletCount = Math.max(bullets.length, 1)
   let withMetric = 0
   for (const b of bullets) if (hasMetric(b)) withMetric++
@@ -246,6 +250,17 @@ function checkAtsHygiene(text: string): QuickCheckFinding {
   return { id: "ats_hygiene", score, label: "ATS readability", detail }
 }
 
+// Weighted overall: quantification + sections + action verbs carry most weight.
+const WEIGHTS: Record<string, number> = {
+  length: 1,
+  sections: 1.3,
+  action_verbs: 1.3,
+  quantification: 1.5,
+  contact: 0.7,
+  ats_hygiene: 1,
+  jd_match: 1.2,
+}
+
 // --- Main -----------------------------------------------------------------
 
 export function quickCheckScore(input: QuickCheckInput): QuickCheckResult {
@@ -254,12 +269,13 @@ export function quickCheckScore(input: QuickCheckInput): QuickCheckResult {
   const wordCount = words.length
   const lines = text.split(/\n/)
   const resumeLower = text.toLowerCase()
+  const bullets = lines.filter(isBulletLine)
 
   const findings: QuickCheckFinding[] = [
     checkLength(wordCount),
     checkSections(text),
-    checkActionVerbs(lines),
-    checkQuantification(lines),
+    checkActionVerbs(bullets),
+    checkQuantification(bullets),
     checkContact(text),
     checkAtsHygiene(text),
   ]
@@ -271,16 +287,6 @@ export function quickCheckScore(input: QuickCheckInput): QuickCheckResult {
     findings.push({ id: jd.id, score: jd.score, label: jd.label, detail: jd.detail })
   }
 
-  // Weighted overall: quantification + sections + action verbs carry most weight.
-  const WEIGHTS: Record<string, number> = {
-    length: 1,
-    sections: 1.3,
-    action_verbs: 1.3,
-    quantification: 1.5,
-    contact: 0.7,
-    ats_hygiene: 1,
-    jd_match: 1.2,
-  }
   const weightedSum = findings.reduce((acc, f) => acc + f.score * (WEIGHTS[f.id] ?? 1), 0)
   const weightTotal = findings.reduce((acc, f) => acc + (WEIGHTS[f.id] ?? 1), 0)
   const score = Math.round(weightedSum / weightTotal)

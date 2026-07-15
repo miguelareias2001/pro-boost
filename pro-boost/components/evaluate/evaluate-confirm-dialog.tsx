@@ -13,12 +13,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Sparkles, AlertTriangle, ShieldCheck } from "lucide-react"
-
-interface CreditBalanceData {
-	total: number
-	used: number
-	remaining: number
-}
+import type { CreditBalanceData } from "@/lib/types"
 
 interface EvaluateConfirmDialogProps {
 	open: boolean

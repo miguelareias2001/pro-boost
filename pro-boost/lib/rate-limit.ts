@@ -8,13 +8,25 @@
 import { persistentKv } from "./kv"
 import { logWarn, logAudit } from "./logger"
 
+/**
+ * Sanitize rate-limit keys to prevent Redis key abuse.
+ * Only alphanumeric, hyphen, underscore, period, plus, at-sign, and colon
+ * allowed. Plus is kept so "user+tag@x.com" doesn't collapse into the same
+ * bucket as "user_tag@x.com". Max length 200 chars to bound memory/logging.
+ */
+function sanitizeRateLimitKey(key: string): string {
+	const sanitized = key.replace(/[^a-zA-Z0-9\-_.@:+]/g, "_")
+	return sanitized.slice(0, 200)
+}
+
 export async function rateLimit(
 	key: string,
 	maxRequests: number,
 	windowMs: number
 ): Promise<{ allowed: boolean; retryAfterMs: number }> {
 	const now = Date.now()
-	const windowKey = `ratelimit:${key}:${Math.floor(now / windowMs)}`
+	const safeKey = sanitizeRateLimitKey(key)
+	const windowKey = `ratelimit:${safeKey}:${Math.floor(now / windowMs)}`
 
 	const count = await persistentKv.increx(windowKey, Math.ceil(windowMs / 1000))
 
@@ -68,7 +80,7 @@ export function getClientIp(
 	return "unknown"
 }
 
-/** Normalize IP: unmap IPv6-mapped IPv4, strip brackets/ports from IPv6, strip IPv4 port */
+/** Normalize IP: unmap IPv6-mapped IPv4, strip brackets/ports from IPv6, strip IPv4 port. Max 45 chars. */
 function normalizeIp(ip: string): string {
 	// 1. Unmap IPv6-mapped IPv4 FIRST (::ffff:127.0.0.1 → 127.0.0.1) — case-insensitive
 	if (ip.toLowerCase().startsWith("::ffff:")) {
@@ -85,5 +97,6 @@ function normalizeIp(ip: string): string {
 	if (ip.includes(".")) {
 		ip = ip.split(":")[0]
 	}
-	return ip
+	// 4. Bound length to prevent abnormally long addresses (IPv6 max is 45 chars, but truncate malformed)
+	return ip.slice(0, 45)
 }

@@ -11,6 +11,8 @@ import { validateCsrfRequest } from "@/lib/csrf-middleware"
 import { logError, logInfo, logWarn, logAudit } from "@/lib/logger"
 import { checkRateLimit, requireStripe, RATE_LIMITS } from "@/lib/request-utils"
 import { atomicStripeClaim, recoverCreditsByEmail } from "@/lib/stripe-credits"
+import { issueRecoveryOtp, consumeRecoveryOtp } from "@/lib/recovery-otp"
+import { sendRecoveryOtpEmail, isEmailConfigured } from "@/lib/email"
 
 export async function POST(req: NextRequest) {
 	try {
@@ -38,7 +40,12 @@ export async function POST(req: NextRequest) {
 		if (stripeResponse) return stripeResponse
 
 		const body = await req.json()
-		const { email, paymentIntentId } = body as { email?: string; paymentIntentId?: string }
+		const { email, paymentIntentId, action, otp } = body as {
+			email?: string
+			paymentIntentId?: string
+			action?: "send_code" | "verify"
+			otp?: string
+		}
 
 		// Guard: valid email format
 		const emailCheck = validateEmail(email)
@@ -50,25 +57,75 @@ export async function POST(req: NextRequest) {
 		}
 		const normalizedEmail = emailCheck.normalized
 
-		// --- Email-only recovery path ---
-		// A buyer who lost their cookie AND can't find the Stripe receipt (no pi_ id)
-		// was permanently locked out → chargeback risk. recoverCreditsByEmail scans
-		// PaymentIntents by email. Tight per-email rate limit + audit to curb the
-		// inherent email-spoofing surface (an exact email match on a real purchase
-		// is required; credits re-minted reflect already-used counts from Stripe).
+		// --- Email-only recovery path (OTP-gated) ---
+		// Email alone is not proof of ownership, so this path requires a one-time
+		// code mailed to the address. The Payment-ID path proves ownership via the
+		// PI's own metadata email-match and needs no OTP.
 		if (!paymentIntentId || typeof paymentIntentId !== "string") {
-			const emailRateLimit = await checkRateLimit(
-				`recover:email:${normalizedEmail}`,
-				3, // max 3 email-only recovery attempts per hour
-				60 * 60 * 1000,
-				"Too many email recovery attempts. Please try again later or use your Payment ID.",
-			)
-			if (emailRateLimit) {
-				logWarn("[recover]", "Email recovery rate limited", { normalizedEmail })
-				return emailRateLimit
+			if (action !== "send_code" && action !== "verify") {
+				return NextResponse.json(
+					{ error: "Email-only recovery requires a verification code.", otpRequired: true },
+					{ status: 400 },
+				)
 			}
 
-			logInfo("[recover]", "Email-only recovery requested", { normalizedEmail })
+			if (action === "send_code") {
+				// Per-email send limit curbs OTP spam and email enumeration. Sends only —
+				// verify is bounded by OTP_MAX_ATTEMPTS inside consumeRecoveryOtp, so a
+				// user fat-fingering the code can't lock themselves out for an hour.
+				const sendRateLimit = await checkRateLimit(
+					`recover:send:${normalizedEmail}`,
+					3,
+					60 * 60 * 1000,
+					"Too many recovery attempts. Please try again later or use your Payment ID.",
+				)
+				if (sendRateLimit) {
+					logWarn("[recover]", "Email recovery send rate limited", { normalizedEmail })
+					return sendRateLimit
+				}
+
+				logInfo("[recover]", "Recovery OTP requested", { normalizedEmail })
+				const code = await issueRecoveryOtp(normalizedEmail)
+				const sent = await sendRecoveryOtpEmail({ email: normalizedEmail, code })
+
+				if (!sent) {
+					// Prod without SMTP: fail-closed. Dev without SMTP: surface the code
+					// so the founder can still exercise the flow end-to-end.
+					if (process.env.NODE_ENV === "development" && !isEmailConfigured()) {
+						logWarn("[recover]", "SMTP unconfigured in dev — returning OTP in response", { normalizedEmail })
+						return NextResponse.json({ otpRequired: true, devCode: code })
+					}
+					return NextResponse.json(
+						{ error: "Couldn't send the recovery code. Please use your Payment ID or contact support." },
+						{ status: 503 },
+					)
+				}
+
+				return NextResponse.json({ otpRequired: true })
+			}
+
+			// action === "verify"
+			if (typeof otp !== "string" || !/^\d{6}$/.test(otp)) {
+				return NextResponse.json(
+					{ error: "Enter the 6-digit code sent to your email." },
+					{ status: 400 },
+				)
+			}
+
+			// Verify + consume the OTP BEFORE touching Stripe. Gating the Stripe scan
+			// behind proof of inbox control closes the 404-vs-400 enumeration oracle
+			// (a wrong/absent code can no longer reveal whether an email has
+			// purchases) and stops each junk-OTP request from amplifying into an
+			// unauthenticated recoverCreditsByEmail scan. Wrong-OTP retries stay
+			// bounded by OTP_MAX_ATTEMPTS.
+			if (!(await consumeRecoveryOtp(normalizedEmail, otp))) {
+				logWarn("[recover]", "Recovery OTP verification failed", { normalizedEmail })
+				return NextResponse.json(
+					{ error: "Invalid or expired code. Request a new one and try again." },
+					{ status: 400 },
+				)
+			}
+
 			const records = await recoverCreditsByEmail(normalizedEmail)
 			if (records.length === 0) {
 				return NextResponse.json(
@@ -79,6 +136,8 @@ export async function POST(req: NextRequest) {
 					{ status: 404 },
 				)
 			}
+
+			logInfo("[recover]", "Email-only recovery requested (OTP verified)", { normalizedEmail })
 
 			// Pick the purchase with the most remaining credits (most useful to the
 			// user right now). Records are already sorted newest-first as a tiebreak.
@@ -205,7 +264,7 @@ export async function POST(req: NextRequest) {
 				})
 
 				await stripe!.paymentIntents.update(paymentIntentId, {
-					metadata: { ...claimed.metadata, token_minted: "true", credit_token: creditToken },
+					metadata: { token_minted: "true", credit_token: creditToken },
 				})
 
 				logAudit("[recover]", "credits_recovered_mint", { paymentIntentId, packId, creditsTotal, wasStuck })
@@ -263,12 +322,10 @@ export async function POST(req: NextRequest) {
 			creditsUsed,
 		})
 
-		// Update Stripe metadata with fresh token for recovery consistency
-		// Re-read current state to avoid overwriting concurrent metadata updates (e.g. credits_used)
-		const freshPi = await stripe!.paymentIntents.retrieve(paymentIntentId)
+		// Don't spread existing metadata — Stripe merges, so a stale credits_used
+		// could revert a concurrent useCredit() (double-spend window).
 		await stripe!.paymentIntents.update(paymentIntentId, {
 			metadata: {
-				...freshPi.metadata,
 				token_minted: "true",
 				credit_token: creditToken,
 			},

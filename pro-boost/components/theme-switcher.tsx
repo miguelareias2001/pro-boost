@@ -6,18 +6,20 @@ import { Sun, Moon, Monitor } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
+import { useLocale } from "@/hooks/use-locale"
 
 interface ThemeSwitcherProps {
   layout?: "icon" | "inline"
 }
 
-const THEMES = [
-  { value: "light", label: "Light", Icon: Sun },
-  { value: "dark", label: "Dark", Icon: Moon },
-  { value: "system", label: "Auto", Icon: Monitor },
-] as const
-
 export function ThemeSwitcher({ layout = "icon" }: ThemeSwitcherProps) {
+  const { t } = useLocale()
+  const themes = [
+    { value: "light", label: t.theme.light, Icon: Sun },
+    { value: "dark", label: t.theme.dark, Icon: Moon },
+    { value: "system", label: t.theme.auto, Icon: Monitor },
+  ] as const
+
   const [mounted, setMounted] = useState(false)
   const { theme, setTheme } = useTheme()
 
@@ -32,7 +34,7 @@ export function ThemeSwitcher({ layout = "icon" }: ThemeSwitcherProps) {
     return (
       <Button variant="outline" size="icon">
         <Sun className="h-[1.2rem] w-[1.2rem]" />
-        <span className="sr-only">Toggle theme</span>
+        <span className="sr-only">{t.theme.toggle}</span>
       </Button>
     )
   }
@@ -40,7 +42,7 @@ export function ThemeSwitcher({ layout = "icon" }: ThemeSwitcherProps) {
   if (layout === "inline") {
     return (
       <div className="flex gap-1 w-full bg-muted rounded-lg p-1">
-        {THEMES.map(({ value, label, Icon }) => (
+        {themes.map(({ value, label, Icon }) => (
           <Button
             key={value}
             variant="ghost"
@@ -65,11 +67,11 @@ export function ThemeSwitcher({ layout = "icon" }: ThemeSwitcherProps) {
           {theme === "light" && <Sun className="h-[1.2rem] w-[1.2rem]" />}
           {theme === "dark" && <Moon className="h-[1.2rem] w-[1.2rem]" />}
           {theme === "system" && <Monitor className="h-[1.2rem] w-[1.2rem]" />}
-          <span className="sr-only">Toggle theme</span>
+          <span className="sr-only">{t.theme.toggle}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {THEMES.map(({ value, label, Icon }) => (
+        {themes.map(({ value, label, Icon }) => (
           <DropdownMenuItem key={value} onClick={() => setTheme(value)}>
             <Icon className="mr-2 h-4 w-4" />
             <span>{label}</span>

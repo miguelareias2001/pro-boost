@@ -139,6 +139,8 @@ export interface EvaluationTextInput {
   criteria?: EvaluationCriterion[]
   /** Format metadata extracted from generated HTML for accurate re-evaluation */
   formatMetadata?: string
+  /** Skip the shared eval cache (read + write). For non-credit rescoring only. */
+  skipCache?: boolean
 }
 
 export interface EvaluationTextResult {
@@ -339,14 +341,18 @@ export async function evaluateResumeText(input: EvaluationTextInput): Promise<Ev
   const criteria = input.criteria ?? defaultCriteria()
   const cacheKey = evaluationCacheKey(input)
 
-  const cached = await persistentKv.get(cacheKey)
-  if (cached) {
-    try {
-      const cachedResponse = JSON.parse(cached) as EnhancedEvaluateResumeResponse
-      logInfo("[evaluate-engine]", "Cache hit", { overallScore: cachedResponse.overallScore })
-      return { response: cachedResponse, rawText: cached, jsonString: cached, fromCache: true }
-    } catch {
-      // Cache corrupt — continue
+  // skipCache callers (non-credit rescoring) bypass the shared cache — a cached
+  // entry would let a later paid re-eval skip credit consumption.
+  if (!input.skipCache) {
+    const cached = await persistentKv.get(cacheKey)
+    if (cached) {
+      try {
+        const cachedResponse = JSON.parse(cached) as EnhancedEvaluateResumeResponse
+        logInfo("[evaluate-engine]", "Cache hit", { overallScore: cachedResponse.overallScore })
+        return { response: cachedResponse, rawText: cached, jsonString: cached, fromCache: true }
+      } catch {
+        // Cache corrupt — continue
+      }
     }
   }
 
@@ -412,12 +418,13 @@ export async function evaluateResumeText(input: EvaluationTextInput): Promise<Ev
     metadata: toEvaluationMetadata(getPromptMetadata()),
   }
 
-  // Cache for 24h
-  const responseJson = JSON.stringify(response)
-  try {
-    await persistentKv.setnxex(cacheKey, responseJson, 86400)
-  } catch {
-    // Non-fatal
+  if (!input.skipCache) {
+    const responseJson = JSON.stringify(response)
+    try {
+      await persistentKv.setnxex(cacheKey, responseJson, 86400)
+    } catch {
+      // Non-fatal
+    }
   }
 
   return { response, rawText: result.rawText, jsonString: result.rawText }

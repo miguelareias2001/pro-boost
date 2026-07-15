@@ -104,7 +104,9 @@ export async function mintCreditToken(
 export async function verifyCreditToken(
 	token: string
 ): Promise<CreditPayloadWithJti> {
-	const { payload } = await jwtVerify(token, getSecret())
+	// Pin HS256 — defends against algorithm-confusion (e.g. alg:"none" or asymmetric
+	// misuse). All credit tokens are minted with HS256, so legit tokens still pass.
+	const { payload } = await jwtVerify(token, getSecret(), { algorithms: ["HS256"] })
 
 	const purchaseId = payload.sub
 	if (!purchaseId) {

@@ -2,7 +2,6 @@ import { NextPage } from "next";
 import { LegalPageLayout } from "@/components/legal/LegalPageLayout";
 import { LegalSection } from "@/components/legal/LegalSection";
 import { LegalAlert } from "@/components/legal/LegalAlert";
-import { LanguageToggle } from "@/components/legal/language-toggle";
 import {
   COMPANY,
   CONTACT,
@@ -18,15 +17,8 @@ const TermosPage: NextPage = () => {
       title="Termos de Serviço"
       description="Termos legais para a utilização dos serviços Pro Boost"
       lastUpdated={LEGAL_DATES.lastUpdated}
-      navLinks={[
-        { href: "/pt/politica-de-privacidade", label: "Política de Privacidade" },
-        { href: "/pt/termos", label: "Termos" },
-        { href: "/cookies", label: "Cookies" },
-        { href: "/imprint", label: "Impressum" },
-      ]}
+      locale="pt"
     >
-      <LanguageToggle currentLocale="pt" enHref="/terms" ptHref="/pt/termos" />
-
       {/* Secção 1: Aceitação dos Termos */}
       <LegalSection title="1. Aceitação dos Termos">
         <p>

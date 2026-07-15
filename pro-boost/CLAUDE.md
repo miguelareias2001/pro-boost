@@ -9,6 +9,16 @@ Claude Code config for this repo.
 **AI:** LLMBase.ai (EU/GDPR, Germany). OpenAI-SDK-compatible @ `https://api.llmbase.ai/v1`. Model: `qwen/qwen3.6-35b-a3b`.
 ⚠️ **CRITICAL:** Always pass `enable_thinking: false` + `chat_template_kwargs: { enable_thinking: false }`. Without it, model outputs raw reasoning text → JSON parse fails + token overflow.
 
+## Brand / Identity (canonical — use EVERYWHERE)
+
+| What | Value |
+|---|---|
+| Production domain | `pro-boost.pt` (NOT `pro-boost.app`) |
+| Contact/support email | `info@pro-boost.pt` (NOT `hello@proboost.pt` or any other prefix) |
+| Transactional from-address | `ZOHO_SMTP_USER` env (verified sender), fallback `no-reply@pro-boost.pt` |
+| Site URL source of truth | `SITE_URL` in `lib/site-url.ts` — env `NEXT_PUBLIC_APP_URL=https://pro-boost.pt` overrides fallback. Never hardcode the domain elsewhere. |
+| No free trials | Zero-€ budget project. Every credit requires a succeeded Stripe PaymentIntent. The only free surface is `/api/quick-check` (deterministic, no LLM, lead magnet by design). Never add free-credit, promo, referral, or "first eval free" logic. |
+
 ## Stack
 
 | Layer | Tech |
@@ -22,6 +32,7 @@ Claude Code config for this repo.
 | HTML sanitize | sanitize-html |
 | PDF gen | puppeteer-core + @sparticuz/chromium |
 | Text extract | unpdf (PDF), mammoth (DOCX), tesseract.js (OCR fallback) |
+| Email | nodemailer (Zoho Mail SMTP, `ZOHO_SMTP_*`) |
 | UI | Radix UI + Tailwind CSS |
 | Package mgr | **pnpm** (not npm) |
 
@@ -40,6 +51,7 @@ JWT = fast cache. Stripe metadata = authoritative source of truth.
 - `useCredit()` — consume 1 credit → fresh JWT (`creditsUsed++`)
 - `getCreditBalance()` — JWT decode + Stripe cross-check
 - Race protection: JTI tracked in KV (`setnxex`) + Stripe `last_consumed_jti` CAS
+- Mint lock: `acquireMintLock()` (Redis, 30s TTL) prevents duplicate JWT minting across instances
 - Recovery: `recoverCreditsByEmail()` — scan Stripe PaymentIntents by email
 
 ## Pricing (`lib/pricing.ts`)
@@ -83,11 +95,12 @@ Always 2-step: content-improver (outputs JSON) → resume-generation (outputs HT
 
 Eval cache: 24h, keyed by SHA256(resumeText+targetRole+jobDescription+seniority). Cache hit = no credit consumed.
 
-## API Endpoints (9)
+## API Endpoints (13)
 
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/api/evaluate-resume` | AI eval (12 criteria), consumes 1 credit |
+| POST | `/api/quick-check` | Free lead-magnet score (no credit, IP/email daily capped) |
 | POST | `/api/generate-document` | Generate improved resume (no extra credit) |
 | POST | `/api/generate-pdf` | Puppeteer PDF from HTML |
 | POST | `/api/create-payment-intent` | Stripe PaymentIntent for pack purchase |
@@ -97,6 +110,8 @@ Eval cache: 24h, keyed by SHA256(resumeText+targetRole+jobDescription+seniority)
 | GET | `/api/credits/balance` | Read credit balance |
 | GET | `/api/csrf-token` | Generate CSRF double-submit token |
 | GET | `/api/cron/cleanup-payment-intents` | Hourly cleanup (CRON_SECRET protected) |
+| GET | `/api/health` | Liveness + Redis degradation probe (`force-dynamic`) |
+| GET | `/api/admin/evaluation-quality` | Eval quality metrics vs golden dataset (ADMIN_API_TOKEN) |
 
 ## Key Lib Files
 
@@ -112,16 +127,26 @@ Eval cache: 24h, keyed by SHA256(resumeText+targetRole+jobDescription+seniority)
 | `lib/stripe-credits.ts` | `backupCreditUsage()`, `atomicStripeClaim()`, `recoverCreditsByEmail()` |
 | `lib/errors.ts` | `AppError` hierarchy, `handleApiError()` |
 | `lib/logger.ts` | `logError/logWarn/logInfo/logAudit` — JSON in prod |
-| `lib/rate-limit.ts` | Sliding window via Railway Redis |
+| `lib/rate-limit.ts` | Sliding window via Railway Redis, `getClientIp()` |
+| `lib/request-utils.ts` | `checkRateLimit()`, `requireStripe()`, `RATE_LIMITS`, `safeCompare()` constant-time |
 | `lib/sanitize-config.ts` | `SANITIZE_CONFIG` — strips CSS `url()`, allows `data:` on img |
-| `lib/csrf.ts` + `lib/csrf-middleware.ts` | Double-submit cookie, `safeCompare()` constant-time |
+| `lib/csrf.ts` + `lib/csrf-middleware.ts` | Double-submit cookie, CSRF middleware |
 | `lib/extract-text.ts` | PDF/DOCX text extraction, OCR fallback |
 | `lib/evaluate/engine.ts` | `evaluateResumeText()`, KV cache, JSON repair, retry |
-| `lib/evaluate/shared-templates.ts` | `CRITERIA_WEIGHTS`, `detectLanguage()`, `detectFormatMetadata()` |
+| `lib/workflow/shared-templates.ts` | `CRITERIA_WEIGHTS`, `CRITERIA_COUNT`, `detectLanguage()`, `detectFormatMetadata()` |
 | `lib/workflow/resume-workflow.ts` | Iterative improve loop, regression revert, best-result tracking |
 | `lib/workflow/resume-generation.ts` | `generateResumeHtml()`, `buildPhotoBlock()`, style presets |
 | `lib/workflow/content-improver.ts` | `improveResumeContent()` → structured JSON |
 | `lib/admin-auth.ts` | `validateAdminAuth()` — constant-time bearer check |
+| `lib/claim-lock.ts` | `acquireMintLock()`/`releaseMintLock()` — Redis TOCTOU guard (30s TTL) |
+| `lib/email.ts` | `sendEmail()` — Zoho SMTP transactional email (no-op if unconfigured) |
+| `lib/recovery-otp.ts` | `issueRecoveryOtp()`/`consumeRecoveryOtp()` — OTP gate for email-only credit recovery |
+| `lib/site-url.ts` | `SITE_URL` — single source of truth for public URL |
+| `lib/turnstile.ts` | `verifyTurnstile()` — CAPTCHA verification |
+| `lib/breach.ts` | `logBreachIncident()` — GDPR Art. 33 breach record |
+| `lib/legal-constants.ts` | Breach severity matrix, legal constants |
+| `lib/stripe.ts` | Stripe SDK singleton |
+| `lib/quick-check/score.ts` | `quickCheckScore()` — deterministic free-tier scoring |
 
 ## Security
 
@@ -152,6 +177,10 @@ Eval cache: 24h, keyed by SHA256(resumeText+targetRole+jobDescription+seniority)
 - `NEXT_PUBLIC_APP_URL` — public URL
 - `ENABLE_DEBUG_LOGGING` — verbose timing logs
 - `LOG_LEVEL` — error | warn | info | debug
+- `ZOHO_SMTP_USER` / `ZOHO_SMTP_PASS` — transactional email (Zoho Mail SMTP)
+- `ERROR_WEBHOOK_URL` — error alert webhook (Discord/BetterStack, rate-limited)
+- `CHROME_PATH` — host Chrome binary for Puppeteer PDF (prod)
+- `NEXT_PUBLIC_UMAMI_WEBSITE_ID` / `NEXT_PUBLIC_UMAMI_SRC` — privacy-first analytics
 
 ## Dev Commands
 
@@ -165,6 +194,10 @@ pnpm test       # __tests__/*.test.ts via tsx
 ```
 
 Build ignores TS/ESLint errors (`ignoreBuildErrors: true`). Fix them anyway.
+
+## Comments
+
+Pragmatic and rare. Don't restate what the code already says. Write a comment **only** when the *why* is non-obvious — a subtle invariant, a security trap, a non-intuitive design choice. Default to no comment. If the code reads clearly without it, delete it.
 
 ## Gotchas
 

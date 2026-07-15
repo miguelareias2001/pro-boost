@@ -114,12 +114,11 @@ async function notifyErrorWebhook(ctx: string, msg: string, err?: unknown): Prom
   try {
     // Lazy import to avoid a circular dependency (kv.ts imports this module).
     const { persistentKv } = await import("./kv")
-    const allowed = await persistentKv.setnxex(
-      `errwebhook:${ctx}`,
-      "1",
-      WEBHOOK_COOLDOWN_SEC,
-    )
-    if (!allowed) return // cooldown active — drop this one
+
+    // Claim atomically so a burst dedupes; release on send failure so a
+    // transient error doesn't silence this ctx for 5 minutes.
+    const allowed = await persistentKv.setnxex(`errwebhook:${ctx}`, "1", WEBHOOK_COOLDOWN_SEC)
+    if (!allowed) return
 
     const payload = {
       // Discord-compatible webhook payload shape (also fine for BetterStack/Slack via transform).
@@ -135,13 +134,18 @@ async function notifyErrorWebhook(ctx: string, msg: string, err?: unknown): Prom
       ],
     }
 
-    await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      // Don't let a slow webhook hang the serverless call.
-      signal: AbortSignal.timeout(4000),
-    })
+    try {
+      await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        // Don't let a slow webhook hang the serverless call.
+        signal: AbortSignal.timeout(4000),
+      })
+    } catch (sendErr) {
+      await persistentKv.del(`errwebhook:${ctx}`).catch(() => {})
+      throw sendErr
+    }
   } catch {
     // Webhook failures must never break the request — swallow silently.
   }

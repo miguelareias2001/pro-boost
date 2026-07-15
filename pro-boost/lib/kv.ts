@@ -170,6 +170,23 @@ export const persistentKv = {
 		return true
 	},
 
+	/** Set with TTL, overwriting any existing value. For short-lived codes (recovery OTPs). */
+	async setex(key: string, value: string, ttlSeconds: number): Promise<boolean> {
+		if (await isRedisAvailable()) {
+			try {
+				const result = await getRedis().set(key, value, "EX", ttlSeconds)
+				return result === "OK"
+			} catch (err) {
+				logWarn("[kv]", "Redis setex failed — falling back to in-memory", { key, error: err instanceof Error ? err.message : String(err) })
+				redisAvailable = false
+				lastCheck = Date.now()
+			}
+		}
+		cleanupMemory()
+		memoryFallback.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 })
+		return true
+	},
+
 	/** Check if key exists — returns 1 if exists, 0 if not */
 	async exists(key: string): Promise<number> {
 		if (await isRedisAvailable()) {

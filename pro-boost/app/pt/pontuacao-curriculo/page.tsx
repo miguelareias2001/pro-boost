@@ -31,12 +31,7 @@ const PontuacaoCurriculoPage: NextPage = () => {
 			title="Guia de Pontuação de Currículos"
 			description="Como funciona o nosso sistema de avaliação de currículos por IA"
 			lastUpdated="20 de maio de 2026"
-			navLinks={[
-				{ href: "/pt/politica-de-privacidade", label: "Política de Privacidade" },
-				{ href: "/pt/termos", label: "Termos" },
-				{ href: "/cookies", label: "Cookies" },
-				{ href: "/imprint", label: "Impressum" },
-			]}
+			locale="pt"
 		>
 			{/* Introdução */}
 			<LegalSection title="Como Funciona a Pontuação">
@@ -130,7 +125,7 @@ const PontuacaoCurriculoPage: NextPage = () => {
 					automatizadas sobre o seu currículo. Para solicitar revisão humana:
 				</p>
 				<ol className="list-decimal pl-5 space-y-2">
-					<li>Contacte-nos em <a href="mailto:hello@proboost.pt" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">hello@proboost.pt</a></li>
+					<li>Contacte-nos em <a href="mailto:info@pro-boost.pt" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">info@pro-boost.pt</a></li>
 					<li>Use o assunto "Pedido de Revisão Humana"</li>
 					<li>Inclua os seus resultados de avaliação (pontuações e feedback)</li>
 					<li>Forneceremos uma revisão humana dentro de 14 dias</li>

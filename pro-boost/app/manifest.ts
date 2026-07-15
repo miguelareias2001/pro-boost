@@ -1,6 +1,5 @@
 import type { MetadataRoute } from "next"
-
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://pro-boost.app"
+import { SITE_URL } from "@/lib/site-url"
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -18,6 +17,6 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     categories: ["business", "productivity"],
     lang: "en",
-    scope: APP_URL,
+    scope: SITE_URL,
   }
 }

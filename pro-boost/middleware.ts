@@ -9,7 +9,14 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
 export function middleware(req: NextRequest) {
-	const response = NextResponse.next()
+	const pathname = req.nextUrl.pathname
+	// Derive locale from the /pt prefix and forward it to server components
+	// (read via headers()) so <html lang> matches the route.
+	const locale = pathname === "/pt" || pathname.startsWith("/pt/") ? "pt" : "en"
+	const requestHeaders = new Headers(req.headers)
+	requestHeaders.set("x-path-locale", locale)
+
+	const response = NextResponse.next({ request: { headers: requestHeaders } })
 
 	// 'unsafe-eval' is required by Next.js DEV mode (React Refresh / Fast Refresh runtime uses
 	// eval()). Production builds don't need it, so we omit it there to shrink the XSS blast radius.

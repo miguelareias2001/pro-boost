@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Mail, Loader2, CheckCircle, ArrowRight, Receipt, RotateCcw } from "lucide-react"
+import { Mail, Loader2, CheckCircle, ArrowRight, Receipt, RotateCcw, KeyRound } from "lucide-react"
 
 interface RecoveryResult {
 	balance: { total: number; used: number; remaining: number }
@@ -21,24 +21,54 @@ export function CreditRecovery() {
 	const [email, setEmail] = useState("")
 	const [paymentIntentId, setPaymentIntentId] = useState("")
 	const [noPaymentId, setNoPaymentId] = useState(false)
+	const [otpStage, setOtpStage] = useState<"idle" | "sent">("idle")
+	const [otp, setOtp] = useState("")
 	const [loading, setLoading] = useState(false)
 	const [error, setError] = useState<string | null>(null)
+	const [info, setInfo] = useState<string | null>(null)
 	const [result, setResult] = useState<RecoveryResult | null>(null)
 	const router = useRouter()
+
+	const resetOtp = () => {
+		setOtpStage("idle")
+		setOtp("")
+		setInfo(null)
+	}
+
+	const otpSentInfo = (devCode?: string, isNew = false) =>
+		devCode
+			? `DEV only — your code is ${devCode}`
+			: `We sent a ${isNew ? "new " : ""}6-digit code to ${email.trim()}.`
+
+	const onEmailChange = (value: string) => {
+		setEmail(value)
+		// The OTP is bound to the email at send time — changing it invalidates any sent code.
+		resetOtp()
+	}
 
 	const handleRecover = async (e: React.FormEvent) => {
 		e.preventDefault()
 		if (!email.trim()) return
-		// Payment ID required unless the user toggled "I don't have my Payment ID"
 		if (!noPaymentId && !paymentIntentId.trim()) return
+		if (noPaymentId && otpStage === "sent" && otp.trim().length !== 6) return
 
 		setLoading(true)
 		setError(null)
-		setResult(null)
 
 		try {
-			const payload: { email: string; paymentIntentId?: string } = { email: email.trim() }
-			if (!noPaymentId) payload.paymentIntentId = paymentIntentId.trim()
+			let payload: {
+				email: string
+				paymentIntentId?: string
+				action?: "send_code" | "verify"
+				otp?: string
+			}
+			if (!noPaymentId) {
+				payload = { email: email.trim(), paymentIntentId: paymentIntentId.trim() }
+			} else if (otpStage === "idle") {
+				payload = { email: email.trim(), action: "send_code" }
+			} else {
+				payload = { email: email.trim(), action: "verify", otp: otp.trim() }
+			}
 
 			const res = await fetch("/api/credits/recover", {
 				method: "POST",
@@ -48,6 +78,13 @@ export function CreditRecovery() {
 
 			const data = await res.json()
 
+			// otpRequired arrives on both the send response (200) and the missing-action
+			// 400 — handled identically: advance to the code-entry stage.
+			if (data.otpRequired) {
+				setOtpStage("sent")
+				setInfo(otpSentInfo(data.devCode))
+				return
+			}
 			if (!res.ok) {
 				setError(data.error || "Recovery failed. Please try again.")
 				return
@@ -61,6 +98,30 @@ export function CreditRecovery() {
 			})
 		} catch {
 			setError("Network error. Please check your connection and try again.")
+		} finally {
+			setLoading(false)
+		}
+	}
+
+	const resendCode = async () => {
+		if (!email.trim()) return
+		setInfo(null)
+		setError(null)
+		setLoading(true)
+		try {
+			const res = await fetch("/api/credits/recover", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ email: email.trim(), action: "send_code" }),
+			})
+			const data = await res.json()
+			if (!res.ok && !data.otpRequired) {
+				setError(data.error || "Could not resend the code.")
+				return
+			}
+			setInfo(otpSentInfo(data.devCode, true))
+		} catch {
+			setError("Network error. Please try again.")
 		} finally {
 			setLoading(false)
 		}
@@ -105,6 +166,20 @@ export function CreditRecovery() {
 		)
 	}
 
+	const otpActive = noPaymentId && otpStage === "sent"
+	const buttonLabel = loading
+		? "Recovering..."
+		: !noPaymentId
+			? "Recover My Credits"
+			: otpActive
+				? "Verify & Recover"
+				: "Send Recovery Code"
+	const buttonDisabled =
+		loading ||
+		!email.trim() ||
+		(!noPaymentId && !paymentIntentId.trim()) ||
+		(otpActive && otp.trim().length !== 6)
+
 	return (
 		<Card>
 			<CardHeader>
@@ -125,7 +200,7 @@ export function CreditRecovery() {
 							type="email"
 							placeholder="your@email.com"
 							value={email}
-							onChange={(e) => setEmail(e.target.value)}
+							onChange={(e) => onEmailChange(e.target.value)}
 							required
 							disabled={loading}
 						/>
@@ -155,29 +230,66 @@ export function CreditRecovery() {
 						<input
 							type="checkbox"
 							checked={noPaymentId}
-							onChange={(e) => setNoPaymentId(e.target.checked)}
+							onChange={(e) => {
+								setNoPaymentId(e.target.checked)
+								resetOtp()
+								setError(null)
+							}}
 							className="h-3.5 w-3.5 rounded border-input accent-primary"
 							disabled={loading}
 						/>
 						I don&apos;t have my Payment ID — search by email only
 					</label>
 
-					<Button
-						type="submit"
-						className="w-full"
-						disabled={loading || !email.trim() || (!noPaymentId && !paymentIntentId.trim())}
-					>
+					{otpActive && (
+						<div className="space-y-2">
+							<Label htmlFor="recovery-otp" className="flex items-center gap-1.5">
+								<KeyRound className="h-3.5 w-3.5" />
+								Verification Code
+							</Label>
+							<Input
+								id="recovery-otp"
+								type="text"
+								inputMode="numeric"
+								autoComplete="one-time-code"
+								pattern="\d{6}"
+								maxLength={6}
+								placeholder="123456"
+								value={otp}
+								onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+								disabled={loading}
+								autoFocus
+							/>
+							<div className="flex justify-between items-center">
+								<p className="text-xs text-gray-500">6-digit code, expires in 10 minutes</p>
+								<button
+									type="button"
+									onClick={resendCode}
+									disabled={loading}
+									className="text-xs text-primary hover:underline disabled:opacity-50"
+								>
+									Resend code
+								</button>
+							</div>
+						</div>
+					)}
+
+					<Button type="submit" className="w-full" disabled={buttonDisabled}>
 						{loading ? (
 							<>
 								<Loader2 className="h-4 w-4 animate-spin mr-2" />
-								Recovering...
+								{buttonLabel}
 							</>
-						) : noPaymentId ? (
-							"Recover by Email"
 						) : (
-							"Recover My Credits"
+							buttonLabel
 						)}
 					</Button>
+
+					{info && !error && (
+						<Alert>
+							<AlertDescription>{info}</AlertDescription>
+						</Alert>
+					)}
 					{error && (
 						<Alert variant="destructive">
 							<AlertDescription>{error}</AlertDescription>

@@ -40,7 +40,7 @@ export async function GET(req: Request) {
 	}
 
 	try {
-		const threeHoursAgo = Math.floor(Date.now() / 1000) - THREE_HOURS_SEC
+		const twoHoursAgo = Math.floor(Date.now() / 1000) - TWO_HOURS_SEC
 		let cancelledCount = 0
 		let winbackCount = 0
 		let hasMore = true
@@ -48,7 +48,7 @@ export async function GET(req: Request) {
 
 		while (hasMore) {
 			const paymentIntents = await stripe.paymentIntents.list({
-				created: { lt: threeHoursAgo },
+				created: { lt: twoHoursAgo },
 				limit: 100,
 				...(startingAfter && { starting_after: startingAfter }),
 			})
@@ -80,8 +80,8 @@ export async function GET(req: Request) {
 					}
 				}
 
-				// Phase 2: ≥3h old → cancel.
-				if (ageSec >= THREE_HOURS_SEC) {
+				// Phase 2: ≥3h old → cancel (with 60s grace buffer).
+				if (ageSec >= THREE_HOURS_SEC + 60) {
 					try {
 						await stripe.paymentIntents.cancel(pi.id, {
 							cancellation_reason: "abandoned",

@@ -29,15 +29,9 @@ import { createEvaluationSummary, saveEvaluationSummary } from "@/lib/evaluate/s
 import { CRITERIA_WEIGHTS } from "@/lib/workflow/shared-templates"
 import { toast } from "sonner"
 import { AiTransparencyNotice } from "@/components/legal/ai-transparency-notice"
-import type { EnhancedEvaluateResumeResponse } from "@/lib/types"
+import type { EnhancedEvaluateResumeResponse, CreditBalanceData } from "@/lib/types"
 
 type EvalResponse = EnhancedEvaluateResumeResponse
-
-interface CreditBalanceData {
-	total: number
-	used: number
-	remaining: number
-}
 
 function EvaluatePageContent() {
 	const router = useRouter()

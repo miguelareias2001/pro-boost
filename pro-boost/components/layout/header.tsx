@@ -6,18 +6,30 @@ import { usePathname } from "next/navigation"
 import { Sparkles, Menu, X } from "lucide-react"
 import { ThemeSwitcher } from "@/components/theme-switcher"
 import { CreditBalance } from "@/components/credit-balance"
+import { LanguageToggle } from "@/components/legal/language-toggle"
 import { cn } from "@/lib/utils"
-
-const NAV_LINKS = [
-  { href: "/", label: "Home" },
-  { href: "/resume-scoring", label: "Resume Scoring" },
-  { href: "/pricing", label: "Pricing" },
-] as const
+import { useLocale } from "@/hooks/use-locale"
+import { resolveLinks, NAV_LINK_DEFS } from "@/lib/i18n/routes"
+import { twinPath, hrefForLocale } from "@/lib/i18n/get-locale"
 
 export function Header() {
+  const { locale, t } = useLocale()
   const pathname = usePathname()
   const [scrolled, setScrolled] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
+
+  const localeHome = hrefForLocale("/", locale)
+  const nav = resolveLinks(NAV_LINK_DEFS, locale, t.header)
+
+  const isActive = (href: string) =>
+    href === localeHome ? pathname === href : pathname.startsWith(href)
+
+  // Root layout sets <html lang> from the request header, but a shared layout
+  // isn't re-rendered on soft navigation between / and /pt — keep lang in sync
+  // client-side so screen readers/translation see the right locale.
+  useEffect(() => {
+    document.documentElement.lang = locale
+  }, [locale])
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 10)
@@ -41,9 +53,6 @@ export function Header() {
     }
   }, [drawerOpen, closeDrawer])
 
-  const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname.startsWith(href)
-
   return (
     <header
       className={cn(
@@ -54,7 +63,7 @@ export function Header() {
       <div className="container mx-auto px-4 h-full flex items-center justify-between">
         {/* Logo */}
         <Link
-          href="/"
+          href={localeHome}
           className="flex items-center gap-2 font-display font-bold text-xl tracking-tight hover:opacity-80 transition-opacity"
         >
           <Sparkles className="h-5 w-5 text-blue-600 dark:text-blue-400" />
@@ -68,7 +77,7 @@ export function Header() {
 
         {/* Desktop Navigation */}
         <nav className="hidden md:flex items-center gap-1">
-          {NAV_LINKS.map(({ href, label }) => (
+          {nav.map(({ href, label }) => (
             <Link
               key={href}
               href={href}
@@ -89,17 +98,27 @@ export function Header() {
 
         {/* Desktop Actions */}
         <div className="hidden md:flex items-center gap-3">
+          <LanguageToggle
+            currentLocale={locale}
+            enHref={twinPath(pathname, "en")}
+            ptHref={twinPath(pathname, "pt")}
+          />
           <ThemeSwitcher />
           <CreditBalance />
         </div>
 
         {/* Mobile Actions */}
         <div className="md:hidden flex items-center gap-2">
+          <LanguageToggle
+            currentLocale={locale}
+            enHref={twinPath(pathname, "en")}
+            ptHref={twinPath(pathname, "pt")}
+          />
           <ThemeSwitcher />
           <button
             className="flex items-center justify-center h-11 w-11 rounded-lg hover:bg-muted transition-colors"
             onClick={() => setDrawerOpen(true)}
-            aria-label="Open navigation menu"
+            aria-label={t.header.openMenu}
           >
             <Menu className="h-5 w-5" />
           </button>
@@ -123,18 +142,18 @@ export function Header() {
         )}
       >
         <div className="flex items-center justify-between px-4 h-16 border-b border-border">
-          <span className="font-display font-bold text-lg">Menu</span>
+          <span className="font-display font-bold text-lg">{t.header.menu}</span>
           <button
             className="flex items-center justify-center h-11 w-11 rounded-lg hover:bg-muted transition-colors"
             onClick={closeDrawer}
-            aria-label="Close navigation menu"
+            aria-label={t.header.closeMenu}
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <nav className="flex flex-col p-4 gap-2">
-          {NAV_LINKS.map(({ href, label }) => (
+          {nav.map(({ href, label }) => (
             <Link
               key={href}
               href={href}

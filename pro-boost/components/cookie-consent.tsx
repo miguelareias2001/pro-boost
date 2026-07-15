@@ -8,6 +8,8 @@
 
 import React from "react"
 import Link from "next/link"
+import { useLocale } from "@/hooks/use-locale"
+import { hrefForLocale } from "@/lib/i18n/get-locale"
 
 const CONSENT_COOKIE_NAME = "proBoostConsentV2"
 const CONSENT_MAX_AGE_DAYS = 180
@@ -48,6 +50,7 @@ export function openConsentModal() {
 }
 
 export default function CookieConsentBanner() {
+  const { locale, t } = useLocale()
   const [mounted, setMounted] = React.useState(false)
   const [show, setShow] = React.useState(false)
 
@@ -78,7 +81,7 @@ export default function CookieConsentBanner() {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Cookie consent"
+      aria-label={t.cookie.aria}
       className="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-screen-lg rounded-t-md border bg-background/95 p-4 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:p-6"
     >
       <div className="flex flex-col gap-4 text-sm">
@@ -103,27 +106,27 @@ export default function CookieConsentBanner() {
 
           <div className="flex-1">
             <h2 className="mb-1 text-base font-semibold text-foreground">
-              We use essential cookies
+              {t.cookie.heading}
             </h2>
             <p className="text-muted-foreground text-xs leading-relaxed sm:text-sm">
-              Pro Boost uses only essential cookies required for the site to function, including payment processing via Stripe.
-              {" "}We do not use analytics or marketing cookies, so there is nothing to opt out of — these cookies cannot be disabled.
-              {" "}For details, see our{" "}
+              {t.cookie.body1}
+              {" "}{t.cookie.body2}
+              {" "}{t.cookie.forDetails}{" "}
               <Link
-                href="/cookies"
+                href={hrefForLocale("/cookies", locale)}
                 className="underline underline-offset-2 hover:text-foreground"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Cookie Policy
+                {t.cookie.cookiePolicy}
               </Link>
               {" "}(<Link
-                href="/privacy-policy"
+                href={hrefForLocale("/privacy-policy", locale)}
                 className="underline underline-offset-2 hover:text-foreground"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Privacy Policy
+                {t.cookie.privacyPolicy}
               </Link>).
             </p>
           </div>
@@ -134,7 +137,7 @@ export default function CookieConsentBanner() {
             onClick={acknowledge}
             className="rounded bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 sm:text-sm"
           >
-            Got it
+            {t.cookie.gotIt}
           </button>
         </div>
       </div>

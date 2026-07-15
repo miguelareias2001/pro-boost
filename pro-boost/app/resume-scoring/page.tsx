@@ -124,7 +124,7 @@ const ResumeScoringPage: NextPage = () => {
 					decisions made about your resume. To request human review:
 				</p>
 				<ol className="list-decimal pl-5 space-y-2">
-					<li>Contact us at <Link href="mailto:hello@proboost.pt">hello@proboost.pt</Link></li>
+					<li>Contact us at <Link href="mailto:info@pro-boost.pt">info@pro-boost.pt</Link></li>
 					<li>Use the subject line "Human Review Request"</li>
 					<li>Include your evaluation results (scores and feedback)</li>
 					<li>We will provide a human review within 14 days</li>

@@ -120,6 +120,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
                 targetRole: evaluationContext.targetRole,
                 seniority: evaluationContext.seniority as "junior" | "mid" | "senior" | "lead" | undefined,
                 jobDescription: evaluationContext.jobDescription,
+                // Non-credit rescore for the before/after card — must not pollute
+                // the shared eval cache (would let a later paid re-eval bypass credit).
+                skipCache: true,
               })
               finalEvaluation = evalResult.response
               logInfo("[generate]", "Fast-path final evaluation attached", {

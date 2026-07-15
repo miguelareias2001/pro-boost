@@ -57,6 +57,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   if (body.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) {
     const emailKey = body.email.toLowerCase().trim()
+    // Bound email length to prevent abnormally long rate-limit keys (RFC 5321 max is 254, use 200 for safety)
+    if (emailKey.length > 200) {
+      return NextResponse.json({ error: "Email address too long." }, { status: 400 })
+    }
     const emailCheck = await rateLimit(`quickcheck:email:${emailKey}`, EMAIL_DAILY_MAX, DAY_MS)
     if (!emailCheck.allowed) {
       return NextResponse.json(

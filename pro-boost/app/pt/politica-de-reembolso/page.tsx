@@ -11,13 +11,7 @@ const PoliticaDeReembolsoPage: NextPage = () => {
       title="Política de Reembolso"
       description="A nossa política de reembolsos, créditos e chargebacks"
       lastUpdated={LEGAL_DATES.lastUpdated}
-      navLinks={[
-        { href: "/pt/politica-de-privacidade", label: "Política de Privacidade" },
-        { href: "/pt/termos", label: "Termos" },
-        { href: "/cookies", label: "Cookies" },
-        { href: "/imprint", label: "Impressum" },
-        { href: "/refund", label: "Refund Policy (EN)" },
-      ]}
+      locale="pt"
     >
       {/* Secção 1: Visão geral */}
       <LegalSection title="1. Visão geral">

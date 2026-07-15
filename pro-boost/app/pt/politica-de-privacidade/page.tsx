@@ -2,7 +2,6 @@ import { NextPage } from "next";
 import { LegalPageLayout } from "@/components/legal/LegalPageLayout";
 import { LegalSection } from "@/components/legal/LegalSection";
 import { LegalAlert } from "@/components/legal/LegalAlert";
-import { LanguageToggle } from "@/components/legal/language-toggle";
 import {
   COMPANY,
   CONTACT,
@@ -18,19 +17,8 @@ const PoliticaDePrivacidadePage: NextPage = () => {
       title="Política de Privacidade"
       description="Como recolhemos, utilizamos e protegemos as suas informações"
       lastUpdated={LEGAL_DATES.lastUpdated}
-      navLinks={[
-        { href: "/pt/politica-de-privacidade", label: "Política de Privacidade" },
-        { href: "/pt/termos", label: "Termos" },
-        { href: "/cookies", label: "Cookies" },
-        { href: "/imprint", label: "Impressum" },
-      ]}
+      locale="pt"
     >
-      <LanguageToggle
-        currentLocale="pt"
-        enHref="/privacy-policy"
-        ptHref="/pt/politica-de-privacidade"
-      />
-
       {/* Secção 1: Introdução */}
       <LegalSection title="1. Introdução">
         <p>
