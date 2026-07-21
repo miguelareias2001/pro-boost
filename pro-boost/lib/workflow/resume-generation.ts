@@ -24,8 +24,8 @@ import type { FormData } from "@/lib/types"
 import { SANITIZE_CONFIG } from "@/lib/sanitize-config"
 import { renderResumeHtml } from "@/lib/render/render-resume"
 import { STYLE_PRESETS, STYLE_NAMES, resolveStyleName, type StyleName } from "@/lib/render/styles"
-import { improveResumeContent, type ImprovedContent } from "@/lib/workflow/content-improver"
-import { logInfo, logWarn } from "@/lib/logger"
+import type { ImprovedContent } from "@/lib/workflow/content-improver"
+import { logInfo } from "@/lib/logger"
 
 export interface ResumeGenerationInput {
   formData: FormData
@@ -135,36 +135,14 @@ function pickStyleForRole(input: ResumeGenerationInput): StyleName {
 }
 
 /**
- * Resolve the content to render.
+ * Render a resume. Zero LLM calls — the caller owns content improvement.
  *
- * A deterministic renderer cannot improve anything — it only formats. So the improvement
- * step is no longer optional when an evaluation exists: without it, a high-scoring resume
- * would be re-emitted verbatim from formData and the user would pay a credit for a reformat.
- * If improvement fails we still render, from the raw formData, rather than failing the
- * request — a plain resume beats an error page.
+ * Phase 2 briefly had this call the content improver itself, to stop the old fast path from
+ * re-emitting formData verbatim. The workflow now always improves before calling here, so
+ * that fallback would fire only when improvement had *already* failed upstream, buying a
+ * second failure at the price of a second call. Without improved content we render the form
+ * data as-is: unimproved, but a resume, which beats an error page.
  */
-async function resolveContent(input: ResumeGenerationInput): Promise<ImprovedContent> {
-  if (input.improvedContent) return input.improvedContent
-
-  if (input.evaluationContext) {
-    try {
-      return await improveResumeContent({
-        formData: input.formData,
-        evaluationContext: input.evaluationContext,
-        iteration: input.iteration,
-        maxIterations: input.maxIterations,
-        language: input.language,
-      })
-    } catch (error) {
-      logWarn("[resume-generation]", "Content improvement failed — rendering from formData", {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    }
-  }
-
-  return formDataToContent(input.formData)
-}
-
 export async function generateResumeHtml(input: ResumeGenerationInput): Promise<string> {
   const style = input.preferredStyle
     ? resolveStyleName(input.preferredStyle)
@@ -179,7 +157,7 @@ export async function generateResumeHtml(input: ResumeGenerationInput): Promise<
     language,
   })
 
-  const content = await resolveContent(input)
+  const content = input.improvedContent ?? formDataToContent(input.formData)
 
   const html = renderResumeHtml({
     content,

@@ -1,16 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server"
-import type { GenerateDocumentRequest, EnhancedEvaluateResumeResponse } from "@/lib/types"
+import type { GenerateDocumentRequest } from "@/lib/types"
 import { verifyCreditToken } from "@/lib/credits"
 import { getStripeCreditsUsed } from "@/lib/stripe-credits"
 import { handleApiError } from "@/lib/errors"
 import { clearCreditCookie } from "@/lib/credit-cookie"
 import { validateCsrfRequest } from "@/lib/csrf-middleware"
 import { runResumeImprovementWorkflow } from "@/lib/workflow/resume-workflow"
-import { RESUME_IMPROVEMENT_FAST_PATH_THRESHOLD } from "@/lib/workflow/resume-improvement"
-import { improveResumeContent } from "@/lib/workflow/content-improver"
 import { generateResumeHtml } from "@/lib/workflow/resume-generation"
-import { evaluateResumeText } from "@/lib/evaluate/engine"
-import { extractTextContent } from "@/lib/validate-html"
 import { logInfo, logWarn } from "@/lib/logger"
 import { extractCreditToken, checkRateLimit, RATE_LIMITS } from "@/lib/request-utils"
 
@@ -92,57 +88,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     logInfo("[generate]", "Document generation requested", { hasEvaluationContext: !!evaluationContext })
 
+    // One path for every evaluated resume. There used to be two — a fast path for scores ≥75
+    // and an iterative workflow below it — but both now run the same improve → render steps,
+    // and the score-based fork only decided how many times to repeat them. With rendering
+    // deterministic, repeating changes nothing worth the extra calls.
     if (evaluationContext?.sourceResumeText) {
-      const initialScore = evaluationContext.overallScore ?? 0
-
-      if (initialScore >= RESUME_IMPROVEMENT_FAST_PATH_THRESHOLD) {
-        logInfo("[generate]", "High initial score — fast-path with content improvement", { initialScore })
-        try {
-          // Run content improvement first, then format (same two-step pipeline as workflow)
-          const improvedContent = await improveResumeContent({
-            formData, evaluationContext, iteration: 0, maxIterations: 1, language,
-          }).catch((err) => {
-            logWarn("[generate]", "Content improvement failed in fast-path", { error: err instanceof Error ? err.message : String(err) })
-            return undefined
-          })
-          const content = await generateResumeHtml({ formData, evaluationContext, iteration: 0, maxIterations: 1, language, improvedContent: improvedContent ?? undefined, preferredStyle: formData.preferredStyle, photoDataUri })
-
-          // Fast-path users (score ≥75) were missing the "money shot" score card
-          // that iterative users see. Run one try/catch evaluation on the generated
-          // content so we can show before → after. Wrapped so a scoring failure
-          // never blocks a successfully generated resume.
-          let finalEvaluation: EnhancedEvaluateResumeResponse | undefined
-          try {
-            const generatedText = extractTextContent(content)
-            if (generatedText && generatedText.length >= 100) {
-              const evalResult = await evaluateResumeText({
-                resumeText: generatedText,
-                targetRole: evaluationContext.targetRole,
-                seniority: evaluationContext.seniority as "junior" | "mid" | "senior" | "lead" | undefined,
-                jobDescription: evaluationContext.jobDescription,
-                // Non-credit rescore for the before/after card — must not pollute
-                // the shared eval cache (would let a later paid re-eval bypass credit).
-                skipCache: true,
-              })
-              finalEvaluation = evalResult.response
-              logInfo("[generate]", "Fast-path final evaluation attached", {
-                initialScore, finalScore: finalEvaluation.overallScore,
-              })
-            }
-          } catch (evalError) {
-            logWarn("[generate]", "Fast-path final evaluation failed (non-fatal)", {
-              error: evalError instanceof Error ? evalError.message : String(evalError),
-            })
-          }
-
-          return NextResponse.json({ content, type: "resume", variation: 1, finalEvaluation }, { headers: { "X-AI-Generated": "true" } })
-        } catch (fastGenError) {
-          return handleApiError(fastGenError, "Fast-path generation")
-        }
-      }
-
       try {
-        logInfo("[generate]", "Running improvement workflow")
         const workflowResult = await runResumeImprovementWorkflow({
           formData,
           evaluationContext,
@@ -151,13 +102,17 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           photoDataUri,
         })
 
-        logInfo("[generate]", "Improvement workflow complete", { reachedTarget: workflowResult.reachedTarget, finalScore: workflowResult.finalEvaluation.overallScore })
+        logInfo("[generate]", "Generation complete", {
+          initialScore: evaluationContext.overallScore ?? 0,
+          finalScore: workflowResult.finalEvaluation.overallScore,
+        })
         return NextResponse.json(workflowResult, { headers: { "X-AI-Generated": "true" } })
       } catch (workflowError) {
-        return handleApiError(workflowError, "Resume improvement workflow")
+        return handleApiError(workflowError, "Resume generation")
       }
     }
 
+    // No evaluation context — nothing to improve against, so render the form data as-is.
     logInfo("[generate]", "Running simple generation")
     const content = await generateResumeHtml({
       formData,
