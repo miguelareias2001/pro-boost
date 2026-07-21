@@ -7,6 +7,12 @@ import sanitizeHtml from "sanitize-html"
  * Blocks all XSS vectors: event handlers, javascript: URIs, SVG payloads,
  * iframes, data: URIs on non-img tags, script tags, and CSS url() exfiltration via strict
  * allowlist approach with post-processing of style attributes.
+ *
+ * SVG is not on the allowlist. The deterministic renderer emits no SVG, so allowing it only
+ * kept a live XSS surface open — sanitize-html permits `<svg onload=...>` and `<animate
+ * onbegin=...>` through a tag allowlist because the danger is the attribute, not the tag, and
+ * an SVG-shaped allowlist can't express that. With nothing legitimate to admit, the tags are
+ * dropped entirely.
  */
 
 /**
@@ -69,8 +75,6 @@ export const SANITIZE_CONFIG: sanitizeHtml.IOptions = {
     "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption",
     // Media (src-only, no event handlers)
     "img",
-    // SVG (no event handlers allowed via allowlist; no xlink:href)
-    "svg", "path", "circle", "rect", "polygon", "polyline", "line", "ellipse", "g", "defs", "use",
   ],
   allowedAttributes: {
     "*": ["class", "id", "style"],
@@ -78,15 +82,6 @@ export const SANITIZE_CONFIG: sanitizeHtml.IOptions = {
     "img": ["src", "alt", "width", "height"],
     "meta": ["charset", "name", "content"],
     "html": ["lang"],
-    "svg": ["viewBox", "viewbox", "width", "height", "xmlns", "fill", "stroke"],
-    "path": ["d", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin"],
-    "circle": ["cx", "cy", "r", "fill", "stroke", "stroke-width"],
-    "rect": ["x", "y", "width", "height", "rx", "ry", "fill", "stroke"],
-    "line": ["x1", "y1", "x2", "y2", "stroke", "stroke-width"],
-    "polyline": ["points", "fill", "stroke", "stroke-width"],
-    "polygon": ["points", "fill", "stroke"],
-    "ellipse": ["cx", "cy", "rx", "ry", "fill", "stroke"],
-    "g": ["fill", "stroke", "transform"],
   },
   transformTags: {
     "*": (tagName: string, attribs: sanitizeHtml.Attributes) => {

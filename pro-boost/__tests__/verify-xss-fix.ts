@@ -251,12 +251,15 @@ import { resolve, dirname } from "path"
 import { fileURLToPath } from "url"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const routeTs = readFileSync(resolve(__dirname, "../app/api/generate-document/route.ts"), "utf-8")
+// Sanitization moved out of the route and into the deterministic renderer: the route now
+// delegates to generateResumeHtml, which passes a SANITIZE_CONFIG-bound sanitizeFragment
+// callback to the renderer. Assert against the file that actually sanitizes.
+const genTs = readFileSync(resolve(__dirname, "../lib/workflow/resume-generation.ts"), "utf-8")
 const testTs = readFileSync(resolve(__dirname, "sanitize-html.test.ts"), "utf-8")
 
-assert(routeTs.includes('import { SANITIZE_CONFIG }'), "Config: route.ts imports shared SANITIZE_CONFIG")
-assert(routeTs.includes('sanitizeHtml(content, SANITIZE_CONFIG)'), "Config: route.ts uses SANITIZE_CONFIG (not inline)")
-assert(!routeTs.includes('allowedTags: ['), "Config: route.ts has NO inline allowedTags (no duplication)")
+assert(genTs.includes('SANITIZE_CONFIG'), "Config: resume-generation.ts imports shared SANITIZE_CONFIG")
+assert(genTs.includes('sanitizeHtml(fragment, SANITIZE_CONFIG)'), "Config: resume-generation.ts uses SANITIZE_CONFIG (not inline)")
+assert(!genTs.includes('allowedTags: ['), "Config: resume-generation.ts has NO inline allowedTags (no duplication)")
 assert(testTs.includes('import { SANITIZE_CONFIG }'), "Config: test imports shared SANITIZE_CONFIG")
 assert(!testTs.includes('allowedTags: ['), "Config: test has NO inline allowedTags (no duplication)")
 
