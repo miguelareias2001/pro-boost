@@ -208,6 +208,30 @@ describe("renderResumeHtml — XSS", () => {
     }
   })
 
+  it("keeps the doctype and style marker when sanitizeFragment is used", () => {
+    // Regression guard: sanitize-html strips comments AND the doctype. Running it over the
+    // whole document deletes the "<!-- resume-style: NAME -->" marker on line 2 that the PDF
+    // route reads, which is why the sanitizer is scoped to the body fragment.
+    const html = renderResumeHtml(
+      baseInput({ sanitizeFragment: (fragment) => sanitizeHtml(fragment, SANITIZE_CONFIG) }),
+    )
+    assert.ok(html.startsWith("<!DOCTYPE html>"), "doctype was lost")
+    assert.strictEqual(html.split("\n")[1], "<!-- resume-style: modern -->", "style marker was lost")
+    assert.ok(html.includes("John Anderson"), "body was destroyed")
+    assert.ok(html.includes("TechCorp Inc."), "experience section was destroyed")
+  })
+
+  it("keeps the photo out of the fragment sanitizer", () => {
+    // The photo's data: URI is server-trusted and already allowlist-checked; sending ~350KB
+    // of base64 through the sanitizer would cost time for no added safety.
+    let seen = ""
+    const html = renderResumeHtml(
+      baseInput({ photoDataUri: VALID_PHOTO, sanitizeFragment: (f) => { seen = f; return f } }),
+    )
+    assert.ok(!seen.includes("<img"), "photo was passed to the sanitizer")
+    assert.strictEqual((html.match(/<img/gi) ?? []).length, 1, "photo missing from output")
+  })
+
   it("survives the production sanitize pass without losing structure", () => {
     // The renderer is the primary XSS boundary; sanitize-html is the second layer. This
     // asserts the two agree — sanitize must find nothing to strip from our own output.

@@ -39,6 +39,17 @@ export interface RenderInput {
   style: StyleName
   language: string
   photoDataUri?: string
+  /**
+   * Optional second-layer sanitizer, applied to the rendered BODY only.
+   *
+   * It deliberately does not see the document shell. sanitize-html strips comments and the
+   * doctype, which would destroy the `<!-- resume-style: NAME -->` marker on line 2 (the
+   * contract the PDF route and telemetry read) and the `<!DOCTYPE html>` the print layout
+   * depends on. The old pipeline sanitized the whole document and then re-injected both by
+   * regex; scoping the sanitizer to the fragment that actually contains model-derived text
+   * removes the need for that repair step entirely.
+   */
+  sanitizeFragment?: (html: string) => string
 }
 
 /**
@@ -307,7 +318,11 @@ export function renderResumeHtml(input: RenderInput): string {
   push(headings.education, renderEducation(content?.education, preset))
   push(headings.skills, renderSkills(content?.skills ?? [], preset))
 
-  const body = renderHeader(input.contact, preset, photo !== "") + sections.join("")
+  const rendered = renderHeader(input.contact, preset, photo !== "") + sections.join("")
+  // The photo is excluded from the sanitize pass on purpose: its data: URI is server-side
+  // trusted (already allowlist-checked by isValidPhoto) and round-tripping a ~350KB base64
+  // attribute through the sanitizer costs real time for no added safety.
+  const body = input.sanitizeFragment ? input.sanitizeFragment(rendered) : rendered
 
   return htmlShell({
     lang: input.language,
