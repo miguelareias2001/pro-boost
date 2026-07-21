@@ -1,5 +1,5 @@
 import { createHash } from "crypto"
-import { EVALUATION_MODEL, chatWithLogging } from "@/lib/ai-client"
+import { EVALUATION_MODEL, EVALUATION_REASONING_EFFORT, chatWithLogging, stripReasoningBlocks } from "@/lib/ai-client"
 import type {
   EnhancedEvaluateResumeResponse,
   EvaluationCriterion,
@@ -36,7 +36,9 @@ function repairLlmJson(raw: string): string {
   return json
 }
 
-const CACHE_VERSION = "v9"
+// Bumped v9 -> v10 with the qwen -> glm-5.2 swap: cached scores from a different model are
+// not comparable, and serving them would silently mix two scoring distributions.
+const CACHE_VERSION = "v10"
 
 function evaluationCacheKey(input: EvaluationTextInput): string {
   // formatMetadata intentionally excluded — it changes across workflow iterations,
@@ -227,14 +229,22 @@ ${inputs ? `Context: ${inputs}` : ""}`
       ],
       temperature: 0,
     },
-    // A truncated first attempt (finish_reason=length) is retriable, but the retry
-    // must use a LARGER budget — same 6000 cap would re-truncate identically,
-    // burning a second full LLM call for a guaranteed failure. Give the retry room.
-    { model: EVALUATION_MODEL, maxTokens: isRetry ? 9000 : 6000, promptCacheKey: isRetry ? undefined : "pro-boost-resume-eval-v2" },
+    // A truncated first attempt (finish_reason=length) is retriable, but the retry must use a
+    // LARGER budget — the same cap would re-truncate identically, burning a second full LLM
+    // call for a guaranteed failure. Budgets raised 6000/9000 -> 12000/16000 for GLM-5.2:
+    // reasoning tokens are billed against max_tokens even though LLMBase returns only the
+    // final content, so a cap that fits the JSON but not the reasoning truncates the JSON.
+    {
+      model: EVALUATION_MODEL,
+      maxTokens: isRetry ? 16000 : 12000,
+      reasoningEffort: EVALUATION_REASONING_EFFORT,
+      promptCacheKey: isRetry ? undefined : "pro-boost-resume-eval-v2",
+    },
   )
 
   const choice = (result as any).choices[0]
-  const rawText = choice?.message?.content ?? ""
+  // Always `message.content`, NEVER `reasoning_content` — see stripReasoningBlocks.
+  const rawText = stripReasoningBlocks(choice?.message?.content ?? "")
   const finishReason = choice?.finish_reason
 
   if (!rawText) {

@@ -1,4 +1,4 @@
-import { CONTENT_IMPROVEMENT_MODEL, chatWithLogging } from "@/lib/ai-client"
+import { CONTENT_IMPROVEMENT_MODEL, IMPROVEMENT_REASONING_EFFORT, chatWithLogging, stripReasoningBlocks } from "@/lib/ai-client"
 import type { EvaluationSummary } from "@/lib/evaluate/summary"
 import type { FormData } from "@/lib/types"
 import { logInfo, logError } from "@/lib/logger"
@@ -199,12 +199,20 @@ export async function improveResumeContent(
         { role: "user", content: prompt },
       ],
     },
-    // 4096 is enough now that the anti-reasoning system prompt stops the model wasting
-    // tokens on a preamble. Improved-content JSON for a resume is ~2-3k tokens.
-    { model: CONTENT_IMPROVEMENT_MODEL, maxTokens: 4096, temperature, promptCacheKey: "pro-boost-content-improve-v1" },
+    // Improved-content JSON for a resume is ~2-3k tokens; 12000 leaves headroom for GLM-5.2's
+    // reasoning tokens, which are billed against max_tokens even though LLMBase returns only
+    // the final content. Without that headroom a long reasoning pass truncates the JSON.
+    {
+      model: CONTENT_IMPROVEMENT_MODEL,
+      maxTokens: 12000,
+      temperature,
+      reasoningEffort: IMPROVEMENT_REASONING_EFFORT,
+      promptCacheKey: "pro-boost-content-improve-v1",
+    },
   )
 
-  const rawText = ((result as any).choices[0]?.message?.content ?? "").trim()
+  // Always `message.content`, NEVER `reasoning_content` — see stripReasoningBlocks.
+  const rawText = stripReasoningBlocks((result as any).choices[0]?.message?.content ?? "")
   if (!rawText) {
     throw new Error("Content improver returned empty response")
   }

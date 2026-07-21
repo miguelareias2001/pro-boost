@@ -26,9 +26,53 @@ function getClient(): OpenAI {
   return _client
 }
 
-export const GENERATION_MODEL = process.env.LLMBASE_MODEL_GENERATION ?? "qwen/qwen3.6-35b-a3b"
-export const EVALUATION_MODEL = process.env.LLMBASE_MODEL_EVALUATION ?? "qwen/qwen3.6-35b-a3b"
-export const CONTENT_IMPROVEMENT_MODEL = process.env.LLMBASE_MODEL_CONTENT_IMPROVEMENT ?? "qwen/qwen3.6-35b-a3b"
+export const GENERATION_MODEL = process.env.LLMBASE_MODEL_GENERATION ?? "z-ai/glm-5.2"
+export const EVALUATION_MODEL = process.env.LLMBASE_MODEL_EVALUATION ?? "z-ai/glm-5.2"
+export const CONTENT_IMPROVEMENT_MODEL = process.env.LLMBASE_MODEL_CONTENT_IMPROVEMENT ?? "z-ai/glm-5.2"
+
+/**
+ * Reasoning depth per call site. GLM-5.2 accepts ONLY low | medium | high — `"max"` 400s with
+ * `does not support reasoning_effort "max"`, and that message does NOT match
+ * parseUnsupportedFeatures below, so it fails hard rather than degrading. Never send it.
+ *
+ * The two sites differ deliberately, but the evidence is weak — do not treat this as settled.
+ * Measured end-to-end through evaluateResumeText, n=1 per level:
+ *
+ *   effort   eval wall   output tokens   overallScore
+ *   low        87s          3087             85
+ *   medium     89s          3087             82
+ *   high      109s          4118             84
+ *
+ * Read that carefully: reasoning_effort barely moves latency here, and the score column is
+ * pure noise (sd reaches 7 at temperature 0; LLMBase throughput also swings ~2x run to run).
+ * The ~88s floor is NOT the model — it is this file's eval prompt asking for a reasoning trace
+ * plus 12 criteria with subDimensions, i.e. ~3k output tokens. Cutting eval latency means
+ * cutting that prompt, not tuning this constant.
+ *
+ * So: evaluation runs `medium` (no measurable cost over `low`, avoids `high`'s +20s), and
+ * content improvement — where writing quality actually lives, off the critical path — runs
+ * `high`. Revisit with n>=5 before drawing any real conclusion.
+ */
+export const EVALUATION_REASONING_EFFORT = "medium" as const
+export const IMPROVEMENT_REASONING_EFFORT = "high" as const
+
+/**
+ * Defence-in-depth for reasoning-model output.
+ *
+ * GLM-5.2 via LLMBase returns a clean `content` and no `reasoning_content` field at all
+ * (verified against the live API), so nothing needs stripping today. But a proxy or model
+ * change could start inlining a `<think>…</think>` block, and one such block turns every
+ * JSON.parse in the pipeline into a hard failure. Callers run this on `message.content`
+ * before parsing. NEVER parse `reasoning_content` — only ever `message.content`.
+ */
+export function stripReasoningBlocks(text: string): string {
+  return text
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<thinking>[\s\S]*?<\/thinking>/gi, "")
+    // An unterminated opening tag means reasoning ran to the end — nothing usable follows.
+    .replace(/<think(?:ing)?>[\s\S]*$/i, "")
+    .trim()
+}
 
 export async function chatWithLogging(
   params: Omit<OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming, "model">,
@@ -38,6 +82,8 @@ export async function chatWithLogging(
     temperature?: number
     promptCacheKey?: string
     responseFormat?: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming["response_format"]
+    /** GLM-5.2 reasoning depth. Only low|medium|high are accepted — see the constants above. */
+    reasoningEffort?: "low" | "medium" | "high"
   },
 ) {
   const model = options?.model ?? GENERATION_MODEL
@@ -60,25 +106,25 @@ export async function chatWithLogging(
   }
 
   const requestBody: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming & {
-    enable_thinking: boolean
-    chat_template_kwargs: { enable_thinking: boolean }
     prompt_cache_key?: string
   } = {
     ...params,
     model,
     max_tokens: maxTokens,
     temperature,
-    // Qwen3.x are hybrid reasoning models with thinking ENABLED by default. Left on, they
-    // prepend a verbose "Thinking Process:" chain-of-thought to every response — breaking
-    // JSON parsing, overflowing token budgets (truncation), and triggering retry storms.
-    // Disable it: concise direct output, correct parsing, and far cheaper (no thinking tokens).
-    // Both forms sent for portability: top-level (Qwen Cloud) + chat_template_kwargs (vLLM).
-    enable_thinking: false,
-    chat_template_kwargs: { enable_thinking: false },
+    // No `enable_thinking` / `chat_template_kwargs` / `thinking` flag. Those existed for Qwen3.x,
+    // which inlined its chain-of-thought into `content` unless told not to. GLM-5.2 reasons on
+    // its own and LLMBase hands back a clean `content` with no separate reasoning field, so an
+    // explicit thinking flag buys nothing and only adds a param the proxy can reject. Reasoning
+    // tokens still count against max_tokens, so downstream budgets carry headroom.
   }
 
     if (options?.promptCacheKey) {
       requestBody.prompt_cache_key = options.promptCacheKey
+    }
+
+    if (options?.reasoningEffort) {
+      requestBody.reasoning_effort = options.reasoningEffort
     }
 
     if (options?.responseFormat) {
@@ -137,14 +183,16 @@ function parseUnsupportedFeatures(error: unknown): string[] {
   // end-of-string so we capture the full tail after the colon.
   const match = error.message.match(/does not support the requested features?:\s*([\s\S]+)$/i)
   if (!match) return []
-  // Map the human-readable feature names back to the request-body keys we send.
-  // MUST include enable_thinking + chat_template_kwargs: the app sends both on
-  // every call, so a model that rejects either hits this path — without these
-  // entries the rejection parses to [] and the feature-strip retry never fires.
-  // Every key maps to itself — a Set is all we need to whitelist the strippable
-  // feature names the provider returns in its 400 error.
+  // Whitelist of request-body keys safe to strip when the provider names them in a 400.
+  // Every key maps to itself, so a Set is enough.
+  //
+  // Note this only catches the "does not support the requested features: …" shape matched
+  // above. A bad `reasoning_effort` VALUE produces a different message ("does not support
+  // reasoning_effort \"max\"") that this parser deliberately does not match — that is a
+  // caller bug, not a model-capability mismatch, and should fail loudly rather than be
+  // silently retried without reasoning.
   const STRIPPABLE = new Set([
-    "enable_thinking", "chat_template_kwargs", "temperature", "max_tokens",
+    "reasoning_effort", "temperature", "max_tokens",
     "max_completion_tokens", "top_p", "presence_penalty", "frequency_penalty",
     "response_format", "prompt_cache_key", "logprobs", "seed", "stop", "user", "n",
   ])

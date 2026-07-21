@@ -1,5 +1,5 @@
 import sanitizeHtml from "sanitize-html"
-import { GENERATION_MODEL, chatWithLogging } from "@/lib/ai-client"
+import { GENERATION_MODEL, chatWithLogging, stripReasoningBlocks } from "@/lib/ai-client"
 import type { EvaluationSummary } from "@/lib/evaluate/summary"
 import type { FormData } from "@/lib/types"
 import { SANITIZE_CONFIG } from "@/lib/sanitize-config"
@@ -737,7 +737,8 @@ OUTPUT: Emit ONLY the final HTML. No prose, no markdown, no checklist, no commen
         { model: GENERATION_MODEL, maxTokens, promptCacheKey: "pro-boost-resume-gen-v2" },
       )
       const finishReason = (result as any).choices[0]?.finish_reason
-      const content = ((result as any).choices[0]?.message?.content ?? "").trim()
+      // Always `message.content`, NEVER `reasoning_content` — see stripReasoningBlocks.
+      const content = stripReasoningBlocks((result as any).choices[0]?.message?.content ?? "")
       return { finishReason, content }
     }
 
