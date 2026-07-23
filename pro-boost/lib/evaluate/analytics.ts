@@ -171,7 +171,7 @@ export function prioritizeImprovements(
 }
 
 function estimateEffort(id: string): "low" | "medium" | "high" {
-  const lowEffort = ["consistency_detail", "brevity_impact", "format_readability"]
+  const lowEffort = ["format_readability"]
   const highEffort = ["achievement_language", "quantification_metrics", "skills_evidence", "keyword_alignment"]
 
   if (lowEffort.includes(id)) return "low"

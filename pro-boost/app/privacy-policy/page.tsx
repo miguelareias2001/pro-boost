@@ -4,6 +4,7 @@ import { LegalSection } from "@/components/legal/LegalSection";
 import { LegalAlert } from "@/components/legal/LegalAlert";
 import { COMPANY, CONTACT, BUSINESS, AUTHORITIES, LEGAL_DATES } from "@/lib/legal-constants";
 import { LanguageToggle } from "@/components/legal/language-toggle";
+import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates";
 
 const PrivacyPolicyPage: NextPage = () => {
   return (
@@ -163,7 +164,7 @@ const PrivacyPolicyPage: NextPage = () => {
 
         <p className="font-semibold mb-2">Nature of Automated Decisions</p>
         <ul className="list-disc pl-5 space-y-1 mb-4">
-          <li>Your resume is scored against 12 objective criteria</li>
+          <li>Your resume is scored against {CRITERIA_COUNT} objective criteria</li>
           <li>Each criterion receives a score from 0-10</li>
           <li>An overall score (0-100) is calculated using weighted averaging</li>
           <li>The system provides feedback and suggestions for improvement</li>
@@ -172,8 +173,8 @@ const PrivacyPolicyPage: NextPage = () => {
         <p className="font-semibold mb-2">Criteria and Logic</p>
         <p className="mb-4">
           The evaluation criteria measure resume effectiveness including keyword alignment,
-          skills evidence, quantifiable achievements, ATS compatibility, format, language,
-          relevance, professional branding, education, AI literacy, consistency, and brevity.
+          skills evidence, quantifiable achievements, ATS compatibility, structure and readability,
+          achievement-oriented language, relevance, and professional branding.
           For a detailed explanation of each criterion, see our{" "}
           <a href="/resume-scoring" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
             Resume Scoring Guide

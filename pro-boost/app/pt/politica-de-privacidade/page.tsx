@@ -10,6 +10,7 @@ import {
   LEGAL_DATES,
   DATA_RETENTION,
 } from "@/lib/legal-constants";
+import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates";
 
 const PoliticaDePrivacidadePage: NextPage = () => {
   return (
@@ -206,7 +207,7 @@ const PoliticaDePrivacidadePage: NextPage = () => {
 
         <p className="font-semibold mb-2">Natureza das Decisões Automatizadas</p>
         <ul className="list-disc pl-5 space-y-1 mb-4">
-          <li>O seu currículo é pontuado contra 12 critérios objetivos</li>
+          <li>O seu currículo é pontuado contra {CRITERIA_COUNT} critérios objetivos</li>
           <li>Cada critério recebe uma pontuação de 0-10</li>
           <li>Uma pontuação geral (0-100) é calculada usando média ponderada</li>
           <li>O sistema fornece feedback e sugestões de melhoria</li>
@@ -215,8 +216,8 @@ const PoliticaDePrivacidadePage: NextPage = () => {
         <p className="font-semibold mb-2">Critérios e Lógica</p>
         <p className="mb-4">
           Os critérios de avaliação medem a eficácia do currículo incluindo alinhamento de palavras-chave,
-          evidência de competências, realizações quantificáveis, compatibilidade ATS, formato, linguagem,
-          relevância, marca profissional, educação, literacia em IA, consistência e brevidade.
+          evidência de competências, realizações quantificáveis, compatibilidade ATS, estrutura e legibilidade,
+          linguagem de resultado, relevância e marca profissional.
           Para uma explicação detalhada de cada critério, consulte o nosso{" "}
           <a href="/pt/pontuacao-curriculo" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
             Guia de Pontuação de Currículos

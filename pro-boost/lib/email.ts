@@ -12,6 +12,7 @@
 import type { Transporter } from "nodemailer"
 import { logInfo, logWarn, logError } from "@/lib/logger"
 import { SITE_URL } from "@/lib/site-url"
+import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates"
 
 /**
  * Sanitize email headers to prevent CRLF injection attacks.
@@ -180,7 +181,7 @@ What's next: evaluate your resume and generate an improved version.
 ${evaluateUrl}
 
 How to use your credits:
-- 1 credit = 1 full cycle (AI evaluation across 12 criteria + an improved resume).
+- 1 credit = 1 full cycle (AI evaluation across ${CRITERIA_COUNT} criteria + an improved resume).
 - Your credits are tied to this email. If you lose your session, recover them at ${SITE_URL}/pricing ("Already purchased? Recover your credits").
 
 Need an invoice for reimbursement? Reply to this email with your name and (if applicable) company
@@ -201,7 +202,7 @@ ${p("<strong>What's next?</strong> Evaluate your resume and generate an improved
 ${emailButton(evaluateUrl, "Evaluate my resume")}
 ${p("<strong>How your credits work</strong>")}
 <ul style="margin:0 0 14px;padding-left:20px;font-family:${EMAIL_FONT};font-size:15px;line-height:1.6;color:${BRAND.body};">
-  <li style="margin-bottom:6px;">1 credit = 1 full cycle (AI evaluation across 12 criteria + an improved resume).</li>
+  <li style="margin-bottom:6px;">1 credit = 1 full cycle (AI evaluation across ${CRITERIA_COUNT} criteria + an improved resume).</li>
   <li>Credits are tied to this email. Lost your session? Recover them from the pricing page — "Already purchased? Recover your credits".</li>
 </ul>
 ${p(`<strong>Need an invoice for reimbursement?</strong> Reply to this email with your name and (if applicable) company and tax/VAT number. We'll issue a PDF invoice noting the Art. 53 CIVA VAT-exempt basis (no VAT is charged).`, { small: true, muted: true })}`,

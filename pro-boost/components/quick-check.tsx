@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Loader2, Sparkles, ArrowRight, AlertCircle, CheckCircle2 } from "lucide-react"
 import { toast } from "sonner"
 import type { QuickCheckResult } from "@/lib/quick-check/score"
+import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates"
 
 interface QuickCheckProps {
 	/** Hide the "paste job description" field (default: shown) */
@@ -194,7 +195,7 @@ export function QuickCheck({ showJobDescription = true }: QuickCheckProps) {
 						{/* Upsell — the whole point of the free tier */}
 						<div className="rounded-lg border-2 border-purple-300 dark:border-purple-700 bg-purple-50 dark:bg-purple-900/20 p-4 space-y-3">
 							<p className="text-sm font-semibold">
-								Get the full AI report: all 12 criteria scored, keyword gap analysis, and an ATS-optimized rewrite.
+								Get the full AI report: all {CRITERIA_COUNT} criteria scored, keyword gap analysis, and an ATS-optimized rewrite.
 							</p>
 							<Button asChild className="w-full gap-2" size="lg">
 								<Link href="/pricing">

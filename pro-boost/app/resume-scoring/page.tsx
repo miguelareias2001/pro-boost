@@ -3,21 +3,18 @@ import { LegalPageLayout } from "@/components/legal/LegalPageLayout";
 import { LegalSection } from "@/components/legal/LegalSection";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
+import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates";
 
 const ResumeScoringPage: NextPage = () => {
 	const criteria = [
-		{ name: "Keyword Alignment & Relevance", weight: 18, description: "Extract exact terminology from job description; keywords used in achievement context (not stuffed); hard skills, soft skills, and industry terminology all present; certifications named fully." },
-		{ name: "Skills-Based Evidence", weight: 15, description: "Every skill proven with quantifiable achievement; 60/40 hard/soft skills balance; proficiency level shown; AI literacy demonstrated; emotional intelligence evident; continuous learning visible." },
+		{ name: "Keyword & Job Alignment", weight: 20, description: "Extract exact terminology from job description; keywords used in achievement context (not stuffed); hard skills, soft skills, and industry terminology all present; certifications named fully; modern/AI tooling terminology surfaced where evidenced." },
+		{ name: "Skills-Based Evidence", weight: 15, description: "Every skill proven with quantifiable achievement; 60/40 hard/soft skills balance; proficiency level shown; emotional intelligence evident; continuous learning visible." },
 		{ name: "Quantifiable Achievements", weight: 14, description: "Every achievement has a number; $ for revenue/budget/savings; % for growth/efficiency; time for speed/deadlines; volume for scale; includes context/baseline comparisons." },
 		{ name: "ATS Parsing Compatibility", weight: 12, description: "Single-column layout; standard section headings (Experience, Education, Skills); web-safe fonts (Arial, Calibri, Georgia); .docx or text PDF; no tables/graphics; contact info in body not headers/footers." },
-		{ name: "Format & Structure Scannability", weight: 10, description: "1 page (0-7 years) or 2 pages (8+ years); clear hierarchy; consistent spacing; logical flow; most important info at top; adequate white space; left-aligned content." },
+		{ name: "Structure & Readability", weight: 12, description: "1 page (0-7 years) or 2 pages (8+ years); clear hierarchy; consistent spacing and date formats; proper verb tense; logical flow; adequate white space; every word earns its place with no fluff or repetition." },
+		{ name: "Relevance to Target Role", weight: 12, description: "Summary tailored to target role; relevant experience prioritized; job requirements addressed explicitly; minimally relevant content removed; degrees and certifications relevant to the role shown prominently with dates." },
 		{ name: "Achievement-Oriented Language", weight: 9, description: "Strong action verbs (Spearheaded, Orchestrated, Built); result-focused not duty-focused; past tense for previous roles; no 'responsible for' or passive voice; demonstrates initiative." },
-		{ name: "Relevance to Target Role", weight: 8, description: "Summary tailored to target role; relevant experience prioritized; job requirements addressed explicitly; minimally relevant content removed; industry terminology used." },
 		{ name: "Professional Brand & Value Proposition", weight: 6, description: "Specific professional title/identity; clear value proposition; unique differentiation; consistent narrative; authentic voice (not AI-generic); industry perspective." },
-		{ name: "Education & Credentials Visibility", weight: 4, description: "Degree, major, school, graduation year displayed; certifications with dates; GPA if 3.5+ and early career; relevant honors; professional development visible." },
-		{ name: "Modern Skills & AI Literacy", weight: 2, description: "AI tools used for productivity (ChatGPT, Copilot, etc.); automation/scripting experience; modern development stack; cloud platforms; data-driven tools; tech adaptability evidence." },
-		{ name: "Consistency & Attention to Detail", weight: 1, description: "Zero spelling/grammar errors; consistent date formats; consistent punctuation and capitalization; proper verb tense; proper contact info." },
-		{ name: "Brevity & Impact", weight: 1, description: "Every word earns its place; no fluff; low-impact content removed; repetitive content eliminated; references available upon request; no 'available upon request' line." },
 	];
 
 	const readinessLevels = [
@@ -36,7 +33,7 @@ const ResumeScoringPage: NextPage = () => {
 			{/* Introduction */}
 			<LegalSection title="How Resume Scoring Works">
 				<p className="mb-4">
-					Our AI-powered resume evaluation system analyzes your resume against 12 criteria
+					Our AI-powered resume evaluation system analyzes your resume against {CRITERIA_COUNT} criteria
 					that reflect modern hiring practices and ATS (Applicant Tracking System) requirements.
 					Each criterion is scored from 0-10, and an overall score (0-100) is calculated using
 					weighted averaging.
@@ -47,10 +44,10 @@ const ResumeScoringPage: NextPage = () => {
 				</p>
 			</LegalSection>
 
-			{/* The 12 Criteria */}
+			{/* The evaluation criteria */}
 			<LegalSection title="Evaluation Criteria">
 				<p className="mb-4">
-					Your resume is evaluated against the following 12 criteria. Each criterion receives
+					Your resume is evaluated against the following {CRITERIA_COUNT} criteria. Each criterion receives
 					a score from 0-10, and the overall score is a weighted average.
 				</p>
 				<div className="space-y-4">
@@ -79,8 +76,8 @@ const ResumeScoringPage: NextPage = () => {
 					</p>
 				</div>
 				<p>
-					For example, if you score 8/10 on Keyword Alignment (18% weight) and 7/10 on
-					Skills-Based Evidence (15% weight), those criteria contribute (8×0.18) + (7×0.15) = 2.49
+					For example, if you score 8/10 on Keyword &amp; Job Alignment (20% weight) and 7/10 on
+					Skills-Based Evidence (15% weight), those criteria contribute (8×0.20) + (7×0.15) = 2.65
 					points to your overall score.
 				</p>
 			</LegalSection>

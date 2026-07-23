@@ -154,40 +154,36 @@ export function detectFormatMetadata(html: string): FormatMetadataResult {
  * resume-generation.ts version (more detailed) is the canonical superset.
  */
 export const CRITERION_FIX_TEMPLATES: Record<string, string> = {
-  keyword_alignment: "Extract exact terminology from job description. Place keywords in achievement context (not lists). Add hard skills, soft skills, and industry terminology. Use full certification names.",
+  keyword_alignment: "Extract exact terminology from job description. Place keywords in achievement context (not lists). Add hard skills, soft skills, and industry terminology. Use full certification names. Where the source evidences it, surface modern/AI tooling terminology (AI tools, automation, cloud, CI/CD).",
   skills_evidence: "Every skill in Skills section must be proven in Experience bullets. Aim for 60% hard/40% soft skills. Remove unproven skills. Add proficiency level context.",
   quantification_metrics: "Add specific numbers, percentages, or scale indicators to bullets that currently lack them. Use ONLY numbers present in the source data — do not invent figures.",
   ats_parsing: "Ensure single-column layout. Use standard section headings. Web-safe fonts only (Arial, Calibri, Georgia). No tables/graphics. Contact info in body, not headers/footers.",
-  format_readability: "Set line-height to 1.35, normalize all bullet symbols to plain dashes or dots, ensure consistent font-size hierarchy throughout. 1 page for 0-7 years experience, 2 pages for 8+ years.",
+  format_readability: "Set line-height to 1.35, normalize all bullet symbols to plain dashes or dots, ensure consistent font-size hierarchy throughout. 1 page for 0-7 years experience, 2 pages for 8+ years. Past tense for previous roles, present tense only for the current one; consistent date formats and punctuation. Trim low-impact and repetitive content — every word must earn its place.",
   achievement_language: "Rewrite duty-language bullets as: [strong verb] + [what you did] + [measurable result]. Every bullet must start with a power verb (Led, Drove, Built, Cut, Grew, etc.).",
-  role_relevance: "Tailor Professional Summary to target role. Prioritize relevant experience. Address job requirements explicitly. Remove minimally relevant content.",
+  role_relevance: "Tailor Professional Summary to target role. Prioritize relevant experience. Address job requirements explicitly. Remove minimally relevant content. Display degrees and certifications relevant to the role prominently, with dates.",
   professional_brand: "Refine the Professional Summary using ONLY facts present in the source resume: lead with the candidate's actual professional title/identity and source-stated value. Tighten phrasing — never invent metrics, achievements, or experience claims the source does not contain.",
-  education_credentials: "Prominently display degrees with graduation year. List certifications with dates. Add relevant honors. Include professional development courses.",
-  ai_literacy: "Highlight AI tools (ChatGPT, Copilot, etc.) with specific productivity gains. Emphasize automation/scripting experience. Showcase modern tech stack (cloud, CI/CD, containers).",
-  consistency_detail: "Check throughout: past tense for previous roles, present tense only for current role. Every bullet ends with a period. No em-dashes or en-dashes. Consistent date formats.",
-  brevity_impact: "Trim the Professional Summary to 2 sentences. Condense older role bullets to 1 line each. Remove low-impact content. Every word must earn its place.",
 }
 
 // ─── Shared criteria weights ───────────────────────────────────────
 
+// 12 -> 8 consolidation (spec §5): ai_literacy folded into keyword_alignment,
+// education_credentials into role_relevance, consistency_detail + brevity_impact
+// into format_readability. The three standalone low-weight criteria were noise
+// that only added latency and score variance.
 export const CRITERIA_WEIGHTS: Record<string, number> = {
-  keyword_alignment: 18,
+  keyword_alignment: 20,
   skills_evidence: 15,
   quantification_metrics: 14,
   ats_parsing: 12,
-  format_readability: 10,
+  format_readability: 12,
+  role_relevance: 12,
   achievement_language: 9,
-  role_relevance: 8,
   professional_brand: 6,
-  education_credentials: 4,
-  ai_literacy: 2,
-  consistency_detail: 1,
-  brevity_impact: 1,
 }
 
 /**
  * Single source of truth for the criteria count used in marketing/UI copy.
  * Bind all "scored across N criteria" copy to this so it can never drift
- * from the engine. Engine has 12 — never write "10" in copy.
+ * from the engine — never hardcode the number in copy.
  */
 export const CRITERIA_COUNT = Object.keys(CRITERIA_WEIGHTS).length

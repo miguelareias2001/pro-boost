@@ -9,6 +9,7 @@ import {
   LEGAL_DATES,
   SUB_PROCESSORS,
 } from "@/lib/legal-constants"
+import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates"
 
 const DPIAPage: NextPage = () => {
   return (
@@ -26,7 +27,7 @@ const DPIAPage: NextPage = () => {
       {/* 1. Processing description */}
       <LegalSection title="1. Description of the Processing">
         <p>
-          Pro Boost is an AI-powered service that (a) evaluates resume text against 12 criteria and
+          Pro Boost is an AI-powered service that (a) evaluates resume text against {CRITERIA_COUNT} criteria and
           returns a scored report, and (b) generates an improved resume document. Users submit a resume
           (as text or PDF), optional photo, and targeting information (target role, job description,
           seniority). Processing is carried out by {COMPANY.fullName} (controller).

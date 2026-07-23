@@ -2,21 +2,18 @@ import { NextPage } from "next";
 import { LegalPageLayout } from "@/components/legal/LegalPageLayout";
 import { LegalSection } from "@/components/legal/LegalSection";
 import { Badge } from "@/components/ui/badge";
+import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates";
 
 const PontuacaoCurriculoPage: NextPage = () => {
 	const criteria = [
-		{ name: "Alinhamento de Palavras-chave e Relevância", weight: 18, description: "Extração de terminologia exata da descrição da vaga; palavras-chave usadas em contexto de realização (não forçadas); hard skills, soft skills e terminologia da indústria todas presentes; certificações nomeadas por completo." },
-		{ name: "Evidência Baseada em Competências", weight: 15, description: "Cada competência comprovada com realização quantificável; equilíbrio 60/40 hard/soft skills; nível de proficiência demonstrado; literacia em IA demonstrada; inteligência emocional evidente; aprendizagem contínua visível." },
-		{ name: "Realizações Quantificáveis", weight: 14, description: "Cada realização tem um número; € para receita/orçamento/poupança; % para crescimento/eficiência; tempo para velocidade/prazos; volume para escala; inclui comparações de contexto/baseline." },
-		{ name: "Compatibilidade com Análise ATS", weight: 12, description: "Layout de coluna única; cabeçalhos de secção padrão (Experiência, Educação, Competências); fontes seguras para web (Arial, Calibri, Georgia); .docx ou PDF de texto; sem tabelas/elementos gráficos; informações de contato no corpo não em cabeçalhos/rodapés." },
-		{ name: "Formato e Escaneabilidade Estrutural", weight: 10, description: "1 página (0-7 anos) ou 2 páginas (8+ anos); hierarquia clara; espaçamento consistente; fluxo lógico; informações mais importantes no topo; espaço em branco adequado; conteúdo alinhado à esquerda." },
-		{ name: "Linguagem Orientada para Realizações", weight: 9, description: "Verbos de ação fortes (Liderou, Orquestrou, Construiu); foco em resultados não em deveres; tempo passado para funções anteriores; sem 'responsável por' ou voz passiva; demonstra iniciativa." },
-		{ name: "Relevância para a Função Alvo", weight: 8, description: "Resumo adaptado à função alvo; experiência relevante priorizada; requisitos da vaga abordados explicitamente; conteúdo minimamente relevante removido; terminologia da indústria usada." },
-		{ name: "Marca Profissional e Proposta de Valor", weight: 6, description: "Título/identidade profissional específico; proposta de valor clara; diferenciação única; narrativa consistente; voz autêntica (não genérica de IA); perspetiva da indústria." },
-		{ name: "Visibilidade de Educação e Credenciais", weight: 4, description: "Grau, especialidade, escola, ano de formatura exibidos; certificações com datas; GPA se 3.5+ e início de carreira; honras relevantes; desenvolvimento profissional visível." },
-		{ name: "Competências Modernas e Literacia em IA", weight: 2, description: "Ferramentas de IA usadas para produtividade (ChatGPT, Copilot, etc.); experiência em automação/scripting; stack de desenvolvimento moderno; plataformas cloud; ferramentas baseadas em dados; evidência de adaptabilidade tecnológica." },
-		{ name: "Consistência e Atenção ao Detalhe", weight: 1, description: "Zero erros de ortografia/gramática; formatos de data consistentes; pontuação e capitalização consistentes; tempo verbal adequado; informações de contato corretas." },
-		{ name: "Brevidade e Impacto", weight: 1, description: "Cada palavra justifica o seu lugar; sem enchimento; conteúdo de baixo impacto removido; conteúdo repetitivo eliminado; referências disponíveis mediante solicitação; sem linha 'disponível mediante solicitação'." },
+		{ name: "Alinhamento com a vaga", weight: 20, description: "Extração de terminologia exata da descrição da vaga; palavras-chave usadas em contexto de realização (não forçadas); hard skills, soft skills e terminologia da indústria todas presentes; certificações nomeadas por completo; terminologia de ferramentas modernas/IA evidenciada quando comprovada." },
+		{ name: "Evidência de competências", weight: 15, description: "Cada competência comprovada com realização quantificável; equilíbrio 60/40 hard/soft skills; nível de proficiência demonstrado; inteligência emocional evidente; aprendizagem contínua visível." },
+		{ name: "Quantificação e impacto", weight: 14, description: "Cada realização tem um número; € para receita/orçamento/poupança; % para crescimento/eficiência; tempo para velocidade/prazos; volume para escala; inclui comparações de contexto/baseline." },
+		{ name: "Compatibilidade ATS", weight: 12, description: "Layout de coluna única; cabeçalhos de secção padrão (Experiência, Educação, Competências); fontes seguras para web (Arial, Calibri, Georgia); .docx ou PDF de texto; sem tabelas/elementos gráficos; informações de contato no corpo não em cabeçalhos/rodapés." },
+		{ name: "Estrutura e legibilidade", weight: 12, description: "1 página (0-7 anos) ou 2 páginas (8+ anos); hierarquia clara; espaçamento e formatos de data consistentes; tempo verbal adequado; fluxo lógico; espaço em branco adequado; cada palavra justifica o seu lugar, sem enchimento nem repetições." },
+		{ name: "Relevância para o cargo", weight: 12, description: "Resumo adaptado à função alvo; experiência relevante priorizada; requisitos da vaga abordados explicitamente; conteúdo minimamente relevante removido; graus e certificações relevantes para o cargo exibidos com destaque e datas." },
+		{ name: "Linguagem de resultado", weight: 9, description: "Verbos de ação fortes (Liderou, Orquestrou, Construiu); foco em resultados não em deveres; tempo passado para funções anteriores; sem 'responsável por' ou voz passiva; demonstra iniciativa." },
+		{ name: "Marca profissional", weight: 6, description: "Título/identidade profissional específico; proposta de valor clara; diferenciação única; narrativa consistente; voz autêntica (não genérica de IA); perspetiva da indústria." },
 	];
 
 	const readinessLevels = [
@@ -37,7 +34,7 @@ const PontuacaoCurriculoPage: NextPage = () => {
 			<LegalSection title="Como Funciona a Pontuação">
 				<p className="mb-4">
 					O nosso sistema de avaliação de currículos alimentado por IA analisa o seu currículo
-					contra 12 critérios que refletem as práticas modernas de contratação e os requisitos
+					contra {CRITERIA_COUNT} critérios que refletem as práticas modernas de contratação e os requisitos
 				 dos sistemas ATS (Applicant Tracking System). Cada critério é pontuado de 0-10,
 					e a pontuação geral (0-100) é calculada usando média ponderada.
 				</p>
@@ -48,10 +45,10 @@ const PontuacaoCurriculoPage: NextPage = () => {
 				</p>
 			</LegalSection>
 
-			{/* Os 12 Critérios */}
+			{/* Os critérios de avaliação */}
 			<LegalSection title="Critérios de Avaliação">
 				<p className="mb-4">
-					O seu currículo é avaliado contra os seguintes 12 critérios. Cada critério recebe
+					O seu currículo é avaliado contra os seguintes {CRITERIA_COUNT} critérios. Cada critério recebe
 					uma pontuação de 0-10, e a pontuação geral é uma média ponderada.
 				</p>
 				<div className="space-y-4">
@@ -80,8 +77,8 @@ const PontuacaoCurriculoPage: NextPage = () => {
 					</p>
 				</div>
 				<p>
-					Por exemplo, se pontuar 8/10 em Alinhamento de Palavras-chave (peso 18%) e 7/10 em
-					Evidência Baseada em Competências (peso 15%), esses critérios contribuem com (8×0,18) + (7×0,15) = 2,49
+					Por exemplo, se pontuar 8/10 em Alinhamento com a vaga (peso 20%) e 7/10 em
+					Evidência de competências (peso 15%), esses critérios contribuem com (8×0,20) + (7×0,15) = 2,65
 					pontos para a sua pontuação geral.
 				</p>
 			</LegalSection>
