@@ -199,7 +199,7 @@ ${input.targetRole ? "- roleAlignment: number 0-100" : "- roleAlignment: OMIT (n
 - quickWins: [5-8 strings]
 - atsTips: [5-8 strings]
 - summary: 2-3 sentences (in resume's language)
-- extractedData: {fullName, email, phone, linkedin, website, jobTitle, company, department, professionalSummary, experience: [], education: [], skills: []}
+- extractedData: {fullName, email, phone, linkedin, website, jobTitle, company, department, professionalSummary, experience: [], education: [], skills: [], certifications: [{name, issuer, year}], languages: [{language, proficiency}], projects: [{name, description}]} — for certifications, languages and projects include ONLY entries explicitly present in the resume; if none, return empty arrays. Never invent a language proficiency: omit it when the resume does not state one.
 
 Resume to evaluate:
 """

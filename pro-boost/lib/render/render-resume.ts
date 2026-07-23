@@ -56,12 +56,23 @@ export interface RenderInput {
  * the STANDARD headings for the document's language, so they are a fixed lookup rather than
  * anything the model gets to phrase. Unknown languages fall back to English.
  */
-const SECTION_HEADINGS: Record<string, { summary: string; experience: string; education: string; skills: string }> = {
-  en: { summary: "Professional Summary", experience: "Experience", education: "Education", skills: "Skills" },
-  pt: { summary: "Resumo Profissional", experience: "Experiência", education: "Formação", skills: "Competências" },
-  es: { summary: "Resumen Profesional", experience: "Experiencia", education: "Educación", skills: "Habilidades" },
-  fr: { summary: "Résumé Professionnel", experience: "Expérience", education: "Formation", skills: "Compétences" },
-  de: { summary: "Professionelle Zusammenfassung", experience: "Berufserfahrung", education: "Bildung", skills: "Fähigkeiten" },
+const SECTION_HEADINGS: Record<
+  string,
+  {
+    summary: string
+    experience: string
+    education: string
+    skills: string
+    certifications: string
+    languages: string
+    projects: string
+  }
+> = {
+  en: { summary: "Professional Summary", experience: "Experience", education: "Education", skills: "Skills", certifications: "Certifications", languages: "Languages", projects: "Projects" },
+  pt: { summary: "Resumo Profissional", experience: "Experiência", education: "Formação", skills: "Competências", certifications: "Certificações", languages: "Idiomas", projects: "Projetos" },
+  es: { summary: "Resumen Profesional", experience: "Experiencia", education: "Educación", skills: "Habilidades", certifications: "Certificaciones", languages: "Idiomas", projects: "Proyectos" },
+  fr: { summary: "Résumé Professionnel", experience: "Expérience", education: "Formation", skills: "Compétences", certifications: "Certifications", languages: "Langues", projects: "Projets" },
+  de: { summary: "Professionelle Zusammenfassung", experience: "Berufserfahrung", education: "Bildung", skills: "Fähigkeiten", certifications: "Zertifizierungen", languages: "Sprachen", projects: "Projekte" },
 }
 
 function headingsFor(language: string) {
@@ -219,6 +230,67 @@ function renderSkills(skills: string[], p: StylePreset): string {
   }
 }
 
+function renderCertifications(entries: ImprovedContent["certifications"], p: StylePreset): string {
+  const lines = asArray<NonNullable<ImprovedContent["certifications"]>[number]>(entries)
+    .map((entry) => {
+      const main = joinParts([entry?.name, entry?.issuer], " &mdash; ")
+      if (!main) return ""
+      const year = nonEmpty(entry?.year) ? ` (${escapeHtml(entry.year!.trim())})` : ""
+      return `<p style="margin:0 0 4px;font-size:11px;color:${p.text};page-break-inside:avoid;break-inside:avoid;">${main}${year}</p>`
+    })
+    .filter(Boolean)
+
+  return lines.join("")
+}
+
+function renderLanguages(entries: ImprovedContent["languages"], p: StylePreset): string {
+  const items = asArray<NonNullable<ImprovedContent["languages"]>[number]>(entries)
+    .map((entry) => {
+      if (!nonEmpty(entry?.language)) return ""
+      const language = escapeHtml(entry.language.trim())
+      return nonEmpty(entry?.proficiency) ? `${language} (${escapeHtml(entry.proficiency!.trim())})` : language
+    })
+    .filter(Boolean)
+  if (items.length === 0) return ""
+
+  // A plain separated line — no bullet glyphs, which ATS parsers mangle.
+  return `<p style="margin:0;font-size:11px;line-height:1.6;color:${p.text};">${items.join(", ")}</p>`
+}
+
+function renderProjects(entries: ImprovedContent["projects"], p: StylePreset): string {
+  const rendered = asArray<NonNullable<ImprovedContent["projects"]>[number]>(entries)
+    .map((entry) => {
+      const name = nonEmpty(entry?.name) ? escapeHtml(entry.name.trim()) : ""
+      const bullets = asArray<string>(entry?.bullets).filter(nonEmpty)
+      const hasDescription = nonEmpty(entry?.description)
+      if (!name && !hasDescription && bullets.length === 0) return ""
+
+      const heading = name
+        ? `<h3 style="margin:0;font-size:13px;font-weight:700;color:${p.text};">${name}</h3>`
+        : ""
+      const description = hasDescription
+        ? `<p style="margin:2px 0 0;font-size:11px;line-height:1.4;color:${p.text};">${escapeHtml(entry.description!.trim())}</p>`
+        : ""
+      const bulletList = bullets.length > 0
+        ? `<ul style="margin:4px 0 0 18px;padding:0;font-size:11px;line-height:1.4;color:${p.text};">` +
+          bullets.map((b) => `<li style="margin-bottom:${p.bulletSpacing};">${escapeHtml(b.trim())}</li>`).join("") +
+          `</ul>`
+        : ""
+
+      // page-break-inside:avoid keeps a project's name and detail together across a page break.
+      return (
+        `<div style="margin:0 0 8px;page-break-inside:avoid;break-inside:avoid;">` +
+        heading +
+        description +
+        bulletList +
+        `</div>`
+      )
+    })
+    .filter(Boolean)
+
+  return rendered.join("")
+}
+
 // ─── Document shell ───────────────────────────────────────────────────────────
 
 /**
@@ -276,6 +348,9 @@ export function renderResumeHtml(input: RenderInput): string {
   push(headings.experience, renderExperience(content?.experience, preset))
   push(headings.education, renderEducation(content?.education, preset))
   push(headings.skills, renderSkills(content?.skills ?? [], preset))
+  push(headings.certifications, renderCertifications(content?.certifications, preset))
+  push(headings.languages, renderLanguages(content?.languages, preset))
+  push(headings.projects, renderProjects(content?.projects, preset))
 
   const rendered = renderHeader(input.contact, preset) + sections.join("")
   const body = input.sanitizeFragment ? input.sanitizeFragment(rendered) : rendered

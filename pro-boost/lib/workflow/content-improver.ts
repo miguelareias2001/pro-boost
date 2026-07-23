@@ -1,3 +1,4 @@
+import { z } from "zod"
 import { CONTENT_IMPROVEMENT_MODEL, IMPROVEMENT_REASONING_EFFORT, chatWithLogging, stripReasoningBlocks } from "@/lib/ai-client"
 import type { EvaluationSummary } from "@/lib/evaluate/summary"
 import type { FormData } from "@/lib/types"
@@ -42,6 +43,97 @@ export interface ImprovedContent {
     year: string
   }>
   skills: string[]
+  certifications?: Array<{
+    name: string
+    issuer?: string
+    year?: string
+  }>
+  languages?: Array<{
+    language: string
+    proficiency?: string
+  }>
+  projects?: Array<{
+    name: string
+    description?: string
+    bullets?: string[]
+  }>
+}
+
+/**
+ * Zod schema for the model's JSON, with a safe default on every field.
+ *
+ * The model can return wrong shapes at two levels — a top-level field as a non-array, or a
+ * single malformed entry inside an otherwise-valid array — and either used to crash the map/
+ * reduce that follows. Each field `.catch()`es to an empty/fallback value so one bad entry (or
+ * a wholesale wrong shape) degrades to nothing rather than throwing away the whole step. The
+ * two dynamic fallbacks (summary and skills fall back to the candidate's form data) are why
+ * this is a factory rather than a module constant.
+ */
+const stringArray = z.preprocess(
+  (v) => (Array.isArray(v) ? v.filter((s) => typeof s === "string") : undefined),
+  z.array(z.string()),
+)
+
+const experienceEntrySchema = z
+  .object({
+    role: z.string().catch(""),
+    company: z.string().catch(""),
+    dates: z.string().catch(""),
+    bullets: stringArray.catch([]),
+  })
+  .catch({ role: "", company: "", dates: "", bullets: [] })
+
+const educationEntrySchema = z
+  .object({
+    degree: z.string().catch(""),
+    school: z.string().catch(""),
+    year: z.string().catch(""),
+  })
+  .catch({ degree: "", school: "", year: "" })
+
+const certificationEntrySchema = z
+  .object({
+    name: z.string().catch(""),
+    issuer: z.string().optional().catch(undefined),
+    year: z.string().optional().catch(undefined),
+  })
+  .catch({ name: "" })
+
+const languageEntrySchema = z
+  .object({
+    language: z.string().catch(""),
+    proficiency: z.string().optional().catch(undefined),
+  })
+  .catch({ language: "" })
+
+const projectEntrySchema = z
+  .object({
+    name: z.string().catch(""),
+    description: z.string().optional().catch(undefined),
+    bullets: stringArray.optional().catch(undefined),
+  })
+  .catch({ name: "" })
+
+function improvedContentSchema(formData: FormData) {
+  return z
+    .object({
+      professionalSummary: z.string().catch(formData.professionalSummary || ""),
+      experience: z.array(experienceEntrySchema).catch([]),
+      education: z.array(educationEntrySchema).catch([]),
+      skills: stringArray.catch(formData.skills || []),
+      certifications: z.array(certificationEntrySchema).catch([]),
+      languages: z.array(languageEntrySchema).catch([]),
+      projects: z.array(projectEntrySchema).catch([]),
+    })
+    .catch({
+      professionalSummary: formData.professionalSummary || "",
+      experience: [],
+      education: [],
+      skills: formData.skills || [],
+      certifications: [],
+      languages: [],
+      projects: [],
+    })
 }
 
 export interface ContentImproverInput {
@@ -142,6 +234,16 @@ export function validateImprovedContent(
     )
     if (company && !sourceLower.includes(company) && !inFormData) {
       warnings.push(`Company "${exp.company}" appears in neither the source resume nor the form data`)
+    }
+  }
+
+  // Projects are only ever legitimate when evidenced in the source — there is no form-data
+  // equivalent to cross-check against, so a project name absent from the source was invented.
+  for (const project of improved.projects ?? []) {
+    checkClaims(project.description ?? "", `Project (${project.name || "unnamed project"})`)
+    const name = project.name?.trim().toLowerCase()
+    if (name && !sourceLower.includes(name)) {
+      warnings.push(`Project "${project.name}" does not appear in the source resume`)
     }
   }
 
@@ -275,6 +377,8 @@ Candidate form data:
 6. Keep the professional summary to 2-3 punchy sentences.
 7. Maintain correct tense: past for previous roles, present for current.
 8. Skills should be 6-8 items, prioritizing those mentioned in the job description.
+9. CERTIFICATIONS, LANGUAGES, PROJECTS: include an entry ONLY when it is explicitly evidenced in the source data above. If the source lists none, return an empty array — never invent a certification, language, or project to pad the resume. Copy names verbatim from the source; do not invent an issuing body or a year the source does not state.
+10. NEVER INVENT A LANGUAGE PROFICIENCY. If the source states a level (e.g. "native", "fluent", "B2"), keep it; if it does not, omit the "proficiency" field entirely rather than guessing.
 
 OUTPUT: Valid JSON only. No markdown, no code blocks, no explanation.
 {
@@ -285,7 +389,16 @@ OUTPUT: Valid JSON only. No markdown, no code blocks, no explanation.
   "education": [
     {"degree": "...", "school": "...", "year": "..."}
   ],
-  "skills": ["...", "..."]
+  "skills": ["...", "..."],
+  "certifications": [
+    {"name": "...", "issuer": "...", "year": "..."}
+  ],
+  "languages": [
+    {"language": "...", "proficiency": "..."}
+  ],
+  "projects": [
+    {"name": "...", "description": "...", "bullets": ["...", "..."]}
+  ]
 }`
 }
 
@@ -330,9 +443,9 @@ async function runImprovementCall(
     jsonToParse = jsonToParse.substring(jsonStart, jsonEnd + 1)
   }
 
-  let improved: ImprovedContent
+  let rawParsed: unknown
   try {
-    improved = JSON.parse(jsonToParse) as ImprovedContent
+    rawParsed = JSON.parse(jsonToParse)
   } catch (parseError) {
     logError("[content-improver]", "Failed to parse improved content JSON", {
       rawText: rawText.slice(0, 500),
@@ -341,37 +454,9 @@ async function runImprovementCall(
     throw new Error(`Content improvement parsing failed: ${parseError instanceof Error ? parseError.message : "unknown"}`)
   }
 
-  // Normalize structure. The model can return wrong shapes at two levels:
-  //  - top-level fields as non-arrays (an object instead of an array), where
-  //    `value || []` keeps a truthy non-array in place and crashes the reduce/map below;
-  //  - per-entry: an experience object missing `bullets` (or with it as a non-array),
-  //    which crashes `e.bullets.length` in the log call below and discards the whole step.
-  // Coerce both levels so a single malformed entry never takes down content improvement.
-  improved = {
-    professionalSummary: typeof improved.professionalSummary === "string"
-      ? improved.professionalSummary
-      : (input.formData.professionalSummary || ""),
-    experience: Array.isArray(improved.experience)
-      ? (improved.experience as any[]).map((e) => ({
-          role: typeof e?.role === "string" ? e.role : "",
-          company: typeof e?.company === "string" ? e.company : "",
-          dates: typeof e?.dates === "string" ? e.dates : "",
-          bullets: Array.isArray(e?.bullets) ? e.bullets.filter((b: any) => typeof b === "string") : [],
-        }))
-      : [],
-    education: Array.isArray(improved.education)
-      ? (improved.education as any[]).map((e) => ({
-          degree: typeof e?.degree === "string" ? e.degree : "",
-          school: typeof e?.school === "string" ? e.school : "",
-          year: typeof e?.year === "string" ? e.year : "",
-        }))
-      : [],
-    skills: Array.isArray(improved.skills)
-      ? improved.skills.filter((s: any) => typeof s === "string")
-      : (input.formData.skills || []),
-  }
-
-  return improved
+  // Structural coercion with safe defaults — a wrong-shaped field or a single malformed entry
+  // degrades to empty rather than throwing away the whole (paid) improvement step.
+  return improvedContentSchema(input.formData).parse(rawParsed) as ImprovedContent
 }
 
 /**

@@ -204,6 +204,23 @@ export interface ExtractedEducationEntry {
   gpa?: string
 }
 
+export interface ExtractedCertificationEntry {
+  name?: string
+  issuer?: string
+  year?: string
+}
+
+export interface ExtractedLanguageEntry {
+  language?: string
+  proficiency?: string
+}
+
+export interface ExtractedProjectEntry {
+  name?: string
+  description?: string
+  bullets?: string[]
+}
+
 export interface ExtractedResumeData {
   fullName?: string
   email?: string
@@ -218,6 +235,13 @@ export interface ExtractedResumeData {
   experience: ExtractedExperienceEntry[]
   education: ExtractedEducationEntry[]
   skills: string[]
+  certifications?: ExtractedCertificationEntry[]
+  languages?: ExtractedLanguageEntry[]
+  projects?: ExtractedProjectEntry[]
   preferredStyle?: string // template preset chosen in /form (modern|classic|minimal|corporate|vibrant)
+  // TODO(Delta F): certifications/languages/projects edited here do not yet reach the content
+  // improver — improveResumeContent() extracts them from sourceResumeText, and the FormData it
+  // receives (the ExtractedResumeData/FormData naming mismatch, lib/types.ts:4-28) carries no
+  // such fields. Plumb corrected /form values through when the mandatory two-phase /form lands.
 }
 

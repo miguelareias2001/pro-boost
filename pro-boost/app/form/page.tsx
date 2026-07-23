@@ -10,7 +10,14 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { ArrowRight, ArrowLeft, Plus, X, CheckCircle2 } from "lucide-react"
-import type { ExtractedResumeData, ExtractedExperienceEntry, ExtractedEducationEntry } from "@/lib/types"
+import type {
+  ExtractedResumeData,
+  ExtractedExperienceEntry,
+  ExtractedEducationEntry,
+  ExtractedCertificationEntry,
+  ExtractedLanguageEntry,
+  ExtractedProjectEntry,
+} from "@/lib/types"
 import { StylePicker, type StylePresetId } from "@/components/style-picker"
 
 export default function FormPage() {
@@ -46,6 +53,39 @@ export default function FormPage() {
     updated[index] = { ...updated[index], ...patch }
     update({ education: updated })
   }
+
+  const updateCertification = (index: number, patch: Partial<ExtractedCertificationEntry>) => {
+    const updated = [...(data.certifications ?? [])]
+    updated[index] = { ...updated[index], ...patch }
+    update({ certifications: updated })
+  }
+
+  const addCertification = () => update({ certifications: [...(data.certifications ?? []), {}] })
+
+  const removeCertification = (index: number) =>
+    update({ certifications: (data.certifications ?? []).filter((_, i) => i !== index) })
+
+  const updateLanguage = (index: number, patch: Partial<ExtractedLanguageEntry>) => {
+    const updated = [...(data.languages ?? [])]
+    updated[index] = { ...updated[index], ...patch }
+    update({ languages: updated })
+  }
+
+  const addLanguage = () => update({ languages: [...(data.languages ?? []), {}] })
+
+  const removeLanguage = (index: number) =>
+    update({ languages: (data.languages ?? []).filter((_, i) => i !== index) })
+
+  const updateProject = (index: number, patch: Partial<ExtractedProjectEntry>) => {
+    const updated = [...(data.projects ?? [])]
+    updated[index] = { ...updated[index], ...patch }
+    update({ projects: updated })
+  }
+
+  const addProject = () => update({ projects: [...(data.projects ?? []), {}] })
+
+  const removeProject = (index: number) =>
+    update({ projects: (data.projects ?? []).filter((_, i) => i !== index) })
 
   const addSkill = () => {
     const skill = newSkill.trim()
@@ -283,6 +323,141 @@ export default function FormPage() {
                   <Plus className="h-4 w-4" />
                 </Button>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Certifications */}
+          <Card>
+            <CardHeader className="pb-3 flex flex-row items-center justify-between">
+              <CardTitle className="text-base">Certifications</CardTitle>
+              <Button variant="outline" size="sm" onClick={addCertification} className="gap-1">
+                <Plus className="h-4 w-4" /> Add
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {(data.certifications ?? []).map((cert, i) => (
+                <div key={i} className="space-y-3">
+                  {i > 0 && <Separator />}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1 sm:col-span-2">
+                      <Label>Certification</Label>
+                      <Input
+                        value={cert.name ?? ""}
+                        onChange={(e) => updateCertification(i, { name: e.target.value })}
+                        placeholder="AWS Certified Solutions Architect"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label>Year</Label>
+                      <div className="flex gap-2">
+                        <Input
+                          value={cert.year ?? ""}
+                          onChange={(e) => updateCertification(i, { year: e.target.value })}
+                          placeholder="2023"
+                        />
+                        <Button variant="ghost" size="icon" onClick={() => removeCertification(i)} aria-label="Remove certification">
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="space-y-1 sm:col-span-3">
+                      <Label>Issuer</Label>
+                      <Input
+                        value={cert.issuer ?? ""}
+                        onChange={(e) => updateCertification(i, { issuer: e.target.value })}
+                        placeholder="Amazon Web Services"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {(data.certifications ?? []).length === 0 && (
+                <p className="text-sm text-muted-foreground">No certifications extracted. Add any you hold.</p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Languages */}
+          <Card>
+            <CardHeader className="pb-3 flex flex-row items-center justify-between">
+              <CardTitle className="text-base">Languages</CardTitle>
+              <Button variant="outline" size="sm" onClick={addLanguage} className="gap-1">
+                <Plus className="h-4 w-4" /> Add
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {(data.languages ?? []).map((lang, i) => (
+                <div key={i} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {i > 0 && <div className="sm:col-span-2"><Separator /></div>}
+                  <div className="space-y-1">
+                    <Label>Language</Label>
+                    <Input
+                      value={lang.language ?? ""}
+                      onChange={(e) => updateLanguage(i, { language: e.target.value })}
+                      placeholder="English"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Proficiency</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        value={lang.proficiency ?? ""}
+                        onChange={(e) => updateLanguage(i, { proficiency: e.target.value })}
+                        placeholder="Native, Fluent, B2..."
+                      />
+                      <Button variant="ghost" size="icon" onClick={() => removeLanguage(i)} aria-label="Remove language">
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {(data.languages ?? []).length === 0 && (
+                <p className="text-sm text-muted-foreground">No languages extracted. Add any you speak.</p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Projects */}
+          <Card>
+            <CardHeader className="pb-3 flex flex-row items-center justify-between">
+              <CardTitle className="text-base">Projects</CardTitle>
+              <Button variant="outline" size="sm" onClick={addProject} className="gap-1">
+                <Plus className="h-4 w-4" /> Add
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {(data.projects ?? []).map((project, i) => (
+                <div key={i} className="space-y-3">
+                  {i > 0 && <Separator />}
+                  <div className="flex gap-2 items-end">
+                    <div className="space-y-1 flex-1">
+                      <Label>Project Name</Label>
+                      <Input
+                        value={project.name ?? ""}
+                        onChange={(e) => updateProject(i, { name: e.target.value })}
+                        placeholder="Open-source analytics dashboard"
+                      />
+                    </div>
+                    <Button variant="ghost" size="icon" onClick={() => removeProject(i)} aria-label="Remove project">
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Description</Label>
+                    <Textarea
+                      value={project.description ?? ""}
+                      onChange={(e) => updateProject(i, { description: e.target.value })}
+                      placeholder="What the project does and your role in it..."
+                      rows={2}
+                      className="resize-none"
+                    />
+                  </div>
+                </div>
+              ))}
+              {(data.projects ?? []).length === 0 && (
+                <p className="text-sm text-muted-foreground">No projects extracted. Add any that strengthen your application.</p>
+              )}
             </CardContent>
           </Card>
 
