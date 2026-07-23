@@ -46,7 +46,7 @@ export const CONTENT_IMPROVEMENT_MODEL = process.env.LLMBASE_MODEL_CONTENT_IMPRO
  * Read that carefully: reasoning_effort barely moves latency here, and the score column is
  * pure noise (sd reaches 7 at temperature 0; LLMBase throughput also swings ~2x run to run).
  * The ~88s floor is NOT the model — it is this file's eval prompt asking for a reasoning trace
- * plus 12 criteria with subDimensions, i.e. ~3k output tokens. Cutting eval latency means
+ * plus 8 criteria with subDimensions, i.e. ~3k output tokens. Cutting eval latency means
  * cutting that prompt, not tuning this constant.
  *
  * So: evaluation runs `medium` (no measurable cost over `low`, avoids `high`'s +20s), and

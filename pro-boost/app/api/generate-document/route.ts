@@ -76,7 +76,20 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return rateLimitResponse
     }
 
-    const { formData, evaluationContext, photoDataUri }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
+    const { formData, evaluationContext }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
+
+    // The JD anchors all tailoring (spec §2) — refuse to generate without it.
+    // Summaries created before the JD became mandatory may lack it; those users
+    // must re-evaluate against a job posting.
+    if (!evaluationContext?.jobDescription?.trim()) {
+      return NextResponse.json(
+        {
+          error:
+            "A job description is required to generate a tailored resume. Please evaluate your resume against a job posting first.",
+        },
+        { status: 400 },
+      )
+    }
 
     // Extract language from evaluation context (detected during resume evaluation)
     const language = evaluationContext?.detectedLanguage || "en"
@@ -99,7 +112,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           evaluationContext,
           language,
           preferredStyle: formData.preferredStyle,
-          photoDataUri,
         })
 
         logInfo("[generate]", "Generation complete", {
@@ -121,7 +133,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       maxIterations: 1,
       language,
       preferredStyle: formData.preferredStyle,
-      photoDataUri,
     })
 
     return NextResponse.json({

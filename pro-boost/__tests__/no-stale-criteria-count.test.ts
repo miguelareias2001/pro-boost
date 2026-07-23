@@ -1,9 +1,9 @@
 /**
- * Grep-guard: marketing/UI copy must never say "10 criteria".
- * The engine evaluates CRITERIA_COUNT (=12) criteria. All copy is bound to
+ * Grep-guard: marketing/UI copy must never hardcode a stale criteria count.
+ * The engine evaluates CRITERIA_COUNT (=8) criteria. All copy is bound to
  * CRITERIA_COUNT from lib/workflow/shared-templates.ts so it cannot drift.
  *
- * This test fails if any hardcoded "10 ... criter" (or PT "10 ... critér")
+ * This test fails if any hardcoded "10/12 ... criter" (or PT "critér")
  * string re-appears in app/. Run via: pnpm test
  */
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -12,9 +12,9 @@ import { CRITERIA_COUNT } from "../lib/workflow/shared-templates"
 
 const ROOT = join(process.cwd(), "app")
 
-// Matches "10 criteria", "10 key criteria", "10 critérios", "across 10 ... criter"
-// but NOT a literal "12" or the CRITERIA_COUNT-bound template strings.
-const FORBIDDEN = /10\s+(?:key\s+|main\s+)?(?:crit(?:er|ér))/i
+// Matches stale counts: "10 criteria", "12 key criteria", "12 critérios", etc.
+// but NOT the CRITERIA_COUNT-bound template strings.
+const FORBIDDEN = /(?:10|12)\s+(?:key\s+|main\s+)?(?:crit(?:er|ér))/i
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
@@ -38,15 +38,15 @@ for (const file of walk(ROOT)) {
   })
 }
 
-if (CRITERIA_COUNT !== 12) {
-  console.error(`✗ CRITERIA_COUNT is ${CRITERIA_COUNT}, expected 12`)
+if (CRITERIA_COUNT !== 8) {
+  console.error(`✗ CRITERIA_COUNT is ${CRITERIA_COUNT}, expected 8`)
   process.exit(1)
 }
 
 if (hits.length) {
-  console.error(`✗ Found ${hits.length} hardcoded "10 criteria" reference(s):\n` + hits.join("\n"))
+  console.error(`✗ Found ${hits.length} hardcoded stale criteria-count reference(s):\n` + hits.join("\n"))
   console.error('\nFix: bind copy to CRITERIA_COUNT from "@/lib/workflow/shared-templates".')
   process.exit(1)
 }
 
-console.log(`✓ No "10 criteria" copy in app/ (CRITERIA_COUNT=${CRITERIA_COUNT})`)
+console.log(`✓ No stale criteria-count copy in app/ (CRITERIA_COUNT=${CRITERIA_COUNT})`)

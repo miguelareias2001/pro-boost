@@ -10,6 +10,7 @@ import { Footer } from "@/components/layout/footer"
 import { Toaster } from "@/components/ui/sonner"
 import { Analytics } from "@/components/analytics"
 import { SITE_URL } from "@/lib/site-url"
+import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates"
 import type { Locale } from "@/lib/i18n/get-locale"
 
 const SITE_NAME = "Pro Boost"
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
     template: `%s · ${SITE_NAME}`,
   },
   description:
-    "Pro Boost scores your resume across 12 criteria with AI, then generates an ATS-optimized version. EU-hosted, GDPR-compliant. €1.49 trial.",
+    `Pro Boost scores your resume across ${CRITERIA_COUNT} criteria with AI, then generates an ATS-optimized version. EU-hosted, GDPR-compliant. €1.49 trial.`,
   keywords: [
     "resume review",
     "CV optimizer",
@@ -52,7 +53,7 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: "Pro Boost — AI Resume Scoring & Optimization",
     description:
-      "Score your resume across 12 criteria with AI, then get an ATS-optimized version. EU-hosted, GDPR-compliant.",
+      `Score your resume across ${CRITERIA_COUNT} criteria with AI, then get an ATS-optimized version. EU-hosted, GDPR-compliant.`,
     images: [
       {
         url: "/og.png",
@@ -66,7 +67,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Pro Boost — AI Resume Scoring & Optimization",
     description:
-      "Score your resume across 12 criteria with AI, then get an ATS-optimized version.",
+      `Score your resume across ${CRITERIA_COUNT} criteria with AI, then get an ATS-optimized version.`,
     images: ["/og.png"],
   },
   icons: {

@@ -9,7 +9,7 @@ interface RadarChartProps {
   response: EnhancedEvaluateResumeResponse
 }
 
-// Ideal/benchmark scores for each criterion (matches 12-criteria engine)
+// Ideal/benchmark scores for each criterion (matches 8-criteria engine)
 const idealScores: Record<string, number> = {
   keyword_alignment: 9,
   skills_evidence: 8,
@@ -19,26 +19,18 @@ const idealScores: Record<string, number> = {
   achievement_language: 8,
   role_relevance: 9,
   professional_brand: 8,
-  education_credentials: 9,
-  ai_literacy: 7,
-  consistency_detail: 10,
-  brevity_impact: 9,
 }
 
-// Short labels for the chart (matches 12-criteria engine)
+// Short labels for the chart (matches 8-criteria engine)
 const shortLabels: Record<string, string> = {
   keyword_alignment: "Keywords",
   skills_evidence: "Skills",
   quantification_metrics: "Metrics",
   ats_parsing: "ATS",
-  format_readability: "Format",
+  format_readability: "Structure",
   achievement_language: "Achievements",
   role_relevance: "Relevance",
   professional_brand: "Branding",
-  education_credentials: "Education",
-  ai_literacy: "AI Skills",
-  consistency_detail: "Detail",
-  brevity_impact: "Brevity",
 }
 
 const chartConfig = {

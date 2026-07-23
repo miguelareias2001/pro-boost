@@ -9,6 +9,7 @@ import {
   LEGAL_DATES,
   SUB_PROCESSORS,
 } from "@/lib/legal-constants"
+import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates"
 
 const DPIAPage: NextPage = () => {
   return (
@@ -26,16 +27,16 @@ const DPIAPage: NextPage = () => {
       {/* 1. Processing description */}
       <LegalSection title="1. Description of the Processing">
         <p>
-          Pro Boost is an AI-powered service that (a) evaluates resume text against 12 criteria and
+          Pro Boost is an AI-powered service that (a) evaluates resume text against {CRITERIA_COUNT} criteria and
           returns a scored report, and (b) generates an improved resume document. Users submit a resume
-          (as text or PDF), optional photo, and targeting information (target role, job description,
+          (as text or PDF) and targeting information (target role, job description,
           seniority). Processing is carried out by {COMPANY.fullName} (controller).
         </p>
         <ul className="list-disc pl-5 space-y-1 mt-2">
           <li><strong>Categories of data subjects:</strong> Registered/paying users (adults ≥16).</li>
           <li>
             <strong>Categories of personal data:</strong> Name, email, phone (optional), professional
-            information (experience, education, skills), full resume text, photograph (optional), IP
+            information (experience, education, skills), full resume text, IP
             address.
           </li>
           <li>
@@ -54,7 +55,7 @@ const DPIAPage: NextPage = () => {
         <ul className="list-disc pl-5 space-y-1 mt-2">
           <li>Resume text and results are not persisted server-side; the evaluation result is returned to the user&apos;s browser.</li>
           <li>The evaluation cache stores only a hash of the input (SHA-256), never the resume text itself.</li>
-          <li>Photos are extracted transiently for generation and not stored after delivery.</li>
+          <li>Photographs are not collected or processed; generated resumes are photo-free by design.</li>
           <li>Payment data is handled by Stripe; we never receive card details.</li>
         </ul>
       </LegalSection>
@@ -77,8 +78,8 @@ const DPIAPage: NextPage = () => {
             </tr>
             <tr className="border-b">
               <td className="p-2">Photo processing</td>
-              <td className="p-2">Photographs can reveal special-category data (e.g. ethnicity, health).</td>
-              <td className="p-2">Medium</td>
+              <td className="p-2">Photographs can reveal special-category data (e.g. ethnicity, health). Risk eliminated: photos are not collected or processed; generated resumes are photo-free by design.</td>
+              <td className="p-2">Eliminated</td>
             </tr>
             <tr className="border-b">
               <td className="p-2">AI sub-processor access</td>

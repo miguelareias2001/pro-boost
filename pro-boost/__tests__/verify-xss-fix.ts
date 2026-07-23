@@ -342,13 +342,12 @@ assert(sanitizedResume.includes("<em>"), "Resume: <em> preserved")
 assert(sanitizedResume.includes("<ul>"), "Resume: <ul> preserved")
 assert(sanitizedResume.includes("<li>"), "Resume: <li> preserved")
 assert(sanitizedResume.includes("<table>"), "Resume: <table> preserved")
-assert(sanitizedResume.includes("<img"), "Resume: <img> preserved")
+assert(!sanitizedResume.includes("<img"), "Resume: <img> escaped (img left the allowlist with the photo feature)")
 
 // Attributes preserved
 assert(sanitizedResume.includes('style="color:#111827"'), "Resume: inline style preserved")
 assert(sanitizedResume.includes('class='), "Resume: class attribute preserved")
 assert(sanitizedResume.includes('href="https://linkedin.com'), "Resume: safe href preserved")
-assert(sanitizedResume.includes('alt="Photo"'), "Resume: alt attribute preserved")
 
 // Content preserved
 assert(sanitizedResume.includes("John Doe"), "Resume: text content preserved")

@@ -10,6 +10,7 @@ import {
   LEGAL_DATES,
   DATA_RETENTION,
 } from "@/lib/legal-constants";
+import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates";
 
 const PoliticaDePrivacidadePage: NextPage = () => {
   return (
@@ -181,18 +182,10 @@ const PoliticaDePrivacidadePage: NextPage = () => {
       {/* Secção 6: Processamento de Fotos */}
       <LegalSection title="6. Processamento de Fotos">
         <p>
-          Quando carrega um currículo PDF que contém uma foto, o nosso sistema extrai automaticamente
-          a foto para incluir no seu currículo gerado.
-        </p>
-        <ul className="list-disc pl-5 space-y-1">
-          <li><strong>Finalidade:</strong> Incluir a sua foto no documento de currículo gerado</li>
-          <li><strong>Processamento:</strong> As fotos são extraídas automaticamente dos PDFs carregados</li>
-          <li><strong>Retenção:</strong> As fotos não são armazenadas nos nossos servidores após a geração</li>
-          <li><strong>Base Legal:</strong> Art. 6.º(1)(b) RGPD — Execução do contrato</li>
-        </ul>
-        <p className="text-muted-foreground mt-2">
-          <strong>Sem Reconhecimento Facial:</strong> Não realizamos reconhecimento facial, análise biométrica
-          ou qualquer perfilagem automatizada com base em fotos. As fotos são usadas apenas para geração de documentos.
+          O Pro Boost não recolhe nem processa fotografias. Os currículos gerados não incluem foto
+          por conceção: as fotos prejudicam a leitura pelos sistemas ATS e podem revelar dados de
+          categorias especiais (p. ex. etnia), pelo que as excluímos por completo. Se o currículo
+          que carregar contiver uma foto, esta é ignorada — apenas o conteúdo de texto é processado.
         </p>
       </LegalSection>
 
@@ -206,7 +199,7 @@ const PoliticaDePrivacidadePage: NextPage = () => {
 
         <p className="font-semibold mb-2">Natureza das Decisões Automatizadas</p>
         <ul className="list-disc pl-5 space-y-1 mb-4">
-          <li>O seu currículo é pontuado contra 12 critérios objetivos</li>
+          <li>O seu currículo é pontuado contra {CRITERIA_COUNT} critérios objetivos</li>
           <li>Cada critério recebe uma pontuação de 0-10</li>
           <li>Uma pontuação geral (0-100) é calculada usando média ponderada</li>
           <li>O sistema fornece feedback e sugestões de melhoria</li>
@@ -215,8 +208,8 @@ const PoliticaDePrivacidadePage: NextPage = () => {
         <p className="font-semibold mb-2">Critérios e Lógica</p>
         <p className="mb-4">
           Os critérios de avaliação medem a eficácia do currículo incluindo alinhamento de palavras-chave,
-          evidência de competências, realizações quantificáveis, compatibilidade ATS, formato, linguagem,
-          relevância, marca profissional, educação, literacia em IA, consistência e brevidade.
+          evidência de competências, realizações quantificáveis, compatibilidade ATS, estrutura e legibilidade,
+          linguagem de resultado, relevância e marca profissional.
           Para uma explicação detalhada de cada critério, consulte o nosso{" "}
           <a href="/pt/pontuacao-curriculo" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
             Guia de Pontuação de Currículos

@@ -16,7 +16,7 @@
  * survives the sanitize pass unchanged.
  *
  * ATS constraints baked in: single column, standard `<h1>/<h2>/<h3>/<ul>` semantics, no
- * layout tables, no icons or decorative glyphs, no images except the optional profile photo.
+ * layout tables, no icons or decorative glyphs, no images.
  */
 
 import type { ImprovedContent } from "@/lib/workflow/content-improver"
@@ -38,7 +38,6 @@ export interface RenderInput {
   contact: RenderContact
   style: StyleName
   language: string
-  photoDataUri?: string
   /**
    * Optional second-layer sanitizer, applied to the rendered BODY only.
    *
@@ -69,19 +68,6 @@ function headingsFor(language: string) {
   return SECTION_HEADINGS[language] ?? SECTION_HEADINGS.en
 }
 
-/**
- * Only `data:image/(jpeg|png|webp);base64,<base64>` is accepted. The URI is interpolated raw
- * into an `<img src>`, so this regex is the sole guard against attribute breakout via the
- * photo field. Anything else — svg payloads, quoted breakout, oversized blobs — is rejected
- * and the photo silently dropped rather than rendered.
- */
-const PHOTO_DATA_URI_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/
-const MAX_PHOTO_DATA_URI_LEN = 350_000
-
-function isValidPhoto(uri: string): boolean {
-  return PHOTO_DATA_URI_RE.test(uri) && uri.length <= MAX_PHOTO_DATA_URI_LEN
-}
-
 /** Drop entries that are entirely blank so the renderer never emits an empty shell. */
 function nonEmpty(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0
@@ -99,35 +85,13 @@ function joinParts(parts: Array<string | undefined>, separator: string): string 
 
 // ─── Sub-renderers ────────────────────────────────────────────────────────────
 
-/**
- * The absolutely-positioned photo block. Anchored to `<body>` (which carries
- * position:relative) so its placement never depends on the header's own layout —
- * `float:right` is silently ignored inside a flex header, which is how the photo used to
- * end up in the wrong corner.
- *
- * Sizing is locked with `!important` because the PDF renderer's page-fill pass applies
- * `body > * { flex:1 0 auto; min-height:100% }` to every direct body child, which would
- * otherwise stretch a 92px photo to the full page height.
- */
-function renderPhoto(photoDataUri: string): string {
-  return (
-    `<div style="position:absolute !important;top:28px;right:28px;` +
-    `width:92px !important;height:92px !important;min-height:0 !important;max-height:92px !important;` +
-    `flex:0 0 auto !important;border-radius:50%;overflow:hidden;border:3px solid #ffffff;` +
-    `box-shadow:0 2px 8px rgba(0,0,0,0.25);z-index:100;box-sizing:border-box;">` +
-    `<img src="${photoDataUri}" alt="" style="width:100%;height:100%;object-fit:cover;display:block;">` +
-    `</div>`
-  )
-}
-
-function renderHeader(contact: RenderContact, p: StylePreset, hasPhoto: boolean): string {
+function renderHeader(contact: RenderContact, p: StylePreset): string {
   const centered = p.contactLayout === "centered"
   const background = p.headerGradient !== "none" ? p.headerGradient : p.headerBg
   // Classic's 2px radius is "sharp corners" by design, so it gets none at all; every other
   // preset rounds the header's top corners by its own token.
   const radius = p.cornerRadius === "2px" ? "" : `border-radius:${p.cornerRadius} ${p.cornerRadius} 0 0;`
-  // Reserve room on the right so a long contact line never runs under the photo.
-  const padding = hasPhoto ? `${p.headerPadding.split(" ")[0]} 132px ${p.headerPadding.split(" ")[0]} 24px` : p.headerPadding
+  const padding = p.headerPadding
 
   const contactLine = joinParts(
     [contact.email, contact.phone, contact.city, contact.linkedin, contact.website],
@@ -270,10 +234,9 @@ function htmlShell(args: {
   styleName: StyleName
   preset: StylePreset
   title: string
-  photo: string
   body: string
 }): string {
-  const { lang, styleName, preset: p, title, photo, body } = args
+  const { lang, styleName, preset: p, title, body } = args
   return (
     `<!DOCTYPE html>\n` +
     `<!-- resume-style: ${styleName} -->\n` +
@@ -285,9 +248,7 @@ function htmlShell(args: {
     `<meta name="generator" content="ai-generated">` +
     `<title>${escapeHtml(title)}</title>` +
     `</head>` +
-    // position:relative anchors the absolutely-positioned photo to the page.
-    `<body style="margin:0;padding:0;position:relative;background:#FFFFFF;">` +
-    photo +
+    `<body style="margin:0;padding:0;background:#FFFFFF;">` +
     `<div style="width:100%;min-height:1123px;box-sizing:border-box;background:#FFFFFF;` +
     `color:${p.text};font-family:${p.fontStack};font-size:11px;line-height:1.45;` +
     `display:flex;flex-direction:column;">` +
@@ -305,8 +266,6 @@ export function renderResumeHtml(input: RenderInput): string {
   const headings = headingsFor(input.language)
   const content = input.content
 
-  const photo = input.photoDataUri && isValidPhoto(input.photoDataUri) ? renderPhoto(input.photoDataUri) : ""
-
   const sections: string[] = []
   const push = (title: string, body: string) => {
     const rendered = renderSection(title, body, preset, sections.length === 0)
@@ -318,10 +277,7 @@ export function renderResumeHtml(input: RenderInput): string {
   push(headings.education, renderEducation(content?.education, preset))
   push(headings.skills, renderSkills(content?.skills ?? [], preset))
 
-  const rendered = renderHeader(input.contact, preset, photo !== "") + sections.join("")
-  // The photo is excluded from the sanitize pass on purpose: its data: URI is server-side
-  // trusted (already allowlist-checked by isValidPhoto) and round-tripping a ~350KB base64
-  // attribute through the sanitizer costs real time for no added safety.
+  const rendered = renderHeader(input.contact, preset) + sections.join("")
   const body = input.sanitizeFragment ? input.sanitizeFragment(rendered) : rendered
 
   return htmlShell({
@@ -329,7 +285,6 @@ export function renderResumeHtml(input: RenderInput): string {
     styleName,
     preset,
     title: input.contact.fullName,
-    photo,
     body,
   })
 }

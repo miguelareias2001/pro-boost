@@ -5,14 +5,14 @@ import sanitizeHtml from "sanitize-html"
  * Used by both the API route and regression tests to prevent config drift.
  *
  * Blocks all XSS vectors: event handlers, javascript: URIs, SVG payloads,
- * iframes, data: URIs on non-img tags, script tags, and CSS url() exfiltration via strict
+ * iframes, data: URIs, script tags, and CSS url() exfiltration via strict
  * allowlist approach with post-processing of style attributes.
  *
- * SVG is not on the allowlist. The deterministic renderer emits no SVG, so allowing it only
- * kept a live XSS surface open — sanitize-html permits `<svg onload=...>` and `<animate
- * onbegin=...>` through a tag allowlist because the danger is the attribute, not the tag, and
- * an SVG-shaped allowlist can't express that. With nothing legitimate to admit, the tags are
- * dropped entirely.
+ * SVG and IMG are not on the allowlist. The deterministic renderer emits neither (the
+ * profile photo was removed for the ATS floor), so allowing them only kept live XSS
+ * surface open — SVG because sanitize-html admits `<svg onload=...>` through a tag
+ * allowlist, IMG because a data: scheme exception existed solely for the photo. With
+ * nothing legitimate to admit, the tags are dropped entirely.
  */
 
 /**
@@ -47,14 +47,6 @@ function stripCssUrlFunctions(style: string): string {
   return cleaned || ""
 }
 
-/**
- * True if a `data:` URI is an allowed base64 image payload (the only data: form we accept on
- * <img>). Blocks data:text/html, data:image/svg+xml (scripts), and arbitrary data: payloads.
- */
-function isAllowedDataImage(src: string): boolean {
-  return /^data:image\/(jpeg|png|webp|gif);base64,/i.test(src)
-}
-
 export const SANITIZE_CONFIG: sanitizeHtml.IOptions = {
   allowedTags: [
     // Document structure
@@ -73,13 +65,10 @@ export const SANITIZE_CONFIG: sanitizeHtml.IOptions = {
     "a", "span", "div",
     // Tables
     "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption",
-    // Media (src-only, no event handlers)
-    "img",
   ],
   allowedAttributes: {
     "*": ["class", "id", "style"],
     "a": ["href", "target", "rel"],
-    "img": ["src", "alt", "width", "height"],
     "meta": ["charset", "name", "content"],
     "html": ["lang"],
   },
@@ -94,19 +83,7 @@ export const SANITIZE_CONFIG: sanitizeHtml.IOptions = {
       target: "_blank",
       rel: "noopener noreferrer",
     }),
-    // allowedSchemesByTag permits `data:` on img (needed for the server-injected profile photo,
-    // which is added post-sanitize). Constrain model-emitted src to base64 image payloads only.
-    "img": (_tagName: string, attribs: sanitizeHtml.Attributes) => {
-      const src = attribs.src
-      if (typeof src === "string" && /^data:/i.test(src) && !isAllowedDataImage(src)) {
-        delete attribs.src
-      }
-      return { tagName: "img", attribs }
-    },
   },
   allowedSchemes: ["http", "https", "mailto"],
-  allowedSchemesByTag: {
-    img: ["http", "https", "data"],
-  },
   disallowedTagsMode: "recursiveEscape",
 }

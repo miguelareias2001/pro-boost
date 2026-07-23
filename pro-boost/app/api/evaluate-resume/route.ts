@@ -67,9 +67,23 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     step("3. Form parse", t0)
     const resumeFile = formData.get("resumeFile") as File | null
     const resumeText = formData.get("resumeText") as string | null
-    const jobDescription = formData.get("jobDescription") as string | undefined
+    const jobDescription = ((formData.get("jobDescription") as string | null) ?? "").trim()
     const targetRole = formData.get("targetRole") as string | undefined
     const seniority = formData.get("seniority") as EvaluateResumeRequest["seniority"] | undefined
+
+    // The JD anchors all scoring and tailoring (spec §2) — the paid flow refuses
+    // to run without it. The free quick-check keeps the JD optional. No category:
+    // the client would replace this message with a generic one.
+    if (!jobDescription) {
+      return NextResponse.json(
+        {
+          error:
+            "A job description is required. Paste the posting for the job you're applying to — the evaluation and tailored resume are anchored to it.",
+          internalId: crypto.randomUUID(),
+        },
+        { status: 400 },
+      )
+    }
 
     // Withdrawal-right consent (Art. 16(m) DPRCR): digital content delivered
     // online loses the 14-day withdrawal right ONLY if the consumer consented
@@ -122,7 +136,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const tAiStart = Date.now()
     const { response, fromCache } = await evaluateResumeText({
       resumeText: sourceResumeText,
-      jobDescription: jobDescription || undefined,
+      jobDescription,
       targetRole: targetRole || undefined,
       seniority: seniority || undefined,
     })
@@ -132,7 +146,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // Add request-level fields that the engine doesn't set
     response.targetRole = targetRole || undefined
     response.seniority = seniority || undefined
-    response.jobDescription = jobDescription || undefined
+    response.jobDescription = jobDescription
 
     // Cache hit — return without consuming a credit
     if (fromCache) {

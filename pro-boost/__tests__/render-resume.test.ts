@@ -42,10 +42,6 @@ function baseInput(overrides: Partial<RenderInput> = {}): RenderInput {
   return { content: CONTENT, contact: CONTACT, style: "modern", language: "en", ...overrides }
 }
 
-// A 1x1 JPEG, the smallest thing that satisfies the photo data-URI allowlist.
-const VALID_PHOTO =
-  "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigD//2Q=="
-
 describe("renderResumeHtml — structure", () => {
   it("renders all five presets without throwing, each carrying its own marker", () => {
     for (const style of STYLE_NAMES) {
@@ -120,27 +116,11 @@ describe("renderResumeHtml — determinism", () => {
   })
 })
 
-describe("renderResumeHtml — photo", () => {
-  it("emits no <img> when no photo is supplied", () => {
+describe("renderResumeHtml — no images", () => {
+  // The photo feature was removed for the ATS floor (spec §4). The renderer must
+  // never emit an <img> again — this guards against the feature creeping back.
+  it("never emits an <img>", () => {
     assert.ok(!/<img/i.test(renderResumeHtml(baseInput())))
-  })
-
-  it("emits exactly one <img> for a valid photo data URI", () => {
-    const html = renderResumeHtml(baseInput({ photoDataUri: VALID_PHOTO }))
-    assert.strictEqual((html.match(/<img/gi) ?? []).length, 1)
-  })
-
-  it("drops a photo whose data URI is not an allowlisted base64 image", () => {
-    const hostile = [
-      'data:image/svg+xml;base64,PHN2Zz48c2NyaXB0PmFsZXJ0KDEpPC9zY3JpcHQ+PC9zdmc+',
-      'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==',
-      'https://evil.example.com/track.png',
-      'data:image/jpeg;base64,abc" onerror="alert(1)',
-    ]
-    for (const uri of hostile) {
-      const html = renderResumeHtml(baseInput({ photoDataUri: uri }))
-      assert.ok(!/<img/i.test(html), `hostile photo URI was rendered: ${uri}`)
-    }
   })
 })
 
@@ -219,17 +199,6 @@ describe("renderResumeHtml — XSS", () => {
     assert.strictEqual(html.split("\n")[1], "<!-- resume-style: modern -->", "style marker was lost")
     assert.ok(html.includes("John Anderson"), "body was destroyed")
     assert.ok(html.includes("TechCorp Inc."), "experience section was destroyed")
-  })
-
-  it("keeps the photo out of the fragment sanitizer", () => {
-    // The photo's data: URI is server-trusted and already allowlist-checked; sending ~350KB
-    // of base64 through the sanitizer would cost time for no added safety.
-    let seen = ""
-    const html = renderResumeHtml(
-      baseInput({ photoDataUri: VALID_PHOTO, sanitizeFragment: (f) => { seen = f; return f } }),
-    )
-    assert.ok(!seen.includes("<img"), "photo was passed to the sanitizer")
-    assert.strictEqual((html.match(/<img/gi) ?? []).length, 1, "photo missing from output")
   })
 
   it("survives the production sanitize pass without losing structure", () => {

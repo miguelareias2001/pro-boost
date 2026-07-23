@@ -4,6 +4,7 @@ import { LegalSection } from "@/components/legal/LegalSection";
 import { LegalAlert } from "@/components/legal/LegalAlert";
 import { COMPANY, CONTACT, BUSINESS, AUTHORITIES, LEGAL_DATES } from "@/lib/legal-constants";
 import { LanguageToggle } from "@/components/legal/language-toggle";
+import { CRITERIA_COUNT } from "@/lib/workflow/shared-templates";
 
 const PrivacyPolicyPage: NextPage = () => {
   return (
@@ -49,10 +50,6 @@ const PrivacyPolicyPage: NextPage = () => {
           <li><strong>Personal details:</strong> Name, email address, phone number (optional)</li>
           <li><strong>Professional information:</strong> Job title, company, work experience, education, skills</li>
           <li><strong>Document content:</strong> Resume text and information</li>
-          <li><strong>Optional profile photo:</strong> If you choose to upload one, it is processed
-          solely to embed it in your generated resume. Your explicit consent is captured at upload.
-          We do not retain the photo beyond the generated document, do not store it server-side, and
-          it never leaves your browser except as part of the single generation request.</li>
           <li><strong>Payment information:</strong> Payment processed securely through Stripe (we never see your card details)</li>
         </ul>
 
@@ -139,18 +136,10 @@ const PrivacyPolicyPage: NextPage = () => {
       {/* Section 6: Photo Processing */}
       <LegalSection title="6. Photo Processing">
         <p>
-          When you upload a resume PDF containing a photo, our system automatically extracts
-          the photo to include it in your generated resume.
-        </p>
-        <ul className="list-disc pl-5 space-y-1">
-          <li><strong>Purpose:</strong> To include your photo in the generated resume document</li>
-          <li><strong>Processing:</strong> Photos are extracted automatically from uploaded PDFs</li>
-          <li><strong>Retention:</strong> Photos are not stored on our servers after generation</li>
-          <li><strong>Legal Basis:</strong> Art. 6(1)(b) GDPR — Contract performance</li>
-        </ul>
-        <p className="text-muted-foreground mt-2">
-          <strong>No Facial Recognition:</strong> We do not perform facial recognition, biometric analysis,
-          or any automated profiling based on photos. Photos are used solely for document generation.
+          Pro Boost does not collect or process photographs. Generated resumes are photo-free by
+          design: photos hurt ATS parsing and can reveal special-category data (e.g. ethnicity),
+          so we exclude them entirely. If your uploaded resume contains a photo, it is ignored —
+          only the text content is processed.
         </p>
       </LegalSection>
 
@@ -163,7 +152,7 @@ const PrivacyPolicyPage: NextPage = () => {
 
         <p className="font-semibold mb-2">Nature of Automated Decisions</p>
         <ul className="list-disc pl-5 space-y-1 mb-4">
-          <li>Your resume is scored against 12 objective criteria</li>
+          <li>Your resume is scored against {CRITERIA_COUNT} objective criteria</li>
           <li>Each criterion receives a score from 0-10</li>
           <li>An overall score (0-100) is calculated using weighted averaging</li>
           <li>The system provides feedback and suggestions for improvement</li>
@@ -172,8 +161,8 @@ const PrivacyPolicyPage: NextPage = () => {
         <p className="font-semibold mb-2">Criteria and Logic</p>
         <p className="mb-4">
           The evaluation criteria measure resume effectiveness including keyword alignment,
-          skills evidence, quantifiable achievements, ATS compatibility, format, language,
-          relevance, professional branding, education, AI literacy, consistency, and brevity.
+          skills evidence, quantifiable achievements, ATS compatibility, structure and readability,
+          achievement-oriented language, relevance, and professional branding.
           For a detailed explanation of each criterion, see our{" "}
           <a href="/resume-scoring" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
             Resume Scoring Guide

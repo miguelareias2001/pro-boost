@@ -13,7 +13,7 @@
  *
  * Deleted with the prompt: STRICT_OUTPUT_CONSTRAINTS, CONTENT_QUALITY_RULES, the five
  * per-style HTML+CSS TEMPLATE fixtures, STYLE_SELECTION_BLOCK, the few-shot examples,
- * postprocessAiOutput, buildPhotoBlock/ensureRelativeBody (the renderer places the photo),
+ * postprocessAiOutput, buildPhotoBlock/ensureRelativeBody,
  * validateGeneratedResume and every corrective retry loop. A renderer cannot emit a missing
  * section heading or an unclosed tag, so there is nothing left for a validator to catch.
  */
@@ -35,7 +35,6 @@ export interface ResumeGenerationInput {
   language?: string
   improvedContent?: ImprovedContent
   preferredStyle?: string
-  photoDataUri?: string // base64 JPEG data URI of profile photo
 }
 
 /**
@@ -171,7 +170,6 @@ export async function generateResumeHtml(input: ResumeGenerationInput): Promise<
     },
     style,
     language,
-    photoDataUri: input.photoDataUri,
     // Second layer only — escapeHtml in the renderer is the primary boundary, so this should
     // find nothing. Scoped to the body fragment because sanitize-html strips comments and the
     // doctype; running it over the whole document would delete the style marker on line 2.

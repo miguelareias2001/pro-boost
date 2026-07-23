@@ -237,7 +237,7 @@ function EvaluatePageContent() {
 			const summary = createEvaluationSummary(data, {
 				targetRole,
 				seniority: seniority || undefined,
-				jobDescription: jobDescription || undefined,
+				jobDescription: jobDescription.trim(),
 				sourceResumeText: data.sourceResumeText || resumeText,
 			})
 			saveEvaluationSummary(summary)
@@ -263,7 +263,7 @@ function EvaluatePageContent() {
 		router.push("/generate")
 	}
 
-	const isSubmitDisabled = loading || (!selectedFile && resumeText.trim().length < 50) || !balance
+	const isSubmitDisabled = loading || (!selectedFile && resumeText.trim().length < 50) || !jobDescription.trim() || !balance
 
 	// No token state — show access gate
 	if (!balanceLoading && !balance) {

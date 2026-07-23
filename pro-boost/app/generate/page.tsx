@@ -310,7 +310,6 @@ export default function GeneratePage() {
 					type: "resume",
 					formData,
 					evaluationContext,
-					photoDataUri: formData.photoDataUri,
 				}),
 				signal: controller.signal,
 			})

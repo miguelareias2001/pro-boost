@@ -9,8 +9,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { ArrowRight, ArrowLeft, Plus, X, CheckCircle2, ImagePlus } from "lucide-react"
-import { toast } from "sonner"
+import { ArrowRight, ArrowLeft, Plus, X, CheckCircle2 } from "lucide-react"
 import type { ExtractedResumeData, ExtractedExperienceEntry, ExtractedEducationEntry } from "@/lib/types"
 import { StylePicker, type StylePresetId } from "@/components/style-picker"
 
@@ -18,10 +17,6 @@ export default function FormPage() {
   const router = useRouter()
   const [data, setData] = useState<ExtractedResumeData | null>(null)
   const [newSkill, setNewSkill] = useState("")
-  // GDPR consent for the optional profile photo (personal data, near Art. 9).
-  // The photo is processed only to embed it in the generated resume; we don't
-  // retain it server-side. User must consent before attaching one.
-  const [photoConsent, setPhotoConsent] = useState(false)
 
   useEffect(() => {
     const saved = localStorage.getItem("formData")
@@ -63,36 +58,6 @@ export default function FormPage() {
 
   const removeSkill = (skill: string) => {
     update({ skills: (data.skills ?? []).filter((s) => s !== skill) })
-  }
-
-  // Square-crop + downscale the chosen image to a small JPEG data URI. The server
-  // drops it into a fixed top-right slot of the generated resume header, so the only
-  // thing that matters here is producing a clean, reasonably-sized square.
-  const handlePhotoUpload = (file: File) => {
-    if (!file.type.startsWith("image/")) return
-    const reader = new FileReader()
-    reader.onerror = () => toast.error("Could not read that image file")
-    reader.onload = () => {
-      const img = new window.Image()
-      // Without onerror, a corrupt/zero-byte/spoofed image never fires onload,
-      // so the preview silently never appears and the user gets no feedback.
-      img.onerror = () => toast.error("That image could not be decoded — try a different file")
-      img.onload = () => {
-        const SIZE = 240
-        const canvas = document.createElement("canvas")
-        canvas.width = SIZE
-        canvas.height = SIZE
-        const ctx = canvas.getContext("2d")
-        if (!ctx) return
-        const side = Math.min(img.width, img.height)
-        const sx = (img.width - side) / 2
-        const sy = (img.height - side) / 2
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, SIZE, SIZE)
-        update({ photoDataUri: canvas.toDataURL("image/jpeg", 0.85) })
-      }
-      img.src = reader.result as string
-    }
-    reader.readAsDataURL(file)
   }
 
   const handleGenerate = () => {
@@ -154,72 +119,6 @@ export default function FormPage() {
                 <Input id="linkedin" value={data.linkedin ?? ""} onChange={(e) => update({ linkedin: e.target.value })} placeholder="linkedin.com/in/janesmith" />
               </div>
 
-              {/* Optional profile photo — user-controlled, placed top-right of the header */}
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label>
-                  Profile Photo <span className="font-normal text-muted-foreground">(optional)</span>
-                </Label>
-                <div className="flex items-center gap-4">
-                  {data.photoDataUri ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={data.photoDataUri} alt="Profile preview" className="h-16 w-16 rounded-full border object-cover" />
-                  ) : (
-                    <div className="flex h-16 w-16 items-center justify-center rounded-full border border-dashed text-muted-foreground">
-                      <ImagePlus className="h-5 w-5" />
-                    </div>
-                  )}
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={!photoConsent}
-                      onClick={() => document.getElementById("photoInput")?.click()}
-                    >
-                      {data.photoDataUri ? "Change photo" : "Upload photo"}
-                    </Button>
-                    {data.photoDataUri && (
-                      <Button type="button" variant="ghost" size="sm" onClick={() => update({ photoDataUri: undefined })}>
-                        Remove
-                      </Button>
-                    )}
-                  </div>
-                  <input
-                    id="photoInput"
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0]
-                      if (f) handlePhotoUpload(f)
-                      e.target.value = ""
-                    }}
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground">Appears in the top-right of the header. Leave empty for an ATS / region-neutral resume.</p>
-                <label className="flex items-start gap-2 text-xs text-muted-foreground mt-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={photoConsent}
-                    onChange={(e) => {
-                      setPhotoConsent(e.target.checked)
-                      // Withdrawing consent removes the photo immediately.
-                      if (!e.target.checked && data.photoDataUri) {
-                        update({ photoDataUri: undefined })
-                      }
-                    }}
-                    className="mt-0.5 h-3.5 w-3.5 rounded border-input accent-primary"
-                  />
-                  <span>
-                    I consent to my photo being processed solely to embed it in my generated resume.
-                    Pro Boost does not retain the photo beyond the generated document, does not use it
-                    for any other purpose, and deletes it from this browser when I clear my data.{" "}
-                    <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline dark:text-blue-400">
-                      Privacy policy
-                    </a>.
-                  </span>
-                </label>
-              </div>
             </CardContent>
           </Card>
 

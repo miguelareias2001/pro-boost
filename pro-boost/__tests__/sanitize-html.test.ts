@@ -40,9 +40,10 @@ describe("XSS Regression Tests", () => {
     assert.ok(!result.includes("data:"), `data: scheme should be blocked, got: ${result}`)
   })
 
-  it("allows data: URI on img src (inline images)", () => {
+  it("escapes img tags entirely (img left the allowlist with the photo feature)", () => {
     const result = sanitize('<img src="data:image/png;base64,iVBORw0KGgo=" alt="photo">')
-    assert.ok(result.includes("data:image/png"), `data: on img should be allowed, got: ${result}`)
+    assert.ok(!result.includes("<img"), `img should not survive as a tag, got: ${result}`)
+    assert.ok(!result.includes("data:image/png"), `img src should be dropped, got: ${result}`)
   })
 
   it("strips script tag and its content", () => {
@@ -87,7 +88,7 @@ describe("XSS Regression Tests", () => {
     assert.ok(result.includes("<table>"), `table should be preserved, got: ${result}`)
     assert.ok(result.includes("<a "), `a should be preserved, got: ${result}`)
     assert.ok(result.includes('href="https://linkedin.com'), `safe href should be preserved, got: ${result}`)
-    assert.ok(result.includes("<img"), `img should be preserved, got: ${result}`)
+    assert.ok(!result.includes("<img"), `img should be escaped (not allowlisted), got: ${result}`)
     assert.ok(result.includes("<hr"), `hr should be preserved, got: ${result}`)
     assert.ok(result.includes("<br"), `br should be preserved, got: ${result}`)
     // style attribute preserved
@@ -212,22 +213,22 @@ describe("XSS Regression Tests", () => {
     assert.ok(!result.includes("expression("), `expression() should be stripped, got: ${result}`)
   })
 
-  // --- M3 regression: data: URI restricted to base64 images on img ---
+  // --- M3 regression: data: URIs must never survive (img is no longer allowlisted) ---
 
-  it("drops non-image data: URI on img (blocks data:text/html)", () => {
+  it("drops non-image data: URI (blocks data:text/html)", () => {
     const result = sanitize('<img src="data:text/html,<script>alert(1)</script>" alt="x">')
-    assert.ok(!result.includes("data:text/html"), `data:text/html on img should be dropped, got: ${result}`)
+    assert.ok(!result.includes("data:text/html"), `data:text/html should be dropped, got: ${result}`)
   })
 
-  it("drops SVG data: URI on img (blocks script-bearing SVG)", () => {
+  it("drops SVG data: URI (blocks script-bearing SVG)", () => {
     const result = sanitize('<img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=" alt="x">')
-    assert.ok(!/data:image\/svg/i.test(result), `svg data: URI on img should be dropped, got: ${result}`)
+    assert.ok(!/data:image\/svg/i.test(result), `svg data: URI should be dropped, got: ${result}`)
   })
 
-  it("preserves allowed base64 image data: URIs on img (jpeg/png/webp/gif)", () => {
+  it("drops even benign base64 image data: URIs (no img, no data: anywhere)", () => {
     const png = sanitize('<img src="data:image/png;base64,iVBORw0KGgo=" alt="x">')
-    assert.ok(png.includes("data:image/png"), `png data: URI should be preserved, got: ${png}`)
+    assert.ok(!png.includes("data:"), `png data: URI should be dropped, got: ${png}`)
     const jpeg = sanitize('<img src="data:image/jpeg;base64,/9j/4AAQ=" alt="x">')
-    assert.ok(jpeg.includes("data:image/jpeg"), `jpeg data: URI should be preserved, got: ${jpeg}`)
+    assert.ok(!jpeg.includes("data:"), `jpeg data: URI should be dropped, got: ${jpeg}`)
   })
 })
