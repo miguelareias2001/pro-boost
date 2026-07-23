@@ -36,7 +36,7 @@ function repairLlmJson(raw: string): string {
   return json
 }
 
-// Bumped v10 -> v11 with the 12 -> 8 criteria consolidation: cached responses carry
+// Bumped v9 -> v11 with the 12 -> 8 criteria consolidation: cached responses carry
 // the old criteria set and weights, and serving them would mix two scoring scales.
 const CACHE_VERSION = "v11"
 

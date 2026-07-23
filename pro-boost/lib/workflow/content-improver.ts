@@ -86,7 +86,8 @@ function extractQuantifiedClaims(text: string): QuantifiedClaim[] {
           let idx = src.indexOf(number)
           while (idx !== -1) {
             const window = src.slice(Math.max(0, idx - 30), idx + number.length + 30)
-            if (multiplier && window.includes(multiplier)) return true
+            // Whole word only — "mil" would otherwise match inside "similar"/"million"/"family".
+            if (multiplier && new RegExp(`\\b${multiplier}\\b`).test(window)) return true
             if (unitWords.some((u) => window.includes(u))) return true
             idx = src.indexOf(number, idx + number.length)
           }
@@ -288,7 +289,7 @@ OUTPUT: Valid JSON only. No markdown, no code blocks, no explanation.
 }`
 }
 
-const SYSTEM_PROMPT = "You are an expert resume writer who improves resume content. Output ONLY valid JSON with improved resume sections. No HTML, no markdown, no code blocks. Do NOT include any reasoning, thinking, analysis, or preamble — your entire response MUST start with the character { and contain nothing before or after the JSON object. Preserve all factual information from the source, and never invent one."
+const SYSTEM_PROMPT = "You are an expert resume writer who improves resume content. Output ONLY valid JSON with improved resume sections. No HTML, no markdown, no code blocks. Do NOT include any reasoning, thinking, analysis, or preamble — your entire response MUST start with the character { and contain nothing before or after the JSON object. Preserve all factual information from the source, and never invent facts."
 
 /** One improvement call: prompt in, parsed and shape-normalized content out. */
 async function runImprovementCall(

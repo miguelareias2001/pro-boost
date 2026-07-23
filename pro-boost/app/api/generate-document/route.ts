@@ -6,7 +6,6 @@ import { handleApiError } from "@/lib/errors"
 import { clearCreditCookie } from "@/lib/credit-cookie"
 import { validateCsrfRequest } from "@/lib/csrf-middleware"
 import { runResumeImprovementWorkflow } from "@/lib/workflow/resume-workflow"
-import { generateResumeHtml } from "@/lib/workflow/resume-generation"
 import { logInfo, logWarn } from "@/lib/logger"
 import { extractCreditToken, checkRateLimit, RATE_LIMITS } from "@/lib/request-utils"
 
@@ -81,7 +80,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // The JD anchors all tailoring (spec §2) — refuse to generate without it.
     // Summaries created before the JD became mandatory may lack it; those users
     // must re-evaluate against a job posting.
-    if (!evaluationContext?.jobDescription?.trim()) {
+    if (!evaluationContext?.jobDescription?.trim() || !evaluationContext.sourceResumeText?.trim()) {
       return NextResponse.json(
         {
           error:
@@ -92,7 +91,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     // Extract language from evaluation context (detected during resume evaluation)
-    const language = evaluationContext?.detectedLanguage || "en"
+    const language = evaluationContext.detectedLanguage || "en"
 
     // Validate required environment variable
     if (!process.env.LLMBASE_API_KEY) {
@@ -105,41 +104,22 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // and an iterative workflow below it — but both now run the same improve → render steps,
     // and the score-based fork only decided how many times to repeat them. With rendering
     // deterministic, repeating changes nothing worth the extra calls.
-    if (evaluationContext?.sourceResumeText) {
-      try {
-        const workflowResult = await runResumeImprovementWorkflow({
-          formData,
-          evaluationContext,
-          language,
-          preferredStyle: formData.preferredStyle,
-        })
+    try {
+      const workflowResult = await runResumeImprovementWorkflow({
+        formData,
+        evaluationContext,
+        language,
+        preferredStyle: formData.preferredStyle,
+      })
 
-        logInfo("[generate]", "Generation complete", {
-          initialScore: evaluationContext.overallScore ?? 0,
-          finalScore: workflowResult.finalEvaluation.overallScore,
-        })
-        return NextResponse.json(workflowResult, { headers: { "X-AI-Generated": "true" } })
-      } catch (workflowError) {
-        return handleApiError(workflowError, "Resume generation")
-      }
+      logInfo("[generate]", "Generation complete", {
+        initialScore: evaluationContext.overallScore ?? 0,
+        finalScore: workflowResult.finalEvaluation.overallScore,
+      })
+      return NextResponse.json(workflowResult, { headers: { "X-AI-Generated": "true" } })
+    } catch (workflowError) {
+      return handleApiError(workflowError, "Resume generation")
     }
-
-    // No evaluation context — nothing to improve against, so render the form data as-is.
-    logInfo("[generate]", "Running simple generation")
-    const content = await generateResumeHtml({
-      formData,
-      evaluationContext,
-      iteration: 0,
-      maxIterations: 1,
-      language,
-      preferredStyle: formData.preferredStyle,
-    })
-
-    return NextResponse.json({
-      content,
-      type: "resume",
-      variation: 1,
-    }, { headers: { "X-AI-Generated": "true" } })
   } catch (error) {
     return handleApiError(error, "Document generation")
   }

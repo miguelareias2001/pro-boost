@@ -98,12 +98,29 @@ function formDataToContent(formData: FormData): ImprovedContent {
 }
 
 /**
+ * Reduce a possibly-full street address to its city/region tail.
+ *
+ * `formData.address` is populated by AI extraction of the uploaded PDF, so it can carry a
+ * full street address ("Rua das Flores 12, 3º Esq, 1200-192 Lisboa"). RenderContact.city
+ * contracts city/region only (ATS + privacy), so take the last comma segment and strip
+ * postal-code digits rather than trusting the field.
+ */
+function cityFromAddress(address: unknown): string | undefined {
+  if (typeof address !== "string") return undefined
+  const lastSegment = address.split(",").map((s) => s.trim()).filter(Boolean).pop() ?? ""
+  const city = lastSegment.replace(/\d[\d\s-]*/g, " ").replace(/\s{2,}/g, " ").trim()
+  return city || undefined
+}
+
+/**
  * Pick a style when the user did not choose one in /form.
  *
  * The model used to make this call from a prose description of each preset, which meant the
  * same candidate could get a different template on every run. This reads the same
  * `industries` token the prompt used to show it, so the mapping is unchanged — it is just
  * deterministic now. Ties resolve by STYLE_NAMES order, and anything unmatched gets modern.
+ * Terms must match at a word start — bare substring matching let "hr" hit inside "Chrome"
+ * and "arts" inside "smartsheet", silently misassigning the preset.
  */
 function pickStyleForRole(input: ResumeGenerationInput): StyleName {
   const haystack = [
@@ -124,7 +141,7 @@ function pickStyleForRole(input: ResumeGenerationInput): StyleName {
     const hits = STYLE_PRESETS[name].industries
       .split(",")
       .map((term) => term.trim().toLowerCase())
-      .filter((term) => term.length > 0 && haystack.includes(term)).length
+      .filter((term) => term.length > 0 && new RegExp(`\\b${term}`).test(haystack)).length
     if (hits > bestHits) {
       best = name
       bestHits = hits
@@ -164,7 +181,7 @@ export async function generateResumeHtml(input: ResumeGenerationInput): Promise<
       fullName: input.formData?.fullName ?? "",
       email: input.formData?.email ?? "",
       phone: input.formData?.phone ?? "",
-      city: input.formData?.address,
+      city: cityFromAddress(input.formData?.address),
       linkedin: input.formData?.linkedin,
       website: input.formData?.website,
     },

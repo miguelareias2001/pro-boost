@@ -44,8 +44,8 @@ Claude Code config for this repo.
 ## User Flow (3 steps)
 
 1. **Buy Credits** → Stripe → JWT credit token in `__Host-credit-token` HttpOnly cookie
-2. **Evaluate** (`/evaluate`) → AI scores resume across 12 criteria → consumes 1 credit
-3. **Form** (`/form`) → review extracted data, add photo → **Generate** (`/generate`) → improved resume HTML → download PDF (no extra credit)
+2. **Evaluate** (`/evaluate`) → AI scores resume across 8 criteria (job description **required** in the paid flow) → consumes 1 credit
+3. **Form** (`/form`) → review extracted data → **Generate** (`/generate`) → improved resume HTML → download PDF (no extra credit)
 
 ## Credit System
 
@@ -72,31 +72,24 @@ All EUR. Stripe amounts in cents (`euroToCents()`). VAT exempt (Portuguese Art. 
 
 ## Generation Pipeline
 
-3 paths based on initial eval score:
-- score ≥75 → fast-path: improveContent → generate (2 AI calls)
-- score <75 → improvement workflow loop (max 2 iter, target 78, min delta 2, fast-path at 75)
-- no eval ctx → simple generate
+Single path, no score-based fork: content-improver (1 AI call, structured JSON) → deterministic renderer (`lib/render/render-resume.ts`, pure code, zero LLM) → async rescore for the before/after card. `/api/generate-document` 400s without an evaluation carrying `jobDescription` + `sourceResumeText`. Missing metrics are emitted as literal gap markers (e.g. `[add metric]`, localized) — the /form fill step lands in PR 2 (Delta F). Never skip sanitize-html on the rendered fragment (second layer after `escapeHtml`).
 
-Always 2-step: content-improver (outputs JSON) → resume-generation (outputs HTML). Never skip sanitize-html on AI HTML output.
+**Photo:** feature removed entirely (spec §4). No `<img>` anywhere — sanitize config strips it.
 
-**Photo:** user crops in `/form` → 240px JPEG data-URI → server injects fixed top-right circular block post-sanitize with `!important` CSS. Model is FORBIDDEN from emitting `<img>` tags.
-
-## Evaluation Criteria (12) — `lib/workflow/shared-templates.ts`
+## Evaluation Criteria (8) — `lib/workflow/shared-templates.ts`
 
 | Criterion | Weight |
 |---|---|
-| keyword_alignment | 18% |
+| keyword_alignment | 20% |
 | skills_evidence | 15% |
 | quantification_metrics | 14% |
 | ats_parsing | 12% |
-| format_readability | 10% |
+| format_readability | 12% |
+| role_relevance | 12% |
 | achievement_language | 9% |
-| role_relevance | 8% |
 | professional_brand | 6% |
-| education_credentials | 4% |
-| ai_literacy | 2% |
-| consistency_detail | 1% |
-| brevity_impact | 1% |
+
+Consolidated from 12 (spec §5): `education_credentials` folded into `role_relevance`; `consistency_detail`/`brevity_impact` into `format_readability`; `ai_literacy` into `keyword_alignment`.
 
 Eval cache: 24h, keyed by SHA256(resumeText+targetRole+jobDescription+seniority). Cache hit = no credit consumed.
 
@@ -104,7 +97,7 @@ Eval cache: 24h, keyed by SHA256(resumeText+targetRole+jobDescription+seniority)
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/api/evaluate-resume` | AI eval (12 criteria), consumes 1 credit |
+| POST | `/api/evaluate-resume` | AI eval (8 criteria), requires job description, consumes 1 credit |
 | POST | `/api/quick-check` | Free lead-magnet score (no credit, IP/email daily capped) |
 | POST | `/api/generate-document` | Generate improved resume (no extra credit) |
 | POST | `/api/generate-pdf` | Puppeteer PDF from HTML |
@@ -134,13 +127,14 @@ Eval cache: 24h, keyed by SHA256(resumeText+targetRole+jobDescription+seniority)
 | `lib/logger.ts` | `logError/logWarn/logInfo/logAudit` — JSON in prod |
 | `lib/rate-limit.ts` | Sliding window via Railway Redis, `getClientIp()` |
 | `lib/request-utils.ts` | `checkRateLimit()`, `requireStripe()`, `RATE_LIMITS`, `safeCompare()` constant-time |
-| `lib/sanitize-config.ts` | `SANITIZE_CONFIG` — strips CSS `url()`, allows `data:` on img |
+| `lib/sanitize-config.ts` | `SANITIZE_CONFIG` — strips CSS `url()`, forbids `<img>` and `data:` URIs |
 | `lib/csrf.ts` + `lib/csrf-middleware.ts` | Double-submit cookie, CSRF middleware |
 | `lib/extract-text.ts` | PDF/DOCX text extraction, OCR fallback |
 | `lib/evaluate/engine.ts` | `evaluateResumeText()`, KV cache, JSON repair, retry |
 | `lib/workflow/shared-templates.ts` | `CRITERIA_WEIGHTS`, `CRITERIA_COUNT`, `detectLanguage()`, `detectFormatMetadata()` |
-| `lib/workflow/resume-workflow.ts` | Iterative improve loop, regression revert, best-result tracking |
-| `lib/workflow/resume-generation.ts` | `generateResumeHtml()`, `buildPhotoBlock()`, style presets |
+| `lib/workflow/resume-workflow.ts` | Single-pass improve → render → rescore (`runResumeImprovementWorkflow()`) |
+| `lib/workflow/resume-generation.ts` | `generateResumeHtml()` — deterministic render entry, auto style pick |
+| `lib/render/render-resume.ts` | Deterministic HTML renderer, `escapeHtml` on all content |
 | `lib/workflow/content-improver.ts` | `improveResumeContent()` → structured JSON |
 | `lib/admin-auth.ts` | `validateAdminAuth()` — constant-time bearer check |
 | `lib/claim-lock.ts` | `acquireMintLock()`/`releaseMintLock()` — Redis TOCTOU guard (30s TTL) |
@@ -158,7 +152,7 @@ Eval cache: 24h, keyed by SHA256(resumeText+targetRole+jobDescription+seniority)
 - **CSRF:** Double-submit cookie (node runtime only — edge runtime unsupported)
 - **CAPTCHA:** Cloudflare Turnstile on checkout (fail-closed in prod)
 - **Rate limit:** per-IP + per-email + global, Railway Redis sliding window
-- **HTML sanitize:** strict `SANITIZE_CONFIG` on all AI HTML output, strips `url()` CSS
+- **HTML sanitize:** `escapeHtml` in the renderer is the primary boundary; strict `SANITIZE_CONFIG` as second layer, strips `url()` CSS, forbids `<img>`
 - **JWT:** HS256, 90d expiry, HttpOnly, Secure, SameSite=Strict, `__Host-` prefix
 - **JTI replay:** KV `setnxex` + Stripe CAS crosscheck
 - **Admin:** `ADMIN_API_TOKEN` ≥32 chars, constant-time compare
@@ -211,7 +205,7 @@ Pragmatic and rare. Don't restate what the code already says. Write a comment **
 3. **Railway Redis, not Vercel KV** — `REDIS_URL` env var. Circuit-breaker falls back to per-process in-memory Map (not cross-instance — accepted tradeoff).
 4. **Stripe cents** — €1.49 = 149, use `euroToCents()`, never hardcode.
 5. **5 style presets** — modern, classic, minimal, corporate, vibrant. No "creative".
-6. **Photo injection is server-side** — model must NOT emit `<img>`. Server calls `buildPhotoBlock()` post-sanitize.
+6. **No photos, no images** — the photo feature was removed entirely; sanitize config forbids `<img>` and `data:` URIs.
 7. **`__Host-` cookie** — requires `Secure`, `Path=/`, no `Domain` — browser-enforced.
 8. **useRef guard** — `/generate` uses `useRef` to prevent duplicate API calls in StrictMode.
 9. **Cache hit = no credit** — eval cache hit returns result without consuming credit.

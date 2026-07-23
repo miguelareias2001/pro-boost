@@ -4,13 +4,15 @@
  * CRITERIA_COUNT from lib/workflow/shared-templates.ts so it cannot drift.
  *
  * This test fails if any hardcoded "10/12 ... criter" (or PT "critér")
- * string re-appears in app/. Run via: pnpm test
+ * string re-appears in app/, components/ or lib/. Run via: pnpm test
  */
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { CRITERIA_COUNT } from "../lib/workflow/shared-templates"
 
-const ROOT = join(process.cwd(), "app")
+// components/ and lib/ carry user-facing copy too (quick-check.tsx, email.ts) — a stale
+// count there is just as visible as one in app/.
+const ROOTS = ["app", "components", "lib"].map((dir) => join(process.cwd(), dir))
 
 // Matches stale counts: "10 criteria", "12 key criteria", "12 critérios", etc.
 // but NOT the CRITERIA_COUNT-bound template strings.
@@ -29,7 +31,7 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 const hits: string[] = []
-for (const file of walk(ROOT)) {
+for (const file of ROOTS.flatMap((root) => walk(root))) {
   const text = readFileSync(file, "utf8")
   // Skip lines that bind to CRITERIA_COUNT (template literal usage is fine).
   const lines = text.split("\n")
@@ -49,4 +51,4 @@ if (hits.length) {
   process.exit(1)
 }
 
-console.log(`✓ No stale criteria-count copy in app/ (CRITERIA_COUNT=${CRITERIA_COUNT})`)
+console.log(`✓ No stale criteria-count copy in app/, components/ or lib/ (CRITERIA_COUNT=${CRITERIA_COUNT})`)
