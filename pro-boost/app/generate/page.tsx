@@ -36,6 +36,7 @@ import {
 } from "lucide-react"
 import type { GeneratedFile, GenerateDocumentResponse, ResumeWorkflowAttempt, EnhancedEvaluateResumeResponse } from "@/lib/types"
 import { loadEvaluationSummary, type EvaluationSummary } from "@/lib/evaluate/summary"
+import type { ImprovedContent } from "@/lib/workflow/content-improver"
 import { toast } from "sonner"
 
 type GenerationStage = "ready" | "preparing" | "analyzing" | "drafting" | "refining" | "complete"
@@ -152,6 +153,7 @@ export default function GeneratePage() {
 	const router = useRouter()
 
 	const [formData, setFormData] = useState<Record<string, unknown> | null>(null)
+	const [improvedContent, setImprovedContent] = useState<ImprovedContent | null>(null)
 	const [progress, setProgress] = useState(0)
 	const [currentStep, setCurrentStep] = useState("")
 	const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([])
@@ -208,6 +210,18 @@ export default function GeneratePage() {
 				setFormData(JSON.parse(savedFormData))
 			} catch {
 				setFormData(null)
+			}
+		}
+
+		// Improved (and gap-filled) content from the /form review step. When present the
+		// server only renders + rescores — the improve step already ran exactly once.
+		const savedImproved = localStorage.getItem("improvedContent")
+		if (savedImproved) {
+			try {
+				const stored = JSON.parse(savedImproved) as { content?: unknown }
+				if (stored?.content) setImprovedContent(stored.content as ImprovedContent)
+			} catch {
+				setImprovedContent(null)
 			}
 		}
 
@@ -310,6 +324,7 @@ export default function GeneratePage() {
 					type: "resume",
 					formData,
 					evaluationContext,
+					...(improvedContent && { improvedContent }),
 				}),
 				signal: controller.signal,
 			})
@@ -391,7 +406,7 @@ export default function GeneratePage() {
 			toast.success("Resume generated!", { description: "Your improved resume is ready to download." })
 		}
 		setIsGenerating(false)
-	}, [formData, evaluationContext, csrfToken, router])
+	}, [formData, evaluationContext, improvedContent, csrfToken, router])
 
 	useEffect(() => {
 		if (formData && csrfToken && !generationStartedRef.current) {

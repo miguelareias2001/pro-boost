@@ -3,28 +3,8 @@ import { CONTENT_IMPROVEMENT_MODEL, IMPROVEMENT_REASONING_EFFORT, chatWithLoggin
 import type { EvaluationSummary } from "@/lib/evaluate/summary"
 import type { FormData } from "@/lib/types"
 import { logInfo, logError, logWarn } from "@/lib/logger"
-import { CRITERION_FIX_TEMPLATES, CRITERIA_WEIGHTS, getLanguageName } from "@/lib/workflow/shared-templates"
+import { CRITERION_FIX_TEMPLATES, CRITERIA_WEIGHTS, getLanguageName, metricMarkerFor } from "@/lib/workflow/shared-templates"
 
-/**
- * Placeholder the model must emit instead of inventing a number.
- *
- * A missing metric used to be handled by "omit it entirely", which hid the gap: the candidate
- * never learned that the bullet needed a number, and the model was left with a standing
- * temptation to fill the slot with something plausible. A visible marker is both the honest
- * output and the cheaper instruction to follow.
- */
-const METRIC_MARKERS: Record<string, string> = {
-  en: "[add metric]",
-  pt: "[adicionar métrica]",
-  es: "[añadir métrica]",
-  fr: "[ajouter une métrique]",
-  de: "[Kennzahl ergänzen]",
-  it: "[aggiungi una metrica]",
-}
-
-export function metricMarkerFor(language: string | undefined): string {
-  return METRIC_MARKERS[(language || "en").slice(0, 2).toLowerCase()] ?? METRIC_MARKERS.en
-}
 
 /**
  * Structured output from the content improvement step.
@@ -114,6 +94,12 @@ const projectEntrySchema = z
     bullets: stringArray.optional().catch(undefined),
   })
   .catch({ name: "" })
+
+/** Coerce an untrusted ImprovedContent-shaped value (LLM output or client request) into a
+ *  safe shape. Malformed fields degrade to empty/fallback values instead of throwing. */
+export function normalizeImprovedContent(raw: unknown, formData: FormData): ImprovedContent {
+  return improvedContentSchema(formData).parse(raw) as ImprovedContent
+}
 
 function improvedContentSchema(formData: FormData) {
   return z
@@ -460,7 +446,7 @@ async function runImprovementCall(
 
   // Structural coercion with safe defaults — a wrong-shaped field or a single malformed entry
   // degrades to empty rather than throwing away the whole (paid) improvement step.
-  return improvedContentSchema(input.formData).parse(rawParsed) as ImprovedContent
+  return normalizeImprovedContent(rawParsed, input.formData)
 }
 
 /**

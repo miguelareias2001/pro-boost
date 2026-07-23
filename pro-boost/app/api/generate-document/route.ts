@@ -75,7 +75,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return rateLimitResponse
     }
 
-    const { formData, evaluationContext }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
+    const { formData, evaluationContext, improvedContent }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
 
     // The JD anchors all tailoring (spec §2) — refuse to generate without it.
     // Summaries created before the JD became mandatory may lack it; those users
@@ -105,11 +105,25 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // and the score-based fork only decided how many times to repeat them. With rendering
     // deterministic, repeating changes nothing worth the extra calls.
     try {
+      // Sent by the /form review step (already gap-filled there). When present the
+      // workflow skips the improve call — generation is deterministic render + rescore.
+      // Normalized through the same Zod schema as LLM output: a hand-crafted malformed
+      // shape degrades to safe defaults instead of throwing a 500 mid-render.
+      let normalizedImprovedContent
+      if (improvedContent !== undefined) {
+        if (JSON.stringify(improvedContent).length > 60_000) {
+          return NextResponse.json({ error: "Improved content too large." }, { status: 413 })
+        }
+        const { normalizeImprovedContent } = await import("@/lib/workflow/content-improver")
+        normalizedImprovedContent = normalizeImprovedContent(improvedContent, formData)
+      }
+
       const workflowResult = await runResumeImprovementWorkflow({
         formData,
         evaluationContext,
         language,
         preferredStyle: formData.preferredStyle,
+        improvedContent: normalizedImprovedContent,
       })
 
       logInfo("[generate]", "Generation complete", {

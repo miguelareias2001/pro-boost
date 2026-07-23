@@ -55,6 +55,9 @@ export interface CreditBalanceData {
 export interface GenerateDocumentRequest {
   type: DocumentType
   formData: FormData
+  /** Improved (and gap-filled) content from the /form review step — when present the
+   *  server skips the improve call and only renders + rescores. */
+  improvedContent?: import("@/lib/workflow/content-improver").ImprovedContent
 }
 
 export interface GeneratedFile {

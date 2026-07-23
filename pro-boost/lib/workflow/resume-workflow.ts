@@ -17,6 +17,7 @@ import type { EvaluationSummary } from "@/lib/evaluate/summary"
 import type { EnhancedEvaluateResumeResponse, FormData, ReadinessLevel, ResumeWorkflowResponse } from "@/lib/types"
 import type { ResumeGenerationInput } from "@/lib/workflow/resume-generation"
 import { improveResumeContent } from "@/lib/workflow/content-improver"
+import { stripAllMarkers } from "@/lib/workflow/gap-markers"
 import { logInfo, logWarn } from "@/lib/logger"
 
 /** Score the "after" card celebrates reaching. Reporting only — nothing loops on it. */
@@ -43,6 +44,9 @@ export interface RunResumeWorkflowInput {
   language?: string
   /** User-selected template preset (modern|classic|minimal|corporate|vibrant) */
   preferredStyle?: string
+  /** Content already improved (and gap-filled) in the /form review step. When present the
+   *  improve call is skipped entirely — the improve step runs at most once per resume. */
+  improvedContent?: import("./content-improver").ImprovedContent
   dependencies?: Partial<ResumeWorkflowDependencies>
 }
 
@@ -52,6 +56,7 @@ export async function runResumeImprovementWorkflow({
   targetScore = RESUME_TARGET_SCORE,
   language,
   preferredStyle,
+  improvedContent: providedContent,
   dependencies,
 }: RunResumeWorkflowInput): Promise<ResumeWorkflowResponse> {
   const sourceResumeText = evaluationContext.sourceResumeText?.trim()
@@ -85,7 +90,7 @@ export async function runResumeImprovementWorkflow({
   logInfo("[resume-workflow]", "Workflow starting", { initialScore, targetScore })
 
   const improveContent = deps.improveContent ?? improveResumeContent
-  const improvedContent = await improveContent({
+  const improvedContent = providedContent ?? await improveContent({
     formData,
     evaluationContext,
     iteration: 0,
@@ -106,7 +111,9 @@ export async function runResumeImprovementWorkflow({
     iteration: 0,
     maxIterations: 1,
     language,
-    improvedContent: improvedContent ?? undefined,
+    // The renderer must never see a gap marker: fills happen in /form, and whatever the
+    // user skipped is stripped here so the output stays qualitative (spec §3).
+    improvedContent: improvedContent ? stripAllMarkers(improvedContent) : undefined,
     preferredStyle,
   })
 

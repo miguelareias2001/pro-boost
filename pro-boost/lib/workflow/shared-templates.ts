@@ -56,6 +56,34 @@ export function detectLanguage(text: string): DetectedLanguage {
   return best[1] >= 2 ? best[0] as DetectedLanguage : "en"
 }
 
+/**
+ * Placeholder the model must emit instead of inventing a number.
+ *
+ * A missing metric used to be handled by "omit it entirely", which hid the gap: the candidate
+ * never learned that the bullet needed a number, and the model was left with a standing
+ * temptation to fill the slot with something plausible. A visible marker is both the honest
+ * output and the cheaper instruction to follow.
+ *
+ * Lives here (not in content-improver) because the /form gap-fill UI needs it client-side,
+ * and content-improver pulls the server-only AI client into any bundle that imports it.
+ */
+const METRIC_MARKERS: Record<string, string> = {
+  en: "[add metric]",
+  pt: "[adicionar métrica]",
+  es: "[añadir métrica]",
+  fr: "[ajouter une métrique]",
+  de: "[Kennzahl ergänzen]",
+  it: "[aggiungi una metrica]",
+}
+
+export function metricMarkerFor(language: string | undefined): string {
+  return METRIC_MARKERS[(language || "en").slice(0, 2).toLowerCase()] ?? METRIC_MARKERS.en
+}
+
+/** Every localized marker value — the gap scanner must match all of them, since the
+ *  output language (and thus the marker) is decided upstream of the scan. */
+export const ALL_METRIC_MARKERS: readonly string[] = Object.values(METRIC_MARKERS)
+
 /** Languages the output is fully audited in; everything else is best-effort (spec §4). */
 export const GUARANTEED_OUTPUT_LANGUAGES: ReadonlyArray<DetectedLanguage> = ["pt", "en"]
 

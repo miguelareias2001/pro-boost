@@ -1,7 +1,6 @@
 import assert from "node:assert"
 import { describe, it } from "node:test"
-import { resolveOutputLanguage, detectLanguage } from "../lib/workflow/shared-templates"
-import { metricMarkerFor } from "../lib/workflow/content-improver"
+import { resolveOutputLanguage, detectLanguage, metricMarkerFor } from "../lib/workflow/shared-templates"
 
 const JD_EN = `We are looking for a Senior Software Engineer. Requirements: 5+ years of experience with TypeScript. Responsibilities include leading a small team and shipping professional software. Skills: Node.js, React.`
 

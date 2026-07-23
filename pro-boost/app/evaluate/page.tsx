@@ -260,7 +260,10 @@ function EvaluatePageContent() {
 
 	const handleGenerateImproved = () => {
 		if (!result) return
-		router.push("/generate")
+		// A previous run's improved content must not leak into a fresh evaluation's flow.
+		localStorage.removeItem("improvedContent")
+		// Mandatory review step: correct the extraction, then fill metric gaps (spec §3).
+		router.push("/form")
 	}
 
 	const isSubmitDisabled = loading || (!selectedFile && resumeText.trim().length < 50) || !jobDescription.trim() || !balance
