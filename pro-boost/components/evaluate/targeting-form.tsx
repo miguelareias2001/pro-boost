@@ -48,11 +48,11 @@ export function TargetingForm({
         <h2 className="font-semibold text-foreground">Target Job</h2>
         <span className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-purple-700 dark:text-purple-400 bg-purple-100 dark:bg-purple-900/30 px-2 py-0.5 rounded-full">
           <Zap className="h-3 w-3" />
-          Boosts accuracy
+          Required
         </span>
       </div>
       <p className="text-sm text-muted-foreground mb-5">
-        Paste the job description to unlock keyword gap analysis and role-matched scoring.
+        Paste the job description of the role you&apos;re applying to — the evaluation and tailored resume are anchored to it.
       </p>
 
       <div className="space-y-4">
@@ -87,7 +87,7 @@ export function TargetingForm({
         <div className="space-y-2">
           <Label htmlFor="job-description">
             Job Description{" "}
-            <span className="font-normal text-muted-foreground">(paste from job posting)</span>
+            <span className="font-normal text-muted-foreground">(required)</span>
           </Label>
           <Textarea
             id="job-description"
@@ -98,9 +98,13 @@ export function TargetingForm({
             rows={6}
             className="resize-y"
           />
-          {jobDescription && (
+          {jobDescription.trim() ? (
             <p className="text-xs text-emerald-700 dark:text-emerald-400">
               Keyword matching enabled — results will show which job keywords your resume matches and which are missing.
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Required — the evaluation won&apos;t run without a job description.
             </p>
           )}
         </div>
