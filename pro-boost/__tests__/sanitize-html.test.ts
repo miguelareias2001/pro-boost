@@ -14,12 +14,14 @@ describe("XSS Regression Tests", () => {
     assert.ok(!result.includes("alert"), `alert should be stripped, got: ${result}`)
   })
 
-  it("strips SVG onload event handler while preserving SVG structure", () => {
+  it("drops SVG entirely (event handlers cannot be allowlisted away)", () => {
+    // The deterministic renderer emits no SVG, so it is off the allowlist. sanitize-html
+    // clears tags by NAME but not by attribute, so an allowed <svg> would carry onload/
+    // onbegin through — dropping the tag is the only safe option.
     const result = sanitize('<svg onload="alert(1)"><circle r="50"/></svg>')
     assert.ok(!result.includes("onload"), `onload should be stripped, got: ${result}`)
-    // SVG tags are allowed for resume graphics — only event handlers must be removed
-    assert.ok(result.includes("<svg"), `svg tag should be preserved for graphics, got: ${result}`)
-    assert.ok(result.includes("circle"), `circle element should be preserved, got: ${result}`)
+    assert.ok(!result.includes("<svg"), `svg tag should be dropped, got: ${result}`)
+    assert.ok(!result.includes("<circle"), `circle element should be dropped, got: ${result}`)
   })
 
   it("neutralizes javascript: URI in href", () => {

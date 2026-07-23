@@ -6,8 +6,13 @@ Claude Code config for this repo.
 
 **Pro Boost** — credit-based SaaS. AI evaluates + improves resumes. Users buy credits via Stripe, spend 1 credit per eval+gen cycle. Resumes only — no other document types.
 
-**AI:** LLMBase.ai (EU/GDPR, Germany). OpenAI-SDK-compatible @ `https://api.llmbase.ai/v1`. Model: `qwen/qwen3.6-35b-a3b`.
-⚠️ **CRITICAL:** Always pass `enable_thinking: false` + `chat_template_kwargs: { enable_thinking: false }`. Without it, model outputs raw reasoning text → JSON parse fails + token overflow.
+**AI:** LLMBase.ai (EU/GDPR, Germany). OpenAI-SDK-compatible @ `https://api.llmbase.ai/v1`. Model: `z-ai/glm-5.2`.
+⚠️ **CRITICAL:**
+- Send **no** `enable_thinking` / `chat_template_kwargs` / `thinking` flag. Those were a Qwen3.x workaround (Qwen inlined its chain-of-thought into `content`). GLM-5.2 reasons on its own and LLMBase returns a clean `content` with **no `reasoning_content` field at all** — verified against the live API.
+- Reasoning depth is sent as `reasoning_effort`, and GLM-5.2 accepts **only `low` | `medium` | `high`**. `"max"` returns a 400 whose message does NOT match `parseUnsupportedFeatures`, so it fails hard instead of degrading. App sends `medium` (eval) / `high` (content improvement).
+- Always parse `message.content`, never `reasoning_content`; run `stripReasoningBlocks()` on it first as insurance against a proxy that starts inlining `<think>`.
+- Reasoning tokens are billed against `max_tokens` even though only the final content returns — eval runs 12k (16k retry), content-improve 12k.
+- `nvidia/nemotron-3-ultra-550b-a55b` was **retired from LLMBase and 404s**. `GET /v1/models` is the source of truth — check it before assuming any model ID is live.
 
 ## Brand / Identity (canonical — use EVERYWHERE)
 
@@ -201,7 +206,7 @@ Pragmatic and rare. Don't restate what the code already says. Write a comment **
 
 ## Gotchas
 
-1. **`enable_thinking: false` MANDATORY** — Qwen3 emits raw reasoning text without it → JSON parse fails, token overflow. Pass in both `extra_body` and `chat_template_kwargs`.
+1. **Model is `z-ai/glm-5.2`.** Send `reasoning_effort` (`medium` eval / `high` improve) — `"max"` 400s. Send NO `enable_thinking`/`thinking` flag (that was a Qwen3 workaround). Parse `message.content` only. Reasoning tokens count against `max_tokens` — keep headroom.
 2. **pnpm only** — `pnpm` is the package manager, not `npm`.
 3. **Railway Redis, not Vercel KV** — `REDIS_URL` env var. Circuit-breaker falls back to per-process in-memory Map (not cross-instance — accepted tradeoff).
 4. **Stripe cents** — €1.49 = 149, use `euroToCents()`, never hardcode.

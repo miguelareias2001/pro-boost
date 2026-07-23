@@ -1,8 +1,9 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 
-import { buildResumeImprovementPlan } from "../lib/workflow/resume-improvement"
 import { runResumeImprovementWorkflow } from "../lib/workflow/resume-workflow"
+import { validateImprovedContent, metricMarkerFor } from "../lib/workflow/content-improver"
+import type { ImprovedContent } from "../lib/workflow/content-improver"
 import type { EvaluationSummary } from "../lib/evaluate/summary"
 import type { EnhancedEvaluateResumeResponse, FormData } from "../lib/types"
 
@@ -57,70 +58,184 @@ const evaluationContext: EvaluationSummary = {
   sourceResumeText: "Original resume text with weak bullets",
 }
 
-describe("resume improvement workflow", () => {
-  it("loops until a score of 85 or higher is reached", async () => {
-    const scores = [72, 82, 88]
-    const evaluateCalls: string[] = []
-    const generateCalls: number[] = []
+const LONG_HTML = `<html><body><p>${"Improved resume content. ".repeat(20)}</p></body></html>`
+
+describe("resume generation workflow", () => {
+  it("runs improve → render → rescore exactly once each", async () => {
+    const calls: string[] = []
 
     const result = await runResumeImprovementWorkflow({
       formData,
       evaluationContext,
-      targetScore: 88,
-      maxIterations: 3,
       dependencies: {
-        evaluate: async (resumeText) => {
-          evaluateCalls.push(resumeText)
-          const score = scores[evaluateCalls.length - 1] ?? 90
-          return makeEvaluation(score, `score-${score}`)
+        improveContent: async () => {
+          calls.push("improve")
+          return { professionalSummary: "s", experience: [], education: [], skills: [] }
         },
-        generate: async ({ iteration }) => {
-          generateCalls.push(iteration)
-          return `<html><body><p>Resume attempt ${iteration} content</p></body></html>`
+        generate: async () => {
+          calls.push("generate")
+          return LONG_HTML
         },
-        improveContent: async () => undefined,
+        evaluate: async () => {
+          calls.push("evaluate")
+          return makeEvaluation(86, "score-86")
+        },
       },
     })
 
+    // The whole point of the refactor: no loop, so no repeated calls.
+    assert.deepStrictEqual(calls, ["improve", "generate", "evaluate"])
+    assert.strictEqual(result.finalEvaluation.overallScore, 86)
     assert.strictEqual(result.reachedTarget, true)
-    assert.strictEqual(result.finalEvaluation.overallScore, 88)
-    assert.strictEqual(result.attempts.length, 3)
-    assert.deepStrictEqual(generateCalls, [1, 2, 2])
-    assert.strictEqual(result.winningIteration, 2)
-    assert.ok(result.content.includes("Resume attempt 2"))
+    assert.strictEqual(result.content, LONG_HTML)
   })
 
-  it("returns best effort when the score never reaches the threshold", async () => {
-    const context: EvaluationSummary = { ...evaluationContext, sourceResumeText: "Original resume text" }
+  it("reports before and after as two attempts for the score card", async () => {
+    const result = await runResumeImprovementWorkflow({
+      formData,
+      evaluationContext,
+      dependencies: {
+        improveContent: async () => undefined,
+        generate: async () => LONG_HTML,
+        evaluate: async () => makeEvaluation(80, "score-80"),
+      },
+    })
+
+    assert.strictEqual(result.attempts.length, 2)
+    assert.strictEqual(result.attempts[0].score, 72)
+    assert.strictEqual(result.attempts[1].score, 80)
+  })
+
+  it("still returns the resume when the rescore fails", async () => {
+    const result = await runResumeImprovementWorkflow({
+      formData,
+      evaluationContext,
+      dependencies: {
+        improveContent: async () => undefined,
+        generate: async () => LONG_HTML,
+        evaluate: async () => { throw new Error("provider 502") },
+      },
+    })
+
+    // A scoring failure must never cost the user the resume they paid for.
+    assert.strictEqual(result.content, LONG_HTML)
+    assert.strictEqual(result.finalEvaluation.overallScore, 72)
+    assert.strictEqual(result.reachedTarget, false)
+  })
+
+  it("still returns the resume when content improvement fails", async () => {
+    let generated = false
 
     const result = await runResumeImprovementWorkflow({
       formData,
-      evaluationContext: context,
-      targetScore: 85,
-      maxIterations: 3,
+      evaluationContext,
       dependencies: {
-        evaluate: async () => makeEvaluation(80, "score-80"),
-        generate: async () => "<html><body><p>Resume attempt</p></body></html>",
-        improveContent: async () => undefined,
+        improveContent: async () => { throw new Error("model unavailable") },
+        generate: async () => { generated = true; return LONG_HTML },
+        evaluate: async () => makeEvaluation(70, "score-70"),
       },
     })
 
-    assert.strictEqual(result.reachedTarget, false)
-    assert.strictEqual(result.finalEvaluation.overallScore, 80)
+    assert.strictEqual(generated, true)
+    assert.strictEqual(result.content, LONG_HTML)
   })
 
-  it("stops the improvement plan at the target score", () => {
-    const plan = buildResumeImprovementPlan({
-      initialScore: 72,
-      improvementScores: [82, 88, 95],
-      readinessLevels: ["good", "good", "excellent"],
-      summaries: ["initial", "middle", "target"],
-      targetScore: 88,
-      maxIterations: 3,
-    })
+  it("requires source resume text", async () => {
+    await assert.rejects(
+      runResumeImprovementWorkflow({
+        formData,
+        evaluationContext: { ...evaluationContext, sourceResumeText: "" },
+      }),
+      /Original resume text is required/,
+    )
+  })
+})
 
-    assert.strictEqual(plan.reachedTarget, true)
-    assert.strictEqual(plan.finalScore, 88)
-    assert.strictEqual(plan.attempts.length, 3)
+describe("fabrication guard", () => {
+  const source = "Acme — led the migration project. Team of 4 engineers. Reduced build time by 30%."
+
+  function content(overrides: Partial<ImprovedContent>): ImprovedContent {
+    return { professionalSummary: "", experience: [], education: [], skills: [], ...overrides }
+  }
+
+  it("accepts claims that appear in the source", () => {
+    const result = validateImprovedContent(
+      content({ professionalSummary: "Engineer who cut build time by 30%." }),
+      formData,
+      source,
+    )
+    assert.strictEqual(result.ok, true)
+  })
+
+  it("flags an invented percentage in the summary", () => {
+    const result = validateImprovedContent(
+      content({ professionalSummary: "Engineer who cut build time by 85%." }),
+      formData,
+      source,
+    )
+    assert.strictEqual(result.ok, false)
+    assert.match(result.warnings[0], /85%/)
+  })
+
+  it("flags an invented metric inside an experience bullet", () => {
+    const result = validateImprovedContent(
+      content({
+        experience: [{ role: "Dev", company: "Acme", dates: "2020", bullets: ["Grew revenue to $2 million"] }],
+      }),
+      formData,
+      source,
+    )
+    assert.strictEqual(result.ok, false)
+    assert.match(result.warnings.join(" "), /\$2 million/)
+  })
+
+  it("does not flag the missing-metric marker", () => {
+    const marker = metricMarkerFor("en")
+    const result = validateImprovedContent(
+      content({ experience: [{ role: "Dev", company: "Acme", dates: "2020", bullets: [`Cut build time by ${marker}`] }] }),
+      formData,
+      source,
+    )
+    assert.strictEqual(result.ok, true)
+  })
+
+  it("does not mistake a year for a supporting figure", () => {
+    // "20" occurs inside "2020" in the source; a naive substring check would pass this.
+    const result = validateImprovedContent(
+      content({ professionalSummary: "Managed 20 people." }),
+      formData,
+      "Joined in 2020 as an engineer.",
+    )
+    assert.strictEqual(result.ok, false)
+  })
+
+  it("flags a company that is in neither the source nor the form data", () => {
+    const result = validateImprovedContent(
+      content({ experience: [{ role: "Dev", company: "Globex", dates: "2020", bullets: [] }] }),
+      formData,
+      source,
+    )
+    assert.strictEqual(result.ok, false)
+    assert.match(result.warnings.join(" "), /Globex/)
+  })
+
+  it("accepts a company the user typed in the form but never wrote in the resume", () => {
+    const withExperience: FormData = {
+      ...formData,
+      experience: [{ company: "Globex", position: "Dev", duration: "2020", description: "" }],
+    }
+    const result = validateImprovedContent(
+      content({ experience: [{ role: "Dev", company: "Globex", dates: "2020", bullets: [] }] }),
+      withExperience,
+      source,
+    )
+    assert.strictEqual(result.ok, true)
+  })
+
+  it("returns a language-appropriate marker", () => {
+    assert.strictEqual(metricMarkerFor("pt"), "[adicionar métrica]")
+    assert.strictEqual(metricMarkerFor("en"), "[add metric]")
+    assert.strictEqual(metricMarkerFor("xx"), "[add metric]")
+    assert.strictEqual(metricMarkerFor(undefined), "[add metric]")
   })
 })

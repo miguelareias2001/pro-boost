@@ -1,8 +1,28 @@
-import { CONTENT_IMPROVEMENT_MODEL, chatWithLogging } from "@/lib/ai-client"
+import { CONTENT_IMPROVEMENT_MODEL, IMPROVEMENT_REASONING_EFFORT, chatWithLogging, stripReasoningBlocks } from "@/lib/ai-client"
 import type { EvaluationSummary } from "@/lib/evaluate/summary"
 import type { FormData } from "@/lib/types"
-import { logInfo, logError } from "@/lib/logger"
+import { logInfo, logError, logWarn } from "@/lib/logger"
 import { CRITERION_FIX_TEMPLATES, CRITERIA_WEIGHTS, getLanguageName } from "@/lib/workflow/shared-templates"
+
+/**
+ * Placeholder the model must emit instead of inventing a number.
+ *
+ * A missing metric used to be handled by "omit it entirely", which hid the gap: the candidate
+ * never learned that the bullet needed a number, and the model was left with a standing
+ * temptation to fill the slot with something plausible. A visible marker is both the honest
+ * output and the cheaper instruction to follow.
+ */
+const METRIC_MARKERS: Record<string, string> = {
+  en: "[add metric]",
+  pt: "[adicionar métrica]",
+  es: "[añadir métrica]",
+  fr: "[ajouter une métrique]",
+  de: "[Kennzahl ergänzen]",
+}
+
+export function metricMarkerFor(language: string | undefined): string {
+  return METRIC_MARKERS[(language || "en").slice(0, 2).toLowerCase()] ?? METRIC_MARKERS.en
+}
 
 /**
  * Structured output from the content improvement step.
@@ -30,6 +50,101 @@ export interface ContentImproverInput {
   iteration: number
   maxIterations: number
   language?: string
+}
+
+interface QuantifiedClaim {
+  raw: string
+  /** True when this claim (number + unit) is supported by the source text. */
+  foundIn: (sourceLower: string) => boolean
+}
+
+/**
+ * Pull quantified claims out of text. Each claim knows how to verify itself against the
+ * source: the number AND its unit must co-occur within a window, because checking the bare
+ * number would false-positive on dates and phone numbers ("8" matching inside "2018").
+ *
+ * Conservative by design — only numbers attached to a unit (%, currency, years, headcount)
+ * are flagged. A false positive here costs a wasted corrective call, so the bar is high.
+ */
+function extractQuantifiedClaims(text: string): QuantifiedClaim[] {
+  const claims: QuantifiedClaim[] = []
+  // Multipliers are matched as FULL WORDS only. Single letters (m/k/b) were tried and
+  // rejected: "5 months" captures as "5m", and one letter then matches inside almost any
+  // prose word, so a fabricated "$5M" would always find spurious support.
+  const NUM = "(\\d[\\d,.]*)\\s*(million|billion|thousand|milhões|milhão|mil)?"
+  const add = (re: RegExp, unitWords: string[]) => {
+    for (const m of text.matchAll(re)) {
+      const number = (m[1] ?? "").toLowerCase()
+      if (!number) continue
+      const multiplier = (m[2] ?? "").toLowerCase()
+      claims.push({
+        raw: m[0].trim(),
+        foundIn: (src) => {
+          // Scan EVERY occurrence of the number, not just the first — in a resume the first
+          // hit usually sits inside an unrelated year. Window is bidirectional so "$5"
+          // (symbol before) and "5%" (symbol after) both resolve.
+          let idx = src.indexOf(number)
+          while (idx !== -1) {
+            const window = src.slice(Math.max(0, idx - 30), idx + number.length + 30)
+            if (multiplier && window.includes(multiplier)) return true
+            if (unitWords.some((u) => window.includes(u))) return true
+            idx = src.indexOf(number, idx + number.length)
+          }
+          return false
+        },
+      })
+    }
+  }
+  add(new RegExp(`${NUM}\\s*%`, "gi"), ["%"])
+  add(new RegExp(`[$€]\\s*${NUM}`, "gi"), ["$", "€", "eur", "usd"])
+  add(new RegExp(`${NUM}\\s*\\+?\\s*(?:years?|yrs?|anos?|años?|jahre?)`, "gi"), ["year", "yrs", "ano", "anos", "años", "jahr", "jahre"])
+  add(new RegExp(`${NUM}\\s*\\+?\\s*(?:users?|customers?|clients?|people|team\\s*members?|employees?|utilizadores?|clientes?|pessoas)`, "gi"), ["user", "customer", "client", "people", "team", "employee", "membro", "cliente", "utilizador", "pessoa"])
+  return claims
+}
+
+/**
+ * Check improved content against the source for fabricated facts.
+ *
+ * This guard used to run on the finished HTML, which meant parsing headings back out of a
+ * model-authored document to find the summary, then paying a full HTML regeneration to fix
+ * anything. Running it on the structured JSON removes the parsing entirely — the summary and
+ * every bullet are addressable fields — and makes the corrective retry cheap.
+ */
+export function validateImprovedContent(
+  improved: ImprovedContent,
+  formData: FormData,
+  sourceText: string | undefined,
+): { ok: boolean; warnings: string[] } {
+  const warnings: string[] = []
+  if (!sourceText) return { ok: true, warnings }
+  const sourceLower = sourceText.toLowerCase()
+
+  const checkClaims = (text: string, where: string) => {
+    for (const claim of extractQuantifiedClaims(text)) {
+      if (!claim.foundIn(sourceLower)) {
+        warnings.push(`${where}: "${claim.raw}" is not supported by the source resume`)
+      }
+    }
+  }
+
+  checkClaims(improved.professionalSummary, "Professional summary")
+  for (const exp of improved.experience) {
+    for (const bullet of exp.bullets) {
+      checkClaims(bullet, `Experience bullet (${exp.company || exp.role || "unnamed role"})`)
+    }
+    // The model may not rename an employer. Compare against the source AND the form data,
+    // since a company the user typed in /form is legitimate even when the uploaded resume
+    // text never mentioned it.
+    const company = exp.company?.trim().toLowerCase()
+    const inFormData = (formData.experience || []).some(
+      (e) => e?.company?.trim().toLowerCase() === company,
+    )
+    if (company && !sourceLower.includes(company) && !inFormData) {
+      warnings.push(`Company "${exp.company}" appears in neither the source resume nor the form data`)
+    }
+  }
+
+  return { ok: warnings.length === 0, warnings }
 }
 
 /**
@@ -62,6 +177,9 @@ function selectTargetCriteria(
 function buildImprovementPrompt(input: ContentImproverInput): string {
   const ctx = input.evaluationContext
   const isRetry = input.iteration > 0
+  const detectedLanguage = ctx.detectedLanguage || input.language || "en"
+  const langName = getLanguageName(detectedLanguage)
+  const marker = metricMarkerFor(detectedLanguage)
 
   // Select target criteria for this iteration (tiered batching)
   const targetCriteria = selectTargetCriteria(ctx.weakCriteria, input.iteration)
@@ -109,12 +227,9 @@ ${needsActionVerbs ? `- "Responsible for managing the sales team" → "Directed 
 - "Worked on improving website performance" → "Optimized [source-stated system]; [source-stated measurable gain]."` : ""}
 ${needsQuantification ? `- "Improved customer satisfaction" → "[Source-stated metric] through [source-stated action]."
 - "Managed multiple projects" → "Coordinated [source-stated count] projects [source-stated result]."` : ""}
-IMPORTANT: The brackets above are placeholders. Only fill them with numbers/facts that literally appear in the source resume. If a metric is not in the source, omit it — do NOT invent one to fill the slot.
+IMPORTANT: The brackets above are placeholders. Only fill them with numbers/facts that literally appear in the source resume. If a metric is not in the source, write the literal marker ${marker} — never invent one to fill the slot.
 `
   }
-
-  const detectedLanguage = ctx.detectedLanguage || input.language || "en"
-  const langName = getLanguageName(detectedLanguage)
 
   return `You are an expert resume writer improving resume CONTENT. You output ONLY structured JSON — no HTML, no formatting, no markdown.
 
@@ -151,13 +266,14 @@ Candidate form data:
 - Skills: ${(input.formData.skills || []).join(", ")}
 
 === CRITICAL RULES ===
-1. Use ONLY facts from the source data. NEVER fabricate exact numbers, companies, achievements, or experience claims. Do NOT use "qualified ranges" as cover to invent figures — if a metric is not in the source, omit it entirely.
-2. PROFESSIONAL SUMMARY MUST BE GROUNDED: build it ONLY from the candidate's actual role, skills, and qualifications as they appear in the source resume. Never invent metrics, achievements, team sizes, revenue, user counts, or years of experience the source does not state. Tightening phrasing is allowed; adding new facts is not.
-3. Rewrite bullets using strong action verbs: Led, Drove, Built, Cut, Grew, Optimized, Launched, Delivered.
-4. Every experience bullet should follow: [Action verb] + [What] + [Quantified result] — but the quantified result MUST come from the source; omit the number if absent.
-5. Keep the professional summary to 2-3 punchy sentences.
-6. Maintain correct tense: past for previous roles, present for current.
-7. Skills should be 6-8 items, prioritizing those mentioned in the job description.
+1. NEVER INVENT A NUMBER OR A FACT. Every percentage, currency amount, team size, user count, year count, company and achievement you write MUST appear literally in the source data above. Do NOT use "qualified ranges" or approximations as cover to invent figures.
+2. WHEN A METRIC IS MISSING, WRITE THE MARKER ${marker} — exactly that literal text, in place of the number. It tells the candidate where to add their own figure. A bullet reading "Cut deployment time by ${marker}" is CORRECT; the same bullet with an invented "40%" is a failure. Use the marker at most once per bullet, and only where a number genuinely belongs.
+3. PROFESSIONAL SUMMARY MUST BE GROUNDED: build it ONLY from the candidate's actual role, skills, and qualifications as they appear in the source. Never invent metrics, achievements, team sizes, revenue, user counts, or years of experience the source does not state. Tightening phrasing is allowed; adding facts is not.
+4. Rewrite bullets using strong action verbs: Led, Drove, Built, Cut, Grew, Optimized, Launched, Delivered.
+5. Every experience bullet should follow: [Action verb] + [What] + [Quantified result], where the quantified result is either taken from the source or written as ${marker}.
+6. Keep the professional summary to 2-3 punchy sentences.
+7. Maintain correct tense: past for previous roles, present for current.
+8. Skills should be 6-8 items, prioritizing those mentioned in the job description.
 
 OUTPUT: Valid JSON only. No markdown, no code blocks, no explanation.
 {
@@ -172,39 +288,35 @@ OUTPUT: Valid JSON only. No markdown, no code blocks, no explanation.
 }`
 }
 
-/**
- * Content-only improvement step using a larger model.
- * Takes evaluation feedback and returns improved structured content (NOT HTML).
- * This is the first step in the two-step pipeline: improve content → format as HTML.
- */
-export async function improveResumeContent(
+const SYSTEM_PROMPT = "You are an expert resume writer who improves resume content. Output ONLY valid JSON with improved resume sections. No HTML, no markdown, no code blocks. Do NOT include any reasoning, thinking, analysis, or preamble — your entire response MUST start with the character { and contain nothing before or after the JSON object. Preserve all factual information from the source, and never invent one."
+
+/** One improvement call: prompt in, parsed and shape-normalized content out. */
+async function runImprovementCall(
   input: ContentImproverInput,
+  prompt: string,
+  temperature: number,
 ): Promise<ImprovedContent> {
-  logInfo("[content-improver]", "Starting content improvement", {
-    iteration: input.iteration,
-    overallScore: input.evaluationContext.overallScore,
-    weakCriteriaCount: input.evaluationContext.weakCriteria.length,
-  })
-
-  const prompt = buildImprovementPrompt(input)
-  const temperature = input.iteration === 0 ? 0.5 : 0.3
-
   const result = await chatWithLogging(
     {
       messages: [
-        {
-          role: "system",
-          content: "You are an expert resume writer who improves resume content. Output ONLY valid JSON with improved resume sections. No HTML, no markdown, no code blocks. Do NOT include any reasoning, thinking, analysis, or preamble — your entire response MUST start with the character { and contain nothing before or after the JSON object. Preserve all factual information from the source.",
-        },
+        { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: prompt },
       ],
     },
-    // 4096 is enough now that the anti-reasoning system prompt stops the model wasting
-    // tokens on a preamble. Improved-content JSON for a resume is ~2-3k tokens.
-    { model: CONTENT_IMPROVEMENT_MODEL, maxTokens: 4096, temperature, promptCacheKey: "pro-boost-content-improve-v1" },
+    // Improved-content JSON for a resume is ~2-3k tokens; 12000 leaves headroom for GLM-5.2's
+    // reasoning tokens, which are billed against max_tokens even though LLMBase returns only
+    // the final content. Without that headroom a long reasoning pass truncates the JSON.
+    {
+      model: CONTENT_IMPROVEMENT_MODEL,
+      maxTokens: 12000,
+      temperature,
+      reasoningEffort: IMPROVEMENT_REASONING_EFFORT,
+      promptCacheKey: "pro-boost-content-improve-v1",
+    },
   )
 
-  const rawText = ((result as any).choices[0]?.message?.content ?? "").trim()
+  // Always `message.content`, NEVER `reasoning_content` — see stripReasoningBlocks.
+  const rawText = stripReasoningBlocks((result as any).choices[0]?.message?.content ?? "")
   if (!rawText) {
     throw new Error("Content improver returned empty response")
   }
@@ -258,11 +370,71 @@ export async function improveResumeContent(
       : (input.formData.skills || []),
   }
 
+  return improved
+}
+
+/**
+ * Content-only improvement step. Takes evaluation feedback and returns improved structured
+ * content (NOT HTML) — the only LLM call in the generation pipeline now that rendering is
+ * deterministic.
+ *
+ * The fabrication guard runs here, on the JSON, and buys its corrective retry at the price of
+ * one improvement call. It used to run on the finished HTML, where the same correction cost a
+ * full document regeneration and could only be attempted after the expensive step had already
+ * happened.
+ */
+export async function improveResumeContent(
+  input: ContentImproverInput,
+): Promise<ImprovedContent> {
+  logInfo("[content-improver]", "Starting content improvement", {
+    iteration: input.iteration,
+    overallScore: input.evaluationContext.overallScore,
+    weakCriteriaCount: input.evaluationContext.weakCriteria.length,
+  })
+
+  const prompt = buildImprovementPrompt(input)
+  const sourceText = input.evaluationContext.sourceResumeText
+  const marker = metricMarkerFor(input.evaluationContext.detectedLanguage || input.language)
+
+  let improved = await runImprovementCall(input, prompt, input.iteration === 0 ? 0.5 : 0.3)
+  let check = validateImprovedContent(improved, input.formData, sourceText)
+
+  if (!check.ok) {
+    logWarn("[content-improver]", "Unsupported claims in improved content — running corrective pass", {
+      warningCount: check.warnings.length,
+      warnings: check.warnings.slice(0, 5),
+    })
+
+    // Cap the list: a model that fabricated thirty numbers will not be talked down by a
+    // thirty-line rebuttal, and the prompt cost grows for nothing.
+    const corrective = `${prompt}
+
+=== CORRECTIVE PASS — YOUR PREVIOUS OUTPUT WAS REJECTED ===
+Each item below is a fact you wrote that does NOT appear in the source data. You invented it.
+${check.warnings.slice(0, 10).map((w) => `- ${w}`).join("\n")}
+
+Rewrite the JSON. For every item above, either use the real figure from the source data, or
+replace the number with the literal marker ${marker}. Keep everything else you wrote intact.`
+
+    // Temperature 0.2: this is a correction, not a second creative attempt.
+    improved = await runImprovementCall(input, corrective, 0.2)
+    check = validateImprovedContent(improved, input.formData, sourceText)
+    if (!check.ok) {
+      // Returning the corrected-but-still-imperfect output beats failing the request. The
+      // second pass reliably removes most of the invented figures even when it misses one.
+      logWarn("[content-improver]", "Claims still unsupported after corrective pass", {
+        warningCount: check.warnings.length,
+        warnings: check.warnings.slice(0, 5),
+      })
+    }
+  }
+
   logInfo("[content-improver]", "Content improvement complete", {
     summaryLength: improved.professionalSummary.length,
     experienceCount: improved.experience.length,
     skillsCount: improved.skills.length,
     totalBullets: improved.experience.reduce((sum, e) => sum + e.bullets.length, 0),
+    unsupportedClaims: check.warnings.length,
   })
 
   return improved
