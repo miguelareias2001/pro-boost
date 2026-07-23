@@ -76,7 +76,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return rateLimitResponse
     }
 
-    const { formData, evaluationContext, photoDataUri }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
+    const { formData, evaluationContext }: GenerateDocumentRequest & { evaluationContext?: import("@/lib/evaluate/summary").EvaluationSummary } = await req.json()
 
     // The JD anchors all tailoring (spec §2) — refuse to generate without it.
     // Summaries created before the JD became mandatory may lack it; those users
@@ -112,7 +112,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           evaluationContext,
           language,
           preferredStyle: formData.preferredStyle,
-          photoDataUri,
         })
 
         logInfo("[generate]", "Generation complete", {
@@ -134,7 +133,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       maxIterations: 1,
       language,
       preferredStyle: formData.preferredStyle,
-      photoDataUri,
     })
 
     return NextResponse.json({

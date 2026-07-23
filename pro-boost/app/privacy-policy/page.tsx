@@ -50,10 +50,6 @@ const PrivacyPolicyPage: NextPage = () => {
           <li><strong>Personal details:</strong> Name, email address, phone number (optional)</li>
           <li><strong>Professional information:</strong> Job title, company, work experience, education, skills</li>
           <li><strong>Document content:</strong> Resume text and information</li>
-          <li><strong>Optional profile photo:</strong> If you choose to upload one, it is processed
-          solely to embed it in your generated resume. Your explicit consent is captured at upload.
-          We do not retain the photo beyond the generated document, do not store it server-side, and
-          it never leaves your browser except as part of the single generation request.</li>
           <li><strong>Payment information:</strong> Payment processed securely through Stripe (we never see your card details)</li>
         </ul>
 
@@ -140,18 +136,10 @@ const PrivacyPolicyPage: NextPage = () => {
       {/* Section 6: Photo Processing */}
       <LegalSection title="6. Photo Processing">
         <p>
-          When you upload a resume PDF containing a photo, our system automatically extracts
-          the photo to include it in your generated resume.
-        </p>
-        <ul className="list-disc pl-5 space-y-1">
-          <li><strong>Purpose:</strong> To include your photo in the generated resume document</li>
-          <li><strong>Processing:</strong> Photos are extracted automatically from uploaded PDFs</li>
-          <li><strong>Retention:</strong> Photos are not stored on our servers after generation</li>
-          <li><strong>Legal Basis:</strong> Art. 6(1)(b) GDPR — Contract performance</li>
-        </ul>
-        <p className="text-muted-foreground mt-2">
-          <strong>No Facial Recognition:</strong> We do not perform facial recognition, biometric analysis,
-          or any automated profiling based on photos. Photos are used solely for document generation.
+          Pro Boost does not collect or process photographs. Generated resumes are photo-free by
+          design: photos hurt ATS parsing and can reveal special-category data (e.g. ethnicity),
+          so we exclude them entirely. If your uploaded resume contains a photo, it is ignored —
+          only the text content is processed.
         </p>
       </LegalSection>
 

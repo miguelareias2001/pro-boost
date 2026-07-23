@@ -182,18 +182,10 @@ const PoliticaDePrivacidadePage: NextPage = () => {
       {/* Secção 6: Processamento de Fotos */}
       <LegalSection title="6. Processamento de Fotos">
         <p>
-          Quando carrega um currículo PDF que contém uma foto, o nosso sistema extrai automaticamente
-          a foto para incluir no seu currículo gerado.
-        </p>
-        <ul className="list-disc pl-5 space-y-1">
-          <li><strong>Finalidade:</strong> Incluir a sua foto no documento de currículo gerado</li>
-          <li><strong>Processamento:</strong> As fotos são extraídas automaticamente dos PDFs carregados</li>
-          <li><strong>Retenção:</strong> As fotos não são armazenadas nos nossos servidores após a geração</li>
-          <li><strong>Base Legal:</strong> Art. 6.º(1)(b) RGPD — Execução do contrato</li>
-        </ul>
-        <p className="text-muted-foreground mt-2">
-          <strong>Sem Reconhecimento Facial:</strong> Não realizamos reconhecimento facial, análise biométrica
-          ou qualquer perfilagem automatizada com base em fotos. As fotos são usadas apenas para geração de documentos.
+          O Pro Boost não recolhe nem processa fotografias. Os currículos gerados não incluem foto
+          por conceção: as fotos prejudicam a leitura pelos sistemas ATS e podem revelar dados de
+          categorias especiais (p. ex. etnia), pelo que as excluímos por completo. Se o currículo
+          que carregar contiver uma foto, esta é ignorada — apenas o conteúdo de texto é processado.
         </p>
       </LegalSection>
 

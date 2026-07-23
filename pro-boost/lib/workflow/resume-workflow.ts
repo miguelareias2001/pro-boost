@@ -41,7 +41,6 @@ export interface RunResumeWorkflowInput {
   evaluationContext: EvaluationSummary
   targetScore?: number
   language?: string
-  photoDataUri?: string
   /** User-selected template preset (modern|classic|minimal|corporate|vibrant) */
   preferredStyle?: string
   dependencies?: Partial<ResumeWorkflowDependencies>
@@ -52,7 +51,6 @@ export async function runResumeImprovementWorkflow({
   evaluationContext,
   targetScore = RESUME_TARGET_SCORE,
   language,
-  photoDataUri,
   preferredStyle,
   dependencies,
 }: RunResumeWorkflowInput): Promise<ResumeWorkflowResponse> {
@@ -110,7 +108,6 @@ export async function runResumeImprovementWorkflow({
     language,
     improvedContent: improvedContent ?? undefined,
     preferredStyle,
-    photoDataUri,
   })
 
   const finalEvaluation = await rescore(deps, content, evaluationContext)
