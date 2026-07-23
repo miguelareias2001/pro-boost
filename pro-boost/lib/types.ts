@@ -116,7 +116,7 @@ export interface EnhancedEvaluateResumeResponseCriterion {
 
 export type ReadinessLevel = "not-ready" | "needs-work" | "good" | "excellent"
 
-export type DetectedLanguage = "pt" | "en" | "es" | "fr" | "de" | "other"
+export type DetectedLanguage = "pt" | "en" | "es" | "fr" | "de" | "it" | "other"
 
 export interface EvaluationMetadata {
   promptVersion: string
@@ -140,7 +140,7 @@ export interface RoadmapAction {
 export interface EnhancedEvaluateResumeResponse {
   overallScore: number // 0 - 100
   criteria: EnhancedEvaluateResumeResponseCriterion[]
-  detectedLanguage?: DetectedLanguage // ISO language code detected from resume content
+  detectedLanguage?: DetectedLanguage // output language for the whole pipeline — the JD's language, not the resume's (spec §4)
   readinessLevel: ReadinessLevel
   atsScore: number // 0 - 100
   keywordMatch: KeywordMatch

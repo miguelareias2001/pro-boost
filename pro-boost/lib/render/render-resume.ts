@@ -73,6 +73,7 @@ const SECTION_HEADINGS: Record<
   es: { summary: "Resumen Profesional", experience: "Experiencia", education: "Educación", skills: "Habilidades", certifications: "Certificaciones", languages: "Idiomas", projects: "Proyectos" },
   fr: { summary: "Résumé Professionnel", experience: "Expérience", education: "Formation", skills: "Compétences", certifications: "Certifications", languages: "Langues", projects: "Projets" },
   de: { summary: "Professionelle Zusammenfassung", experience: "Berufserfahrung", education: "Bildung", skills: "Fähigkeiten", certifications: "Zertifizierungen", languages: "Sprachen", projects: "Projekte" },
+  it: { summary: "Profilo Professionale", experience: "Esperienza", education: "Istruzione", skills: "Competenze", certifications: "Certificazioni", languages: "Lingue", projects: "Progetti" },
 }
 
 function headingsFor(language: string) {

@@ -691,6 +691,17 @@ export default function GeneratePage() {
 				{/* AI Transparency Notice - Delivery Disclosure */}
 				<AiTransparencyNotice variant="banner" className="mb-6" />
 
+				{/* Best-effort translation notice — PT/EN output is audited, other languages are not (spec §4) */}
+				{generatedFiles.length > 0 &&
+					evaluationContext?.detectedLanguage &&
+					!["pt", "en"].includes(evaluationContext.detectedLanguage) && (
+						<div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
+							This resume was written in the job posting&apos;s language on a best-effort basis. Please
+							review the wording — especially job titles, certifications and degree names — before
+							sending it.
+						</div>
+					)}
+
 				{/* Generated Files Grid */}
 				{generatedFiles.length > 0 && (
 					<div className="grid md:grid-cols-2 gap-4 mb-6">

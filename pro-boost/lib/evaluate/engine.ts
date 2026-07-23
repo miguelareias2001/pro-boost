@@ -9,7 +9,7 @@ import type {
 import { EvaluationError } from "@/lib/errors"
 import { logError, logWarn, logInfo, logDebug } from "@/lib/logger"
 import { buildFewShotPrompt } from "@/lib/evaluate/fewshot-examples"
-import { detectLanguage, CRITERIA_WEIGHTS } from "@/lib/workflow/shared-templates"
+import { resolveOutputLanguage, getLanguageName, CRITERIA_WEIGHTS } from "@/lib/workflow/shared-templates"
 import { persistentKv } from "@/lib/kv"
 
 /**
@@ -36,9 +36,10 @@ function repairLlmJson(raw: string): string {
   return json
 }
 
-// Bumped v9 -> v11 with the 12 -> 8 criteria consolidation: cached responses carry
-// the old criteria set and weights, and serving them would mix two scoring scales.
-const CACHE_VERSION = "v11"
+// Bumped v11 -> v12 with the JD-language output switch: older cached responses carry
+// feedback in the resume's language and no detectedLanguage, which would leak the wrong
+// output language into the improve/render pipeline.
+const CACHE_VERSION = "v12"
 
 function evaluationCacheKey(input: EvaluationTextInput): string {
   // formatMetadata intentionally excluded — it changes across workflow iterations,
@@ -73,7 +74,7 @@ const SYSTEM_PROMPT = "You are a precise resume evaluator. First provide a brief
 const REASONING_TEMPLATE = `BEFORE OUTPUTTING JSON, provide a brief reasoning trace:
 
 REASONING TRACE:
-1. Language detected: [EN/PT/FR/ES/DE/other]
+1. Language detected: [EN/PT/FR/ES/DE/IT/other]
 2. Resume type: [single-column | multi-column | executive | sparse]
 3. Overall impression (2-3 words)
 4. Top 3 strengths observed
@@ -157,21 +158,21 @@ async function evaluateResumeSingleCall(
 
   const inputs = [input.targetRole && `Role: ${input.targetRole}`, input.seniority, input.jobDescription && `JD: ${input.jobDescription.slice(0, 300)}...`].filter(Boolean).join(" | ")
 
+  // Output language follows the JOB DESCRIPTION, not the resume (spec §4): the resume is
+  // being tailored toward the vacancy. Falls back to the resume's language when no JD
+  // (non-paid paths only — the paid flow always carries one).
+  const outputLanguage = resolveOutputLanguage(input.jobDescription || input.resumeText)
+  const outputLanguageName = getLanguageName(outputLanguage)
+
   const promptText = `You are evaluating a resume.
 
 CRITICAL: Output ONLY a valid JSON object. No markdown, no code blocks, no explanations before or after. Start with { and end with }.
 
-LANGUAGE RULE: Return ALL feedback in the SAME LANGUAGE as the resume content.
-- If the resume is in English, respond in English
-- If in Portuguese, respond in Portuguese
-- If in French, respond in French
-- If in Spanish, respond in Spanish
-- If in German, respond in German
-- Match the resume's language exactly
+LANGUAGE RULE: Return ALL feedback in ${outputLanguageName} (${outputLanguage}) — the language of the job description — even when the resume itself is written in a different language.
 
-All text fields (criteria[].feedback, summary, strengths, improvements, quickWins, atsTips, improvementRoadmap[].action, competitiveAdvantage, redFlags) must be in the same language as the resume.
+All text fields (criteria[].feedback, summary, strengths, improvements, quickWins, atsTips, improvementRoadmap[].action, competitiveAdvantage, redFlags) must be in ${outputLanguageName}.
 
-${buildFewShotPrompt(detectLanguage(input.resumeText))}
+${buildFewShotPrompt(outputLanguage)}
 
 Evaluate against these ${criteria.length} criteria:
 ${criteriaSpec}
@@ -182,7 +183,7 @@ For each criterion, provide:
 - id: exact criterion ID from above
 - label: exact criterion label
 - score: number 0-10
-- feedback: detailed feedback (in resume's language)
+- feedback: detailed feedback (in the output language)
 - subDimensions: array of 2-3 objects, each with id, label, score (0-10), feedback
 - priority: "high" if score <6 or weight ≥10, "medium" if score <7, "low" otherwise
 
@@ -198,7 +199,7 @@ ${input.targetRole ? "- roleAlignment: number 0-100" : "- roleAlignment: OMIT (n
 - improvements: [5-8 strings]
 - quickWins: [5-8 strings]
 - atsTips: [5-8 strings]
-- summary: 2-3 sentences (in resume's language)
+- summary: 2-3 sentences (in the output language)
 - extractedData: {fullName, email, phone, linkedin, website, jobTitle, company, department, professionalSummary, experience: [], education: [], skills: [], certifications: [{name, issuer, year}], languages: [{language, proficiency}], projects: [{name, description}]} — for certifications, languages and projects include ONLY entries explicitly present in the resume; if none, return empty arrays. Never invent a language proficiency: omit it when the resume does not state one.
 
 Resume to evaluate:
@@ -390,6 +391,7 @@ export async function evaluateResumeText(input: EvaluationTextInput): Promise<Ev
 
   const response: EnhancedEvaluateResumeResponse = {
     overallScore: Math.round(totalWeighted),
+    detectedLanguage: resolveOutputLanguage(input.jobDescription || input.resumeText),
     criteria: result.parsed.criteria.map((c) => ({
       id: c.id,
       label: c.label,

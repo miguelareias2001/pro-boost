@@ -19,6 +19,7 @@ const METRIC_MARKERS: Record<string, string> = {
   es: "[añadir métrica]",
   fr: "[ajouter une métrique]",
   de: "[Kennzahl ergänzen]",
+  it: "[aggiungi una metrica]",
 }
 
 export function metricMarkerFor(language: string | undefined): string {
@@ -338,7 +339,10 @@ IMPORTANT: The brackets above are placeholders. Only fill them with numbers/fact
 
 ${isRetry ? `>>> RETRY ${input.iteration}/${input.maxIterations - 1} — previous attempt scored ${ctx.overallScore}/100. Target is 85+.` : `Current score: ${ctx.overallScore}/100. Target: 85+.`}
 
-LANGUAGE: Write ALL content in ${langName} (${detectedLanguage}).
+LANGUAGE: Write ALL content in ${langName} (${detectedLanguage}) — the language of the job description. If the source resume is written in a different language, TRANSLATE its content into ${langName}, conservatively:
+- NEVER translate company names or other proper nouns — copy them verbatim.
+- For job titles, certification names and degree names where you are not certain of the standard ${langName} equivalent, KEEP THE ORIGINAL TERM (optionally followed by a ${langName} translation in parentheses). Never invent a degree equivalence.
+- Translation changes the wording only — every fact, number and date stays exactly as in the source.
 
 === EVALUATION FEEDBACK ===
 Current overall: ${ctx.overallScore}/100. ATS: ${ctx.atsScore}/100.

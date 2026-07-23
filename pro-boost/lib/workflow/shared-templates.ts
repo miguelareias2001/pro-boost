@@ -12,6 +12,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
   es: "Spanish",
   fr: "French",
   de: "German",
+  it: "Italian",
   en: "English",
 }
 
@@ -20,17 +21,20 @@ export function getLanguageName(code: string): string {
   return LANGUAGE_NAMES[code] ?? "English"
 }
 
-/** Language detection keyword lists for resume text scanning.
- *  Each language has keywords strongly correlated with resume-specific vocabulary. */
+/** Language detection keyword lists for resume AND job-description scanning.
+ *  Each language mixes resume-specific vocabulary with JD-typical words
+ *  (requirements/responsibilities/"we are looking for"), kept discriminative
+ *  between close languages (pt vs es) — shared words like "requisitos" are omitted. */
 const LANGUAGE_KEYWORDS: Record<string, string[]> = {
-  pt: ["experiência", "formação", "competências", "profissional", "trabalho", "educação", "resumo", "habilidades"],
-  es: ["experiencia", "formación", "competencias", "profesional", "trabajo", "educación", "resumen", "habilidades"],
-  fr: ["expérience", "formation", "compétences", "professionnel", "travail", "éducation", "résumé"],
-  de: ["erfahrung", "bildung", "kenntnisse", "berufserfahrung", "zusammenfassung", "fähigkeiten"],
+  pt: ["experiência", "formação", "competências", "profissional", "trabalho", "educação", "resumo", "habilidades", "procuramos", "funções", "oferecemos", "conhecimentos"],
+  es: ["experiencia", "formación", "competencias", "profesional", "trabajo", "educación", "resumen", "habilidades", "buscamos", "funciones", "ofrecemos", "conocimientos", "puesto"],
+  fr: ["expérience", "formation", "compétences", "professionnel", "travail", "éducation", "résumé", "exigences", "responsabilités", "poste", "recherchons", "missions"],
+  de: ["erfahrung", "bildung", "kenntnisse", "berufserfahrung", "zusammenfassung", "fähigkeiten", "anforderungen", "aufgaben", "stelle", "wir suchen"],
+  it: ["esperienza", "formazione", "competenze", "professionale", "lavoro", "istruzione", "requisiti", "responsabilità", "cerchiamo", "posizione"],
 }
 
 /** Detected language code type. */
-export type DetectedLanguage = "pt" | "en" | "es" | "fr" | "de"
+export type DetectedLanguage = "pt" | "en" | "es" | "fr" | "de" | "it"
 
 /** Detect language from resume text using weighted keyword scoring.
  *  Header (first 500 chars) counts 1×, body (remainder) counts 0.3×.
@@ -52,11 +56,25 @@ export function detectLanguage(text: string): DetectedLanguage {
   return best[1] >= 2 ? best[0] as DetectedLanguage : "en"
 }
 
+/** Languages the output is fully audited in; everything else is best-effort (spec §4). */
+export const GUARANTEED_OUTPUT_LANGUAGES: ReadonlyArray<DetectedLanguage> = ["pt", "en"]
+
+/** The output language for the whole pipeline (eval feedback, improved content,
+ *  rendered resume, gap markers) is the language of the JOB DESCRIPTION — the
+ *  resume is translated toward the vacancy, not the other way around (spec §4).
+ *  A user-provided override wins when it is a language we can name. */
+export function resolveOutputLanguage(jobDescription: string, override?: string): DetectedLanguage {
+  const normalized = (override || "").slice(0, 2).toLowerCase()
+  if (normalized && normalized in LANGUAGE_NAMES) return normalized as DetectedLanguage
+  return detectLanguage(jobDescription || "")
+}
+
 const SECTION_HEADINGS: Record<string, string> = {
   pt: '"Resumo Profissional", "Experiência", "Formação", "Competências"',
   es: '"Resumen Profesional", "Experiencia", "Educación", "Habilidades"',
   fr: '"Résumé Professionnel", "Expérience", "Formation", "Compétences"',
   de: '"Professionelle Zusammenfassung", "Berufserfahrung", "Bildung", "Fähigkeiten"',
+  it: '"Profilo Professionale", "Esperienza", "Istruzione", "Competenze"',
   en: '"Professional Summary", "Experience", "Education", "Skills"',
 }
 
