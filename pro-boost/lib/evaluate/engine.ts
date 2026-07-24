@@ -36,10 +36,10 @@ function repairLlmJson(raw: string): string {
   return json
 }
 
-// Bumped v11 -> v12 with the JD-language output switch: older cached responses carry
-// feedback in the resume's language and no detectedLanguage, which would leak the wrong
-// output language into the improve/render pipeline.
-const CACHE_VERSION = "v12"
+// Bumped v12 -> v13 with the spelled-out extractedData contract: older cached responses were
+// extracted without an address field and without education startDate/endDate, so replaying them
+// would keep dropping the candidate's city and their education date range.
+const CACHE_VERSION = "v13"
 
 function evaluationCacheKey(input: EvaluationTextInput): string {
   // formatMetadata intentionally excluded — it changes across workflow iterations,
@@ -200,7 +200,19 @@ ${input.targetRole ? "- roleAlignment: number 0-100" : "- roleAlignment: OMIT (n
 - quickWins: [5-8 strings]
 - atsTips: [5-8 strings]
 - summary: 2-3 sentences (in the output language)
-- extractedData: {fullName, email, phone, linkedin, website, jobTitle, company, department, professionalSummary, experience: [], education: [], skills: [], certifications: [{name, issuer, year}], languages: [{language, proficiency}], projects: [{name, description}]} — for certifications, languages and projects include ONLY entries explicitly present in the resume; if none, return empty arrays. Never invent a language proficiency: omit it when the resume does not state one.
+- extractedData: every field below, copied VERBATIM from the resume in its original language. This is a transcription, not a rewrite: never translate, never reformat, never summarize, and never omit a value the resume states. A field the resume does not state is an empty string (or an empty array).
+  {
+    fullName, email, phone, address, linkedin, website, jobTitle, company, department, professionalSummary,
+    experience: [{company, role, startDate, endDate, isCurrent, description}],
+    education: [{school, degree, field, startDate, endDate, gpa}],
+    skills: [],
+    certifications: [{name, issuer, year}],
+    languages: [{language, proficiency}],
+    projects: [{name, description}]
+  }
+  - address: the location line as written ("Porto, Portugal") — city and country are wanted; a full street address is fine, it is reduced downstream.
+  - startDate / endDate: the dates as the resume writes them ("Setembro 2023", "2019"). Education dates are stated as often as job dates and are the most frequently dropped field — do NOT leave them empty when the resume shows a year or a range. Set endDate to "" and isCurrent to true for a role still held.
+  - for certifications, languages and projects include ONLY entries explicitly present in the resume; if none, return empty arrays. Never invent a language proficiency: omit it when the resume does not state one.
 
 Resume to evaluate:
 """

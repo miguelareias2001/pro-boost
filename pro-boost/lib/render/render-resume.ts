@@ -213,15 +213,19 @@ function renderSkills(skills: string[], p: StylePreset): string {
 
   switch (p.skillLayout) {
     case "chips":
+      // Chips are separated by a LITERAL "·" text node, not by CSS gap alone. An ATS reads the
+      // text layer, where visual spacing does not exist: gap-only chips extract as
+      // "Google Analytics Mailchimp Canva WordPress" — one unsegmentable run the parser cannot
+      // split back into skills. The separator makes the boundary survive text extraction.
       return (
-        `<div style="display:flex;flex-wrap:wrap;gap:6px;">` +
+        `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">` +
         list
           .map(
             (s) =>
               `<span style="display:inline-block;background:${p.skillBackground};color:${p.headerBg};` +
               `padding:3px 10px;border-radius:${p.cornerRadius};font-size:11px;">${escapeHtml(s)}</span>`,
           )
-          .join("") +
+          .join(`<span style="font-size:11px;color:${p.separator};" aria-hidden="true">&middot;</span>`) +
         `</div>`
       )
     case "comma-list":

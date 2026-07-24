@@ -26,6 +26,7 @@ import { renderResumeHtml } from "@/lib/render/render-resume"
 import { STYLE_PRESETS, STYLE_NAMES, resolveStyleName, type StyleName } from "@/lib/render/styles"
 import type { ImprovedContent } from "@/lib/workflow/content-improver"
 import { stripAllMarkers } from "@/lib/workflow/gap-markers"
+import { localizeDateString, localizeLanguageName, localizeProficiency } from "@/lib/workflow/shared-templates"
 import { logInfo } from "@/lib/logger"
 
 export interface ResumeGenerationInput {
@@ -197,19 +198,53 @@ function applyFactualOverrides(content: ImprovedContent, formData: FormData): Im
   return result
 }
 
+// Segments that are a street line rather than a place: house numbers, floors, apartments.
+const STREET_SEGMENT_RE = /\b(?:rua|avenida|av|travessa|praca|praça|largo|estrada|urbanizacao|urbanização|lote|andar|esq|dto|dtº|esqº|apt|apartamento|bloco|calle|carrer|street|st|road|rd|avenue|ave|lane|ln|drive|dr|suite|apt|floor|strasse|straße|rue|via)\b/i
+
 /**
- * Reduce a possibly-full street address to its city/region tail.
+ * Reduce a possibly-full street address to its city/region part.
  *
- * `formData.address` is populated by AI extraction of the uploaded PDF, so it can carry a
- * full street address ("Rua das Flores 12, 3º Esq, 1200-192 Lisboa"). RenderContact.city
- * contracts city/region only (ATS + privacy), so take the last comma segment and strip
- * postal-code digits rather than trusting the field.
+ * `formData.address` is either typed into /form's "Location" field ("Porto, Portugal") or
+ * populated by AI extraction of the uploaded PDF, where it can carry a full street address
+ * ("Rua das Flores 12, 3º Esq, 1200-192 Lisboa"). RenderContact.city contracts city/region only
+ * (ATS + privacy).
+ *
+ * Taking the LAST comma segment was wrong for the common case: "Porto, Portugal" collapsed to
+ * "Portugal" and the candidate's city disappeared from the header. Street-looking segments are
+ * dropped instead, and up to two place segments are kept — city plus country/region is the
+ * shape a resume header wants.
  */
 function cityFromAddress(address: unknown): string | undefined {
   if (typeof address !== "string") return undefined
-  const lastSegment = address.split(",").map((s) => s.trim()).filter(Boolean).pop() ?? ""
-  const city = lastSegment.replace(/\d[\d\s-]*/g, " ").replace(/\s{2,}/g, " ").trim()
-  return city || undefined
+  const places = address
+    .split(",")
+    .map((segment) => segment.replace(/\d[\d\s/-]*/g, " ").replace(/\s{2,}/g, " ").trim())
+    .filter((segment) => segment.length > 1 && !STREET_SEGMENT_RE.test(segment))
+  return places.slice(-2).join(", ") || undefined
+}
+
+/**
+ * Rewrite the closed-set factual fields into the output language.
+ *
+ * These fields come from /form and never pass through the improver (applyFactualOverrides runs
+ * after it and overwrites them), so no prompt rule can localize them — an English document
+ * otherwise ships "Setembro 2023 – Presente" and "Português (língua materna)".
+ */
+function localizeFactualFields(content: ImprovedContent, language: string): ImprovedContent {
+  const date = (value: string) => localizeDateString(value, language)
+  return {
+    ...content,
+    experience: content.experience.map((entry) => ({ ...entry, dates: date(entry.dates) })),
+    education: content.education.map((entry) => ({ ...entry, year: date(entry.year) })),
+    certifications: content.certifications?.map((entry) => ({
+      ...entry,
+      year: entry.year ? date(entry.year) : entry.year,
+    })),
+    languages: content.languages?.map((entry) => ({
+      language: localizeLanguageName(entry.language, language),
+      proficiency: entry.proficiency ? localizeProficiency(entry.proficiency, language) : entry.proficiency,
+    })),
+  }
 }
 
 /**
@@ -277,9 +312,12 @@ export async function generateResumeHtml(input: ResumeGenerationInput): Promise<
   // marker ever reaches the rendered document, whichever path produced each field —
   // improver output, /form pass-through, or the unimproved formData fallback.
   const content = stripAllMarkers(
-    applyFactualOverrides(
-      input.improvedContent ?? formDataToContent(input.formData),
-      input.formData,
+    localizeFactualFields(
+      applyFactualOverrides(
+        input.improvedContent ?? formDataToContent(input.formData),
+        input.formData,
+      ),
+      language,
     ),
   )
 

@@ -111,3 +111,63 @@ describe("factual dates and education pass through from /form", () => {
     assert.ok(!html.includes("Jan 2020 –"))
   })
 })
+
+/**
+ * The reported PT→EN run: an English document that still carried Portuguese dates and language
+ * labels, lost the candidate's city, and emitted a skills line no ATS could segment.
+ */
+describe("the rendered document is wholly in the output language", () => {
+  const ptContent: ImprovedContent = {
+    professionalSummary: "Marketing professional.",
+    experience: [{ role: "Marketing Assistant", company: "Acme", dates: "Setembro 2023 – Presente", bullets: ["Managed the social media accounts."] }],
+    education: [{ degree: "Licenciatura em Marketing", school: "ISCAP", year: "2019 – 2022" }],
+    skills: ["Google Analytics", "Mailchimp", "Canva", "WordPress", "copywriting"],
+    certifications: [],
+    languages: [
+      { language: "Português", proficiency: "língua materna" },
+      { language: "Inglês", proficiency: "B2" },
+      { language: "Espanhol", proficiency: "básico" },
+    ],
+    projects: [],
+  }
+
+  it("translates dates, the present token, language names and proficiency levels", async () => {
+    const html = await generateResumeHtml(renderInput({ ...baseForm, address: "Porto, Portugal" } as FormData, ptContent))
+    assert.ok(html.includes("September 2023 – Present"), "job dates stayed in the source language")
+    assert.ok(!html.includes("Presente"))
+    assert.ok(html.includes("Portuguese (native)"), "language name/level stayed in the source language")
+    assert.ok(html.includes("English (B2)"))
+    assert.ok(html.includes("Spanish (basic)"))
+  })
+
+  it("keeps the education date range and the candidate's city", async () => {
+    // Education is rebuilt from /form (applyFactualOverrides), so the dates must come from there.
+    const form = {
+      ...baseForm,
+      address: "Porto, Portugal",
+      education: [{ degree: "Licenciatura em Marketing", school: "ISCAP", startDate: "2019", endDate: "2022" }],
+    } as unknown as FormData
+    const html = await generateResumeHtml(renderInput(form, ptContent))
+    assert.ok(html.includes("2019 – 2022"), "education lost its date range")
+    assert.ok(html.includes("Porto, Portugal"), "the city was dropped from the contact line")
+  })
+
+  it("reduces a full street address to its place part", async () => {
+    const html = await generateResumeHtml(
+      renderInput({ ...baseForm, address: "Rua das Flores 12, 3º Esq, 1200-192 Lisboa" } as FormData, ptContent),
+    )
+    assert.ok(html.includes("Lisboa"))
+    assert.ok(!html.includes("Rua das Flores"))
+    assert.ok(!html.includes("1200"))
+  })
+
+  it("separates chip-rendered skills with a literal delimiter in the text layer", async () => {
+    const html = await generateResumeHtml(renderInput(baseForm, ptContent))
+    // Strip every tag: what remains is what an ATS parser sees.
+    const text = html.replace(/<[^>]+>/g, "").replace(/&middot;/g, "·")
+    assert.ok(
+      /Google Analytics\s*·\s*Mailchimp\s*·\s*Canva\s*·\s*WordPress/.test(text),
+      `skills extracted as an unsegmentable run: ${text.match(/Google Analytics[^|]{0,80}/)?.[0]}`,
+    )
+  })
+})
