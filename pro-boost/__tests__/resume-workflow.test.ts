@@ -244,9 +244,28 @@ describe("source-evidence guard: skills, JD keywords, proficiency levels", () =>
   }
 
   it("accepts skills evidenced in the source, whole-phrase or reworded", () => {
+    const form: FormData = { ...formData, skills: ["JavaScript", "React", "Technical Leadership"] }
     const result = validateImprovedContent(
       content({ skills: ["JavaScript", "React", "Technical Leadership"] }),
-      formData,
+      form,
+      source,
+    )
+    assert.strictEqual(result.ok, true)
+  })
+
+  it("flags source skills the output dropped — coverage is total, not a selection", () => {
+    const form: FormData = { ...formData, skills: ["JavaScript", "React", "Docker", "Technical Leadership"] }
+    const result = validateImprovedContent(content({ skills: ["JavaScript", "React"] }), form, source)
+    assert.strictEqual(result.ok, false)
+    assert.match(result.warnings.join(" "), /Docker.*dropped/)
+    assert.match(result.warnings.join(" "), /Technical Leadership.*dropped/)
+  })
+
+  it("accepts regrouped skills as coverage — tokens may move between entries", () => {
+    const form: FormData = { ...formData, skills: ["Agile, Scrum & Kanban", "Git & CI/CD Pipelines"] }
+    const result = validateImprovedContent(
+      content({ skills: ["Agile", "Scrum & Kanban", "Git & CI/CD Pipelines"] }),
+      form,
       source,
     )
     assert.strictEqual(result.ok, true)
@@ -314,7 +333,8 @@ describe("source-evidence guard: skills, JD keywords, proficiency levels", () =>
       formData,
       source,
     )
-    assert.deepStrictEqual(cleaned.skills, ["JavaScript"])
+    // Fabricated skills removed; the user's own uncovered skill ("Figma") is appended back.
+    assert.deepStrictEqual(cleaned.skills, ["JavaScript", "Figma"])
     assert.deepStrictEqual(cleaned.languages, [
       { language: "English", proficiency: "Fluent" },
       { language: "German" },
@@ -324,6 +344,17 @@ describe("source-evidence guard: skills, JD keywords, proficiency levels", () =>
   it("falls back to the user's own form skills when every output skill is fabricated", () => {
     const cleaned = enforceSourceEvidence(content({ skills: ["Kubernetes", "Terraform"] }), formData, source)
     assert.deepStrictEqual(cleaned.skills, formData.skills)
+  })
+
+  it("enforceSourceEvidence restores dropped source skills instead of shipping the loss", () => {
+    const form: FormData = { ...formData, skills: ["JavaScript", "Docker", "Python", "Technical Leadership"] }
+    const cleaned = enforceSourceEvidence(
+      content({ skills: ["JavaScript", "Technical Leadership", "Kubernetes"] }),
+      form,
+      source,
+    )
+    // Kubernetes (unsupported) removed; Docker and Python (dropped) appended back verbatim.
+    assert.deepStrictEqual(cleaned.skills, ["JavaScript", "Technical Leadership", "Docker", "Python"])
   })
 })
 

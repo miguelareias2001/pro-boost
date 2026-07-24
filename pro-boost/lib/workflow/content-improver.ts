@@ -211,6 +211,22 @@ function isSkillSupported(skill: string, sourceLower: string, formSkillsLower: s
 }
 
 /**
+ * The converse invariant: non-fabrication forbids ADDING what the source lacks — it never
+ * licenses DROPPING what the source has. A form skill is covered when the output skill list
+ * carries it: whole-phrase, or every content token somewhere across the list, which is what
+ * lets the model regroup ("Git & CI/CD Pipelines" survives as "Git" + "CI/CD") without a
+ * real skill silently disappearing from the candidate's CV.
+ */
+function isSkillCovered(formSkill: string, outputSkillsLower: string): boolean {
+  const f = formSkill.trim().toLowerCase()
+  if (!f) return true
+  if (outputSkillsLower.includes(f)) return true
+  const tokens = skillTokens(f)
+  if (tokens.length === 0) return true
+  return tokens.every((t) => outputSkillsLower.includes(t))
+}
+
+/**
  * Check improved content against the source for fabricated facts.
  *
  * This guard used to run on the finished HTML, which meant parsing headings back out of a
@@ -272,6 +288,18 @@ export function validateImprovedContent(
     }
   }
 
+  // ...and a covering one: every skill the candidate actually has must survive into the
+  // output. Only checked when the model produced a skill list at all — an empty list is a
+  // shape failure handled by normalization and by enforceSourceEvidence, not a targeted drop.
+  if (improved.skills.length > 0) {
+    const outputSkillsLower = improved.skills.join(" | ").toLowerCase()
+    for (const formSkill of formData.skills || []) {
+      if (!isSkillCovered(formSkill, outputSkillsLower)) {
+        warnings.push(`Skill "${formSkill}" from the source was dropped from the output`)
+      }
+    }
+  }
+
   // A language proficiency the source never states was guessed.
   for (const lang of improved.languages ?? []) {
     const level = lang.proficiency?.trim().toLowerCase()
@@ -310,11 +338,15 @@ export function enforceSourceEvidence(
   if (!sourceText) return improved
   const sourceLower = sourceText.toLowerCase()
   const formSkillsLower = (formData.skills || []).map((s) => s.trim().toLowerCase()).filter(Boolean)
-  const skills = improved.skills.filter((s) => isSkillSupported(s, sourceLower, formSkillsLower))
+  const supported = improved.skills.filter((s) => isSkillSupported(s, sourceLower, formSkillsLower))
+  // Both directions enforced: unsupported skills are removed, and any source skill the model
+  // dropped is appended back verbatim. A fully-fabricated list therefore degrades to exactly
+  // the user's own skills — never an empty section, never a lossy one.
+  const supportedLower = supported.join(" | ").toLowerCase()
+  const dropped = (formData.skills || []).filter((f) => f.trim() && !isSkillCovered(f, supportedLower))
   return {
     ...improved,
-    // A fully-fabricated list falls back to the user's own — never an empty section.
-    skills: skills.length > 0 ? skills : formData.skills || [],
+    skills: [...supported, ...dropped],
     languages: improved.languages?.map((lang) => {
       const level = lang.proficiency?.trim().toLowerCase()
       return level && !sourceLower.includes(level) ? { language: lang.language } : lang
@@ -454,7 +486,7 @@ Candidate form data:
 6. Every experience bullet should follow: [Action verb] + [What] + [Quantified result], where the quantified result is either taken from the source or written as ${marker}.
 7. Keep the professional summary to 2-3 punchy sentences.
 8. Maintain correct tense: past for previous roles, present for current.
-9. SKILLS ARE A CLOSED SET: output 6-8 skills SELECTED from the source data, reordered so the ones relevant to the job description come first. NEVER add a skill or technology the source does not contain, NEVER swap one for a related one (JavaScript is not TypeScript — copy the source's exact term), and NEVER attach a proficiency level ("Advanced", "Intermediate") to a skill: output the bare skill name exactly as the source states it.
+9. SKILLS ARE A CLOSED SET, COVERED IN FULL: output EVERY skill from the source data — not a selection. Reorder so the ones relevant to the job description come first, and regrouping related ones is fine, but DROPPING one is not: not adding what the source lacks never licenses removing what the source has. NEVER add a skill or technology the source does not contain, NEVER swap one for a related one (JavaScript is not TypeScript — copy the source's exact term), and NEVER attach a proficiency level ("Advanced", "Intermediate") to a skill: output the bare skill name exactly as the source states it.
 10. CERTIFICATIONS, LANGUAGES, PROJECTS: include an entry ONLY when it is explicitly evidenced in the source data above. If the source lists none, return an empty array — never invent a certification, language, or project to pad the resume. Copy names verbatim from the source; do not invent an issuing body or a year the source does not state.
 11. NEVER INVENT A LANGUAGE PROFICIENCY. If the source states a level (e.g. "native", "fluent", "B2"), keep it; if it does not, omit the "proficiency" field entirely rather than guessing.
 
@@ -575,12 +607,14 @@ export async function improveResumeContent(
     const corrective = `${prompt}
 
 === CORRECTIVE PASS — YOUR PREVIOUS OUTPUT WAS REJECTED ===
-Each item below is a fact you wrote that does NOT appear in the source data. You invented it.
+Each item below is a fact you wrote that does NOT appear in the source data — or a real
+source skill you dropped.
 ${check.warnings.slice(0, 10).map((w) => `- ${w}`).join("\n")}
 
 Rewrite the JSON. For each item above: a number → use the real figure from the source data or
-the literal marker ${marker}; a skill, technology, keyword, or proficiency level → REMOVE it
-(or restore the exact term the source uses). Keep everything else you wrote intact.`
+the literal marker ${marker}; an added skill, technology, keyword, or proficiency level →
+REMOVE it (or restore the exact term the source uses); a skill flagged as DROPPED → put it
+back in the skills list exactly as the source states it. Keep everything else you wrote intact.`
 
     // Temperature 0.2: this is a correction, not a second creative attempt.
     improved = await runImprovementCall(input, corrective, 0.2)
