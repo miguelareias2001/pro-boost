@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback, useMemo, Suspense } from "react"
+import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
@@ -34,33 +34,66 @@ import { toast } from "sonner"
 import { useTheme } from "next-themes"
 
 /* -------------------------------------------------------------------------- */
-/*  Turnstile hook (unchanged)                                                */
+/*  Turnstile hook — explicit render into #turnstile-container                 */
 /* -------------------------------------------------------------------------- */
 
-function useTurnstile(): { ready: boolean; getToken: () => Promise<string | null> } {
-	const [ready, setReady] = useState(false)
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
-	if (typeof window !== "undefined" && !document.querySelector('script[src*="turnstile"]')) {
-		const script = document.createElement("script")
-		script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-		script.async = true
-		script.defer = true
-		script.onload = () => setReady(true)
-		document.head.appendChild(script)
-	}
+function useTurnstile(): { getToken: () => Promise<string | null> } {
+	// The script is loaded with render=explicit, so the widget only appears if we
+	// call turnstile.render() ourselves — the .cf-turnstile markup is never scanned.
+	const widgetIdRef = useRef<string | null>(null)
+
+	useEffect(() => {
+		if (!TURNSTILE_SITE_KEY) return
+
+		let cancelled = false
+
+		const renderWidget = () => {
+			if (cancelled || widgetIdRef.current !== null) return
+			const el = document.getElementById("turnstile-container")
+			const api = (window as any).turnstile
+			if (!el || !api) return
+			widgetIdRef.current = api.render(el, {
+				sitekey: TURNSTILE_SITE_KEY,
+				theme: "auto",
+			})
+		}
+
+		const existing = document.querySelector<HTMLScriptElement>('script[src*="turnstile"]')
+		if (existing) {
+			if ((window as any).turnstile) renderWidget()
+			else existing.addEventListener("load", renderWidget)
+		} else {
+			const script = document.createElement("script")
+			script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+			script.async = true
+			script.defer = true
+			script.onload = renderWidget
+			document.head.appendChild(script)
+		}
+
+		return () => {
+			cancelled = true
+			const api = (window as any).turnstile
+			if (api && widgetIdRef.current !== null) {
+				api.remove(widgetIdRef.current)
+				widgetIdRef.current = null
+			}
+		}
+	}, [])
 
 	const getToken = async (): Promise<string | null> => {
-		if (typeof window === "undefined" || !(window as any).turnstile) return null
+		const api = typeof window !== "undefined" ? (window as any).turnstile : null
+		if (!api || widgetIdRef.current === null) return null
 		try {
-			const el = document.getElementById("turnstile-container")
-			if (!el) return null
-			return await (window as any).turnstile.getResponse(el) as string | null
+			return (api.getResponse(widgetIdRef.current) as string) || null
 		} catch {
 			return null
 		}
 	}
 
-	return { ready, getToken }
+	return { getToken }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -136,7 +169,7 @@ function CardPaymentForm(props: {
 	const elements = useElements()
 	const [loading, setLoading] = useState(false)
 	const [error, setError] = useState<string | null>(null)
-	const { ready: turnstileReady, getToken: getTurnstileToken } = useTurnstile()
+	const { getToken: getTurnstileToken } = useTurnstile()
 	const [csrfToken, setCsrfToken] = useState<string | null>(null)
 	const [csrfLoading, setCsrfLoading] = useState(true)
 	const { resolvedTheme } = useTheme()
@@ -327,16 +360,8 @@ function CardPaymentForm(props: {
 				</div>
 			)}
 
-			{/* Cloudflare Turnstile — invisible CAPTCHA */}
-			{process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (
-				<div
-					id="turnstile-container"
-					className="cf-turnstile"
-					data-sitekey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY}
-					data-callback="onTurnstileSuccess"
-					data-theme="light"
-				/>
-			)}
+			{/* Cloudflare Turnstile — widget rendered explicitly by useTurnstile() */}
+			{TURNSTILE_SITE_KEY && <div id="turnstile-container" />}
 
 			{/* Pay button */}
 			<Button
