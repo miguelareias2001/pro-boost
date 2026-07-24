@@ -2,7 +2,7 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 
 import { runResumeImprovementWorkflow } from "../lib/workflow/resume-workflow"
-import { validateImprovedContent, enforceSourceEvidence } from "../lib/workflow/content-improver"
+import { validateImprovedContent, enforceSourceEvidence, trimVagueResultClause } from "../lib/workflow/content-improver"
 import { metricMarkerFor } from "../lib/workflow/shared-templates"
 import type { ImprovedContent } from "../lib/workflow/content-improver"
 import type { EvaluationSummary } from "../lib/evaluate/summary"
@@ -355,6 +355,64 @@ describe("source-evidence guard: skills, JD keywords, proficiency levels", () =>
     )
     // Kubernetes (unsupported) removed; Docker and Python (dropped) appended back verbatim.
     assert.deepStrictEqual(cleaned.skills, ["JavaScript", "Technical Leadership", "Docker", "Python"])
+  })
+})
+
+describe("bullet polish: no decorative result clauses, no repeated skills", () => {
+  const marker = metricMarkerFor("en")
+
+  it("cuts a dangling one-word gerund suffix", () => {
+    assert.strictEqual(
+      trimVagueResultClause("Deployed automated test suites across manufacturing environments, scaling."),
+      "Deployed automated test suites across manufacturing environments.",
+    )
+  })
+
+  it("cuts an unsubstantiated outcome clause", () => {
+    assert.strictEqual(
+      trimVagueResultClause("Rebuilt the release pipeline on parallel builds, improving delivery predictability"),
+      "Rebuilt the release pipeline on parallel builds",
+    )
+    assert.strictEqual(
+      trimVagueResultClause("Centralized documentation access, supporting users."),
+      "Centralized documentation access.",
+    )
+  })
+
+  it("cuts a clause hidden behind a lead-in conjunction", () => {
+    assert.strictEqual(
+      trimVagueResultClause("Migrated the billing service to Node.js, thereby accelerating feature delivery."),
+      "Migrated the billing service to Node.js.",
+    )
+  })
+
+  it("keeps a result clause that carries a real figure or the metric marker", () => {
+    const withFigure = "Rebuilt the release pipeline on parallel builds, cutting build time by 40%."
+    assert.strictEqual(trimVagueResultClause(withFigure), withFigure)
+    const withMarker = `Rebuilt the release pipeline on parallel builds, cutting build time by ${marker}.`
+    assert.strictEqual(trimVagueResultClause(withMarker), withMarker)
+  })
+
+  it("leaves structural commas and short bullets alone", () => {
+    const listed = "Led the platform team across .NET, React and SQL."
+    assert.strictEqual(trimVagueResultClause(listed), listed)
+    const short = "Built tooling, scaling."
+    assert.strictEqual(trimVagueResultClause(short), short)
+  })
+
+  it("drops a skill whose content another entry already carries", () => {
+    const form: FormData = { ...formData, skills: [".NET/C#", "SQL"] }
+    const cleaned = enforceSourceEvidence(
+      {
+        professionalSummary: "",
+        experience: [],
+        education: [],
+        skills: [".NET/C#", "C#", "SQL", "SQL"],
+      },
+      form,
+      "Senior developer. Skills: .NET/C#, SQL.",
+    )
+    assert.deepStrictEqual(cleaned.skills, [".NET/C#", "SQL"])
   })
 })
 

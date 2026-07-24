@@ -226,6 +226,58 @@ function isSkillCovered(formSkill: string, outputSkillsLower: string): boolean {
   return tokens.every((t) => outputSkillsLower.includes(t))
 }
 
+// Words that may sit between the comma and the gerund without changing what the clause is.
+const CLAUSE_LEAD_INS = new Set(["and", "while", "thereby", "thus", "e", "enquanto", "assim"])
+const GERUND = /^[\p{L}]+(?:ing|ando|endo|indo)$/iu
+
+/**
+ * Strip a decorative result clause from the end of a bullet.
+ *
+ * The model likes to close a bullet with an outcome it cannot support — ", improving delivery
+ * predictability", ", supporting users", or a one-word stub like ", scaling." That is the same
+ * fabrication the number guard catches, minus the number: an achievement claimed without
+ * evidence. Unlike a mid-sentence edit this one is grammatically safe, because the cut lands on
+ * a comma boundary — the bullet simply ends at the last thing the source supports.
+ *
+ * A closing clause that carries a figure or the metric marker is a substantiated (or
+ * candidate-fillable) result and stays.
+ */
+export function trimVagueResultClause(bullet: string): string {
+  const text = bullet.trim()
+  const terminator = text.match(/[.;!?]+$/)?.[0] ?? ""
+  const body = terminator ? text.slice(0, -terminator.length) : text
+  const comma = body.lastIndexOf(",")
+  if (comma === -1) return text
+
+  const clause = body.slice(comma + 1).trim()
+  const head = body.slice(0, comma).trim()
+  if (!clause) return text
+  // A real figure, or the marker standing in for one the candidate will fill: keep it.
+  if (/\d/.test(clause) || /\[[^\]]*\]/.test(clause)) return text
+  const words = clause.split(/\s+/)
+  const first = words.find((w) => !CLAUSE_LEAD_INS.has(w.toLowerCase()))
+  if (!first || !GERUND.test(first)) return text
+  // Never trim a bullet down to a stub — a short head means the comma was structural, not a
+  // tacked-on outcome.
+  if (head.split(/\s+/).length < 3) return text
+  return head + terminator
+}
+
+/** Apply the trim across every bullet the document carries. */
+function trimVagueResultClauses(improved: ImprovedContent): ImprovedContent {
+  return {
+    ...improved,
+    experience: improved.experience.map((exp) => ({
+      ...exp,
+      bullets: exp.bullets.map(trimVagueResultClause),
+    })),
+    projects: improved.projects?.map((p) => ({
+      ...p,
+      bullets: p.bullets?.map(trimVagueResultClause),
+    })),
+  }
+}
+
 /**
  * Check improved content against the source for fabricated facts.
  *
@@ -325,6 +377,29 @@ export function validateImprovedContent(
 }
 
 /**
+ * Drop skill entries that say nothing the list does not already say — an exact repeat, or one
+ * whose every token is already carried by a richer entry (".NET/C#" makes a separate "C#"
+ * noise). Coverage is untouched by construction: only entries whose tokens all survive
+ * elsewhere in the list are removed.
+ */
+function dedupeSkills(skills: string[]): string[] {
+  const entries = skills
+    .map((raw) => raw.trim())
+    .filter(Boolean)
+    .map((raw) => ({ raw, key: raw.toLowerCase(), tokens: skillTokens(raw.toLowerCase()) }))
+
+  return entries
+    .filter((e, i) => {
+      if (entries.findIndex((o) => o.key === e.key) !== i) return false
+      if (e.tokens.length === 0) return true
+      return !entries.some(
+        (o) => o.tokens.length > e.tokens.length && e.tokens.every((t) => o.tokens.includes(t)),
+      )
+    })
+    .map((e) => e.raw)
+}
+
+/**
  * Deterministic last line for the fields that CAN be mechanically enforced. Prose still
  * carrying an unevidenced claim after the corrective retry can only be logged — editing a
  * sentence mechanically breaks its grammar — but skills are atomic and proficiency levels
@@ -346,7 +421,7 @@ export function enforceSourceEvidence(
   const dropped = (formData.skills || []).filter((f) => f.trim() && !isSkillCovered(f, supportedLower))
   return {
     ...improved,
-    skills: [...supported, ...dropped],
+    skills: dedupeSkills([...supported, ...dropped]),
     languages: improved.languages?.map((lang) => {
       const level = lang.proficiency?.trim().toLowerCase()
       return level && !sourceLower.includes(level) ? { language: lang.language } : lang
@@ -488,7 +563,8 @@ Candidate form data:
 8. Maintain correct tense: past for previous roles, present for current.
 9. SKILLS ARE A CLOSED SET, COVERED IN FULL: output EVERY skill from the source data — not a selection. Reorder so the ones relevant to the job description come first, and regrouping related ones is fine, but DROPPING one is not: not adding what the source lacks never licenses removing what the source has. NEVER add a skill or technology the source does not contain, NEVER swap one for a related one (JavaScript is not TypeScript — copy the source's exact term), and NEVER attach a proficiency level ("Advanced", "Intermediate") to a skill: output the bare skill name exactly as the source states it.
 10. CERTIFICATIONS, LANGUAGES, PROJECTS: include an entry ONLY when it is explicitly evidenced in the source data above. If the source lists none, return an empty array — never invent a certification, language, or project to pad the resume. Copy names verbatim from the source; do not invent an issuing body or a year the source does not state.
-11. NEVER INVENT A LANGUAGE PROFICIENCY. If the source states a level (e.g. "native", "fluent", "B2"), keep it; if it does not, omit the "proficiency" field entirely rather than guessing.
+11. A BULLET ENDS ON THE FACT. Never close one with a generic outcome clause the source does not state ("improving delivery predictability", "accelerating feature delivery", "supporting users"), and never with a dangling one-word suffix ("..., scaling."). A closing result clause is allowed ONLY when it carries a real figure from the source or the marker ${marker}. Otherwise the sentence simply stops — no flourish. Skills are also a set: never list one whose content is already inside another entry (".NET/C#" and a separate "C#" is a repeat, output only ".NET/C#").
+12. NEVER INVENT A LANGUAGE PROFICIENCY. If the source states a level (e.g. "native", "fluent", "B2"), keep it; if it does not, omit the "proficiency" field entirely rather than guessing.
 
 OUTPUT: Valid JSON only. No markdown, no code blocks, no explanation.
 {
@@ -632,6 +708,9 @@ back in the skills list exactly as the source states it. Keep everything else yo
   // Whatever the corrective retry left unsupported in the mechanically-enforceable fields
   // is removed here, not shipped.
   improved = enforceSourceEvidence(improved, input.formData, sourceText)
+  // Prompted against, then cut deterministically: an unsupported outcome tacked onto a bullet
+  // survives the corrective pass often enough that asking is not enough.
+  improved = trimVagueResultClauses(improved)
 
   logInfo("[content-improver]", "Content improvement complete", {
     summaryLength: improved.professionalSummary.length,
