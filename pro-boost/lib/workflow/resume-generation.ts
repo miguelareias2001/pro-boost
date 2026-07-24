@@ -98,6 +98,62 @@ function formDataToContent(formData: FormData): ImprovedContent {
 }
 
 /**
+ * Factual sections (certifications, languages, projects) flow from /form STRAIGHT to the
+ * renderer — the improver only owns prose (summary, experience bullets, and project bullets
+ * when the user kept the improver's project). A defined array on formData means the user
+ * reviewed that section, so it wins even when empty (they deleted everything); undefined
+ * means the payload predates the /form step and the improver's output stands.
+ *
+ * TODO(shape-unification): formData is typed FormData but at runtime carries the
+ * ExtractedResumeData shape written by /form. The reads below are defensive because of that
+ * mismatch (lib/types.ts) — fold them into the type once the shapes are unified.
+ */
+function applyFactualOverrides(content: ImprovedContent, formData: FormData): ImprovedContent {
+  const form = formData as unknown as {
+    certifications?: Array<{ name?: unknown; issuer?: unknown; year?: unknown }>
+    languages?: Array<{ language?: unknown; proficiency?: unknown }>
+    projects?: Array<{ name?: unknown; description?: unknown }>
+  }
+  const result = { ...content }
+
+  if (Array.isArray(form.certifications)) {
+    result.certifications = form.certifications
+      .filter((c) => isNonEmpty(c?.name))
+      .map((c) => ({
+        name: (c.name as string).trim(),
+        issuer: isNonEmpty(c?.issuer) ? c.issuer.trim() : undefined,
+        year: isNonEmpty(c?.year) ? c.year.trim() : undefined,
+      }))
+  }
+
+  if (Array.isArray(form.languages)) {
+    result.languages = form.languages
+      .filter((l) => isNonEmpty(l?.language))
+      .map((l) => ({
+        language: (l.language as string).trim(),
+        proficiency: isNonEmpty(l?.proficiency) ? l.proficiency.trim() : undefined,
+      }))
+  }
+
+  if (Array.isArray(form.projects)) {
+    const improvedBullets = new Map(
+      asArray<NonNullable<ImprovedContent["projects"]>[number]>(content.projects)
+        .filter((p) => isNonEmpty(p?.name))
+        .map((p) => [p.name.trim().toLowerCase(), p.bullets] as const),
+    )
+    result.projects = form.projects
+      .filter((p) => isNonEmpty(p?.name))
+      .map((p) => ({
+        name: (p.name as string).trim(),
+        description: isNonEmpty(p?.description) ? p.description.trim() : undefined,
+        bullets: improvedBullets.get((p.name as string).trim().toLowerCase()),
+      }))
+  }
+
+  return result
+}
+
+/**
  * Reduce a possibly-full street address to its city/region tail.
  *
  * `formData.address` is populated by AI extraction of the uploaded PDF, so it can carry a
@@ -173,7 +229,10 @@ export async function generateResumeHtml(input: ResumeGenerationInput): Promise<
     language,
   })
 
-  const content = input.improvedContent ?? formDataToContent(input.formData)
+  const content = applyFactualOverrides(
+    input.improvedContent ?? formDataToContent(input.formData),
+    input.formData,
+  )
 
   const html = renderResumeHtml({
     content,
