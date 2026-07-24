@@ -23,7 +23,9 @@ const IMPROVE_CACHE_TTL_SECONDS = 24 * 60 * 60
 // call returns the stored result instead of spending another model call.
 function improveCacheKey(formData: FormData, context: EvaluationSummary): string {
   const payload = [
-    "v1",
+    // Bump on every improver-prompt change, or cached content written under the old rules
+    // (score-chasing result clauses, source-language skills) keeps being served.
+    "v2",
     context.sourceResumeText ?? "",
     context.jobDescription ?? "",
     context.detectedLanguage ?? "",

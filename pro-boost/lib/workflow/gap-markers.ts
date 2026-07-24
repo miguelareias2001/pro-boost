@@ -92,6 +92,12 @@ const MARKER_WITH_CONNECTOR_RE = new RegExp(`(?:\\s+(?:${CONNECTORS}))?\\s*\\[[^
 // Connectors left dangling at a clause end after marker removal.
 const DANGLING_CONNECTOR_RE = new RegExp(`\\s+(?:${CONNECTORS})\\s*(?=[.,;:!?]|$)`, "gi")
 
+// A trailing clause left holding nothing but a gerund once its marker was removed
+// ("…, reaching" / "…, resultando"). The improver is instructed never to write one and the
+// improve step trims any that slip through, but this path also serves /form pass-through and
+// user-edited content, so the invariant is closed here too: no bullet ends on a bare gerund.
+const DANGLING_GERUND_CLAUSE_RE = /,\s*(?:and|while|thereby|thus|e|enquanto|assim|y|et|und)?\s*[\p{L}]+(?:ing|ando|endo|indo)\s*(?=[.;!?]|$)/iu
+
 /** Remove any remaining markers and tidy the sentence — the bullet stays qualitative. */
 export function stripMarkers(text: string): string {
   // Marker-free text is returned byte-identical: the grammar cleanup below must never get
@@ -101,6 +107,7 @@ export function stripMarkers(text: string): string {
   return text
     .replace(MARKER_WITH_CONNECTOR_RE, "")
     .replace(DANGLING_CONNECTOR_RE, "")
+    .replace(DANGLING_GERUND_CLAUSE_RE, "")
     .replace(/\s{2,}/g, " ")
     // Collapse space before punctuation only when the punctuation ENDS a token. A "." that
     // starts one must keep its space, or "across .NET" glues into "across.NET".

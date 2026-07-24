@@ -3,7 +3,7 @@ import { CONTENT_IMPROVEMENT_MODEL, IMPROVEMENT_REASONING_EFFORT, chatWithLoggin
 import type { EvaluationSummary } from "@/lib/evaluate/summary"
 import type { FormData } from "@/lib/types"
 import { logInfo, logError, logWarn } from "@/lib/logger"
-import { CRITERION_FIX_TEMPLATES, CRITERIA_WEIGHTS, getLanguageName, metricMarkerFor } from "@/lib/workflow/shared-templates"
+import { detectLanguage, getLanguageName, metricMarkerFor } from "@/lib/workflow/shared-templates"
 
 
 /**
@@ -239,8 +239,11 @@ const GERUND = /^[\p{L}]+(?:ing|ando|endo|indo)$/iu
  * evidence. Unlike a mid-sentence edit this one is grammatically safe, because the cut lands on
  * a comma boundary — the bullet simply ends at the last thing the source supports.
  *
- * A closing clause that carries a figure or the metric marker is a substantiated (or
- * candidate-fillable) result and stays.
+ * Only a closing clause carrying a REAL figure from the source survives. A clause whose sole
+ * "result" is the metric marker does not: the marker is optional for the candidate to fill, and
+ * once skipped the strip removes it and leaves exactly the dangling gerund this cut prevents
+ * ("…, reaching [add metric]" → "…, reaching"). A metric slot belongs in the main clause,
+ * attached by its connector at the very end — never behind a comma.
  */
 export function trimVagueResultClause(bullet: string): string {
   const text = bullet.trim()
@@ -252,9 +255,10 @@ export function trimVagueResultClause(bullet: string): string {
   const clause = body.slice(comma + 1).trim()
   const head = body.slice(0, comma).trim()
   if (!clause) return text
-  // A real figure, or the marker standing in for one the candidate will fill: keep it.
-  if (/\d/.test(clause) || /\[[^\]]*\]/.test(clause)) return text
-  const words = clause.split(/\s+/)
+  // A real figure from the source: substantiated, keep it. Digits inside a marker do not
+  // count — "[add metric]" is a slot, not a result.
+  if (/\d/.test(clause.replace(/\[[^\]]*\]/g, ""))) return text
+  const words = clause.replace(/\[[^\]]*\]/g, " ").trim().split(/\s+/)
   const first = words.find((w) => !CLAUSE_LEAD_INS.has(w.toLowerCase()))
   if (!first || !GERUND.test(first)) return text
   // Never trim a bullet down to a stub — a short head means the comma was structural, not a
@@ -279,6 +283,26 @@ function trimVagueResultClauses(improved: ImprovedContent): ImprovedContent {
 }
 
 /**
+ * Whether the output is a TRANSLATION of the source resume rather than a rewrite in the same
+ * language.
+ *
+ * Every lexical guard below ("does this word appear in the source?") is only meaningful within
+ * one language. Across languages it inverts: a correctly translated "Social media management"
+ * has no token in a Portuguese source, so the guard reads legitimate output as fabricated —
+ * which is exactly how a PT resume against an EN vacancy ended up shipping its skills section
+ * back in Portuguese (every translated skill deleted as "unsupported", every source skill
+ * restored verbatim).
+ *
+ * The checks that survive translation are the ones on tokens that do not translate: figures,
+ * company names, project names. Those stay on. The lexical ones are skipped, and the closed-set
+ * invariant is carried by the prompt plus a count check instead.
+ */
+function isTranslating(sourceText: string, outputLanguage: string | undefined): boolean {
+  const target = (outputLanguage || "en").slice(0, 2).toLowerCase()
+  return detectLanguage(sourceText) !== target
+}
+
+/**
  * Check improved content against the source for fabricated facts.
  *
  * This guard used to run on the finished HTML, which meant parsing headings back out of a
@@ -291,10 +315,12 @@ export function validateImprovedContent(
   formData: FormData,
   sourceText: string | undefined,
   missingKeywords: string[] = [],
+  outputLanguage?: string,
 ): { ok: boolean; warnings: string[] } {
   const warnings: string[] = []
   if (!sourceText) return { ok: true, warnings }
   const sourceLower = sourceText.toLowerCase()
+  const translating = isTranslating(sourceText, outputLanguage)
 
   const checkClaims = (text: string, where: string) => {
     for (const claim of extractQuantifiedClaims(text)) {
@@ -331,45 +357,59 @@ export function validateImprovedContent(
     }
   }
 
-  // Skills are a closed set: everything in the output must be evidenced in the source or
-  // in the user's own form skill list.
-  const formSkillsLower = (formData.skills || []).map((s) => s.trim().toLowerCase()).filter(Boolean)
-  for (const skill of improved.skills) {
-    if (!isSkillSupported(skill, sourceLower, formSkillsLower)) {
-      warnings.push(`Skill "${skill}" is not evidenced in the source resume`)
-    }
-  }
+  const formSkills = (formData.skills || []).map((s) => s.trim()).filter(Boolean)
 
-  // ...and a covering one: every skill the candidate actually has must survive into the
-  // output. Only checked when the model produced a skill list at all — an empty list is a
-  // shape failure handled by normalization and by enforceSourceEvidence, not a targeted drop.
-  if (improved.skills.length > 0) {
-    const outputSkillsLower = improved.skills.join(" | ").toLowerCase()
-    for (const formSkill of formData.skills || []) {
-      if (!isSkillCovered(formSkill, outputSkillsLower)) {
-        warnings.push(`Skill "${formSkill}" from the source was dropped from the output`)
+  if (translating) {
+    // Cross-language the only checkable skills invariant is arity: N source skills in, at least
+    // N entries out. Regrouping can legitimately merge two into one, so this catches a wholesale
+    // drop, not a single one.
+    if (formSkills.length > 0 && improved.skills.length < Math.ceil(formSkills.length / 2)) {
+      warnings.push(`Skills list shrank from ${formSkills.length} source skills to ${improved.skills.length} — translate every skill, drop none`)
+    }
+  } else {
+    // Skills are a closed set: everything in the output must be evidenced in the source or
+    // in the user's own form skill list.
+    const formSkillsLower = formSkills.map((s) => s.toLowerCase())
+    for (const skill of improved.skills) {
+      if (!isSkillSupported(skill, sourceLower, formSkillsLower)) {
+        warnings.push(`Skill "${skill}" is not evidenced in the source resume`)
       }
     }
-  }
 
-  // A language proficiency the source never states was guessed.
-  for (const lang of improved.languages ?? []) {
-    const level = lang.proficiency?.trim().toLowerCase()
-    if (level && !sourceLower.includes(level)) {
-      warnings.push(`Language proficiency "${lang.proficiency}" (${lang.language || "unnamed language"}) is not stated in the source resume`)
+    // ...and a covering one: every skill the candidate actually has must survive into the
+    // output. Only checked when the model produced a skill list at all — an empty list is a
+    // shape failure handled by normalization and by enforceSourceEvidence, not a targeted drop.
+    if (improved.skills.length > 0) {
+      const outputSkillsLower = improved.skills.join(" | ").toLowerCase()
+      for (const formSkill of formSkills) {
+        if (!isSkillCovered(formSkill, outputSkillsLower)) {
+          warnings.push(`Skill "${formSkill}" from the source was dropped from the output`)
+        }
+      }
     }
-  }
 
-  // The missing-keywords list is shown to the model verbatim, which makes it the known
-  // injection vector: a listed keyword that shows up in the output prose without source
-  // evidence was planted to game the score, not surfaced from the resume.
-  for (const kw of missingKeywords) {
-    const k = kw.trim().toLowerCase()
-    if (!k || sourceLower.includes(k)) continue
-    const inSummary = improved.professionalSummary.toLowerCase().includes(k)
-    const inBullets = improved.experience.some((exp) => exp.bullets.some((b) => b.toLowerCase().includes(k)))
-    if (inSummary || inBullets) {
-      warnings.push(`Job-description keyword "${kw}" appears in the output but has no evidence in the source resume`)
+    // A language proficiency the source never states was guessed. Skipped when translating:
+    // "native" is the correct rendering of a source that says "língua materna".
+    for (const lang of improved.languages ?? []) {
+      const level = lang.proficiency?.trim().toLowerCase()
+      if (level && !sourceLower.includes(level)) {
+        warnings.push(`Language proficiency "${lang.proficiency}" (${lang.language || "unnamed language"}) is not stated in the source resume`)
+      }
+    }
+
+    // The missing-keywords list is shown to the model verbatim, which makes it the known
+    // injection vector: a listed keyword that shows up in the output prose without source
+    // evidence was planted, not surfaced from the resume. Also lexical, so also same-language
+    // only — a translated resume legitimately carries the vacancy's English term for a skill
+    // its Portuguese source evidences.
+    for (const kw of missingKeywords) {
+      const k = kw.trim().toLowerCase()
+      if (!k || sourceLower.includes(k)) continue
+      const inSummary = improved.professionalSummary.toLowerCase().includes(k)
+      const inBullets = improved.experience.some((exp) => exp.bullets.some((b) => b.toLowerCase().includes(k)))
+      if (inSummary || inBullets) {
+        warnings.push(`Job-description keyword "${kw}" appears in the output but has no evidence in the source resume`)
+      }
     }
   }
 
@@ -382,9 +422,23 @@ export function validateImprovedContent(
  * noise). Coverage is untouched by construction: only entries whose tokens all survive
  * elsewhere in the list are removed.
  */
+/**
+ * One capitalization convention across the whole skills list.
+ *
+ * The model mixes cases inside a single list ("copywriting" next to "Social media management"),
+ * which reads as sloppy in the rendered document. Leading-cap is applied only when the entry
+ * starts with a plain lowercase letter and does not spell its own casing: "iOS", "eBay",
+ * ".NET" and "C#" are left exactly as written.
+ */
+function normalizeSkillCase(skill: string): string {
+  if (!/^[a-z]/.test(skill)) return skill
+  if (/^[a-z][A-Z]/.test(skill)) return skill
+  return skill.charAt(0).toUpperCase() + skill.slice(1)
+}
+
 function dedupeSkills(skills: string[]): string[] {
   const entries = skills
-    .map((raw) => raw.trim())
+    .map((raw) => normalizeSkillCase(raw.trim()))
     .filter(Boolean)
     .map((raw) => ({ raw, key: raw.toLowerCase(), tokens: skillTokens(raw.toLowerCase()) }))
 
@@ -409,9 +463,16 @@ export function enforceSourceEvidence(
   improved: ImprovedContent,
   formData: FormData,
   sourceText: string | undefined,
+  outputLanguage?: string,
 ): ImprovedContent {
-  if (!sourceText) return improved
+  if (!sourceText) return { ...improved, skills: dedupeSkills(improved.skills) }
   const sourceLower = sourceText.toLowerCase()
+  // Translated output cannot be matched against the source token by token (see isTranslating).
+  // Enforcing it there deletes every correctly translated skill and restores the source ones
+  // verbatim, i.e. it PRODUCES the bug it is meant to prevent. Dedupe and casing still apply.
+  if (isTranslating(sourceText, outputLanguage)) {
+    return { ...improved, skills: dedupeSkills(improved.skills) }
+  }
   const formSkillsLower = (formData.skills || []).map((s) => s.trim().toLowerCase()).filter(Boolean)
   const supported = improved.skills.filter((s) => isSkillSupported(s, sourceLower, formSkillsLower))
   // Both directions enforced: unsupported skills are removed, and any source skill the model
@@ -430,32 +491,20 @@ export function enforceSourceEvidence(
 }
 
 /**
- * Selects the top N criteria to focus on for this iteration,
- * batched by weight tier to avoid overwhelming the model.
+ * Build the improvement prompt.
+ *
+ * Deliberately NOT in here: the evaluator's criteria, their weights, the current score, the
+ * target score, the per-criterion feedback and the red flags. Spec §6 (Goodhart) — the
+ * generator writes the best true resume for a human and an ATS; the score is diagnostic and
+ * never the target. Feeding the rubric in made the model optimize the metric instead: with
+ * "Quantifiable Achievements — 4/10, weight=14%" on screen it manufactured a result clause for
+ * every bullet, which is precisely the failure the fabrication guards then had to clean up.
+ *
+ * What the model gets instead is the vacancy (legitimate targeting, spec §6) and static quality
+ * rules. A shortfall the evaluator found — missing metrics above all — is information for the
+ * CANDIDATE, surfaced through the evaluation report and the pre-generation gap-fill step, not
+ * an instruction to the writer.
  */
-function selectTargetCriteria(
-  weakCriteria: EvaluationSummary["weakCriteria"],
-  iteration: number,
-): EvaluationSummary["weakCriteria"] {
-  if (weakCriteria.length <= 3) return weakCriteria
-
-  const sorted = [...weakCriteria].sort((a, b) => {
-    const weightA = CRITERIA_WEIGHTS[a.id] || 0
-    const weightB = CRITERIA_WEIGHTS[b.id] || 0
-    return weightB - weightA
-  })
-
-  // Tier 1 (iteration 0): Top 3 by weight — typically 47%+ of score
-  // Tier 2 (iteration 1): Next 3
-  // Tier 3 (iteration 2+): All remaining
-  const batchSize = 3
-  const startIdx = Math.min(iteration * batchSize, sorted.length)
-  const endIdx = Math.min(startIdx + batchSize, sorted.length)
-
-  const batch = sorted.slice(startIdx, endIdx)
-  return batch.length > 0 ? batch : sorted.slice(0, batchSize)
-}
-
 function buildImprovementPrompt(input: ContentImproverInput): string {
   const ctx = input.evaluationContext
   const isRetry = input.iteration > 0
@@ -463,81 +512,45 @@ function buildImprovementPrompt(input: ContentImproverInput): string {
   const langName = getLanguageName(detectedLanguage)
   const marker = metricMarkerFor(detectedLanguage)
 
-  // Select target criteria for this iteration (tiered batching)
-  const targetCriteria = selectTargetCriteria(ctx.weakCriteria, input.iteration)
+  // The vacancy itself — what the rewrite is aimed at. Capped: beyond a couple of thousand
+  // characters a job ad is boilerplate (benefits, equal-opportunity text) that only dilutes it.
+  const vacancyBlock = [
+    ctx.targetRole ? `Target role: ${ctx.targetRole}` : "",
+    ctx.seniority ? `Seniority: ${ctx.seniority}` : "",
+    ctx.jobDescription?.trim()
+      ? `Job description:\n"""\n${ctx.jobDescription.trim().slice(0, 2000)}\n"""`
+      : "",
+  ].filter(Boolean).join("\n")
 
-  const fixDirectives = targetCriteria.map((c, i) => {
-    const weight = CRITERIA_WEIGHTS[c.id] || 0
-    const potentialGain = Math.round((10 - (c.score || 0)) * weight / 10)
-    const actionTemplate = CRITERION_FIX_TEMPLATES[c.id] ?? "Improve this criterion to score 9+/10."
-    const subBullets = c.subDimensions.length > 0
-      ? c.subDimensions.map((sd) => `  - ${sd.label} (${sd.score}/10): ${sd.feedback}`).join("\n")
-      : `  - ${c.feedback}`
-    return `${i + 1}. [${c.label} — ${c.score}/10, weight=${weight}%, potential gain=+${potentialGain}pts]
-${subBullets}
-   ACTION: ${actionTemplate}`
-  }).join("\n\n")
-
-  // Missing keywords are targeting information, never license to add: a keyword may only
-  // enter the output when the source already evidences it. The rest stays out of the CV
-  // and reaches the candidate as a flagged gap through the evaluation instead.
+  // Vacancy terminology is targeting information, never license to add: a term may only enter
+  // the output when the source already evidences it. The rest stays out of the CV and reaches
+  // the candidate as a flagged gap through the evaluation instead.
   const keywordsBlock = ctx.missingKeywords.length > 0
-    ? `KEYWORDS THE JOB DESCRIPTION ASKS FOR THAT THE RESUME WAS SCORED AS MISSING:
+    ? `TERMS THE VACANCY USES THAT THE RESUME DOES NOT:
 ${ctx.missingKeywords.slice(0, 8).map((kw) => `- "${kw}"`).join("\n")}
-For each keyword, exactly one of two moves:
-- The source resume EVIDENCES it (the skill/technology/practice appears there, possibly under different wording) → surface that evidence prominently, using the job description's term.
-- The source does NOT evidence it → LEAVE IT OUT ENTIRELY. Not in the summary, not in skills, not in a bullet. An unevidenced keyword is the candidate's gap to close, never yours to paper over.`
+For each term, exactly one of two moves:
+- The source resume EVIDENCES it (the skill/technology/practice appears there, possibly under different wording) → surface that evidence prominently, using the vacancy's term.
+- The source does NOT evidence it → LEAVE IT OUT ENTIRELY. Not in the summary, not in skills, not in a bullet. An unevidenced term is the candidate's gap to close, never yours to paper over.`
     : ""
-
-  // Build strengths preservation block
-  const strengthsBlock = ctx.strongCriteria?.length > 0
-    ? ctx.strongCriteria.slice(0, 3).map((c) => `- ${c.label} (${c.score}/10)`).join("\n")
-    : ctx.topStrengths.slice(0, 3).join("\n")
-
-  // Build red flags
-  const redFlagsBlock = ctx.redFlags.length > 0
-    ? `\nCRITICAL RED FLAGS (must resolve):\n${ctx.redFlags.map((f) => `- ${f}`).join("\n")}`
-    : ""
-
-  // Dynamic few-shot examples based on actual weak areas
-  const needsQuantification = targetCriteria.some((c) => c.id === "quantification_metrics")
-  const needsActionVerbs = targetCriteria.some((c) => c.id === "achievement_language")
-
-  let examplesBlock = ""
-  if (needsQuantification || needsActionVerbs) {
-    examplesBlock = `
-REWRITE PATTERNS (illustrative structure — the numbers MUST come from the source resume, never invented):
-${needsActionVerbs ? `- "Responsible for managing the sales team" → "Directed [source-stated team size] sales team; [source-stated outcome]."
-- "Worked on improving website performance" → "Optimized [source-stated system]; [source-stated measurable gain]."` : ""}
-${needsQuantification ? `- "Improved customer satisfaction" → "[Source-stated metric] through [source-stated action]."
-- "Managed multiple projects" → "Coordinated [source-stated count] projects [source-stated result]."` : ""}
-IMPORTANT: The brackets above are placeholders. Only fill them with numbers/facts that literally appear in the source resume. If a metric is not in the source, write the literal marker ${marker} — never invent one to fill the slot.
-`
-  }
 
   return `You are an expert resume writer improving resume CONTENT. You output ONLY structured JSON — no HTML, no formatting, no markdown.
 
-${isRetry ? `>>> RETRY ${input.iteration}/${input.maxIterations - 1} — previous attempt scored ${ctx.overallScore}/100. Target is 85+.` : `Current score: ${ctx.overallScore}/100. Target: 85+.`}
+${isRetry ? `>>> RETRY ${input.iteration}/${input.maxIterations - 1} — the previous attempt was rejected for the reasons listed at the end.` : ""}
+Your job is the best TRUE resume this candidate's facts support, targeted at the vacancy below. You are not scored and there is no number to hit.
 
-LANGUAGE: Write ALL content in ${langName} (${detectedLanguage}) — the language of the job description. If the source resume is written in a different language, TRANSLATE its content into ${langName}, conservatively:
-- NEVER translate company names or other proper nouns — copy them verbatim.
-- For job titles, certification names and degree names where you are not certain of the standard ${langName} equivalent, KEEP THE ORIGINAL TERM (optionally followed by a ${langName} translation in parentheses). Never invent a degree equivalence.
-- Translation changes the wording only — every fact, number and date stays exactly as in the source.
+LANGUAGE: Write ALL content in ${langName} (${detectedLanguage}) — the language of the job description. If the source resume is written in a different language, TRANSLATE its content into ${langName}, conservatively.
+KEEP IN THE ORIGINAL (copy verbatim): employer and institution names, product and project names, other proper nouns, and official degree names.
+TRANSLATE, ALWAYS, WITHOUT EXCEPTION — leaving any of these in the source language is an error:
+- month names and the "still in this role" word: write "September 2023 – Present" in ${langName}, never the source language's spelling.
+- every skill label.
+- every language name and every proficiency level ("Portuguese (native)", not the source's wording). CEFR codes (A1–C2) are written as-is.
+- job titles, when the standard ${langName} equivalent is clear. Where you are genuinely unsure, keep the original term followed by a ${langName} translation in parentheses. Never invent a degree equivalence.
+Translation changes the wording only — every fact, number and date stays exactly as in the source.
 
-=== EVALUATION FEEDBACK ===
-Current overall: ${ctx.overallScore}/100. ATS: ${ctx.atsScore}/100.
-
-${isRetry ? `Focusing on TIER ${input.iteration + 1} criteria (highest potential gain):\n` : ""}
-PRIORITY FIXES (apply each deeply):
-${fixDirectives}
-
-${examplesBlock}
+=== TARGET VACANCY ===
+${vacancyBlock || "(No vacancy details provided — rewrite for general clarity and truthfulness.)"}
 
 ${keywordsBlock}
-
-PRESERVE THESE STRENGTHS:
-${strengthsBlock}
-${redFlagsBlock}
 
 === SOURCE DATA ===
 Original resume text:
@@ -554,16 +567,17 @@ Candidate form data:
 
 === CRITICAL RULES ===
 1. NEVER INVENT A NUMBER OR A FACT. Every percentage, currency amount, team size, user count, year count, company and achievement you write MUST appear literally in the source data above. Do NOT use "qualified ranges" or approximations as cover to invent figures.
-2. WHEN A METRIC IS MISSING, WRITE THE MARKER ${marker} — exactly that literal text, in place of the number. It tells the candidate where to add their own figure. A bullet with an invented "40%" is a failure. Use the marker at most once per bullet, and only where a number genuinely belongs. Place it so the sentence stays complete and grammatical if the marker and the connector immediately before it are deleted — put the connector + marker at the END of the sentence: "Cut deployment time through parallel builds by ${marker}" is CORRECT; "Cut deployment time by ${marker} through parallel builds" is WRONG (deleting the marker strands "by" mid-sentence).
+2. A BULLET ENDS ON THE FACT. Write [strong verb] + [what you actually did]. A result clause is allowed ONLY when the source states the result — then use the source's own figure. When the source states no result, the sentence simply STOPS after the fact: no comma, no closing clause, no flourish. "Managed the company's social media accounts across three platforms." is a COMPLETE, correct bullet. Never write a clause you cannot substantiate — not ", reaching a wider audience", not ", resulting in stronger engagement", not ", contributing to growth".
+   OPTIONAL METRIC SLOT: where the source implies a measurable result but omits the number, you MAY close the bullet with a connector + the literal marker ${marker} so the candidate can fill it in — at most once per bullet, and ONLY at the very end of the main clause, NEVER after a comma and NEVER after a gerund. "Grew the newsletter audience by ${marker}" is CORRECT. "Grew the newsletter audience, reaching ${marker}" is WRONG. If in doubt, omit the slot and end on the fact.
 3. THE MARKER IS FOR PROSE ONLY (professionalSummary and bullets). In every other field — "dates", "degree", "school", "year", "issuer", "proficiency", any name — NEVER write ${marker} or any bracketed placeholder such as "[add dates]". If the source does not state a factual value, output an empty string "" for that field.
 4. PROFESSIONAL SUMMARY MUST BE GROUNDED: build it ONLY from the candidate's actual role, skills, and qualifications as they appear in the source. Never invent metrics, achievements, team sizes, revenue, user counts, or years of experience the source does not state. Tightening phrasing is allowed; adding facts is not — and that covers technologies, methodologies, and practices too: never name a skill, tool, or discipline in the summary that the source does not contain.
 5. Rewrite bullets using strong action verbs: Led, Drove, Built, Cut, Grew, Optimized, Launched, Delivered.
-6. Every experience bullet should follow: [Action verb] + [What] + [Quantified result], where the quantified result is either taken from the source or written as ${marker}.
+6. Do NOT pad bullets to a fixed shape. A resume without metrics is a resume without metrics — that is the candidate's gap to close, reported to them separately, and inventing or gesturing at results to fill the space is the worst thing you can do here.
 7. Keep the professional summary to 2-3 punchy sentences.
 8. Maintain correct tense: past for previous roles, present for current.
-9. SKILLS ARE A CLOSED SET, COVERED IN FULL: output EVERY skill from the source data — not a selection. Reorder so the ones relevant to the job description come first, and regrouping related ones is fine, but DROPPING one is not: not adding what the source lacks never licenses removing what the source has. NEVER add a skill or technology the source does not contain, NEVER swap one for a related one (JavaScript is not TypeScript — copy the source's exact term), and NEVER attach a proficiency level ("Advanced", "Intermediate") to a skill: output the bare skill name exactly as the source states it.
+9. SKILLS ARE A CLOSED SET, COVERED IN FULL: output EVERY skill from the source data — not a selection. Reorder so the ones relevant to the vacancy come first (tools and hard skills before practices and soft skills), and regrouping related ones is fine, but DROPPING one is not: not adding what the source lacks never licenses removing what the source has. NEVER add a skill or technology the source does not contain, NEVER swap one for a related one (JavaScript is not TypeScript — copy the source's exact term), and NEVER attach a proficiency level ("Advanced", "Intermediate") to a skill. Translate each label into ${langName} (rule: LANGUAGE above) and keep the capitalization consistent across the whole list.
 10. CERTIFICATIONS, LANGUAGES, PROJECTS: include an entry ONLY when it is explicitly evidenced in the source data above. If the source lists none, return an empty array — never invent a certification, language, or project to pad the resume. Copy names verbatim from the source; do not invent an issuing body or a year the source does not state.
-11. A BULLET ENDS ON THE FACT. Never close one with a generic outcome clause the source does not state ("improving delivery predictability", "accelerating feature delivery", "supporting users"), and never with a dangling one-word suffix ("..., scaling."). A closing result clause is allowed ONLY when it carries a real figure from the source or the marker ${marker}. Otherwise the sentence simply stops — no flourish. Skills are also a set: never list one whose content is already inside another entry (".NET/C#" and a separate "C#" is a repeat, output only ".NET/C#").
+11. NO REPEATS: never list a skill whose content is already inside another entry (".NET/C#" and a separate "C#" is a repeat, output only ".NET/C#"), and never restate in the summary a sentence a bullet already makes.
 12. NEVER INVENT A LANGUAGE PROFICIENCY. If the source states a level (e.g. "native", "fluent", "B2"), keep it; if it does not, omit the "proficiency" field entirely rather than guessing.
 
 OUTPUT: Valid JSON only. No markdown, no code blocks, no explanation.
@@ -667,10 +681,11 @@ export async function improveResumeContent(
   const prompt = buildImprovementPrompt(input)
   const sourceText = input.evaluationContext.sourceResumeText
   const missingKeywords = input.evaluationContext.missingKeywords ?? []
-  const marker = metricMarkerFor(input.evaluationContext.detectedLanguage || input.language)
+  const outputLanguage = input.evaluationContext.detectedLanguage || input.language
+  const marker = metricMarkerFor(outputLanguage)
 
   let improved = await runImprovementCall(input, prompt, input.iteration === 0 ? 0.5 : 0.3)
-  let check = validateImprovedContent(improved, input.formData, sourceText, missingKeywords)
+  let check = validateImprovedContent(improved, input.formData, sourceText, missingKeywords, outputLanguage)
 
   if (!check.ok) {
     logWarn("[content-improver]", "Unsupported claims in improved content — running corrective pass", {
@@ -694,7 +709,7 @@ back in the skills list exactly as the source states it. Keep everything else yo
 
     // Temperature 0.2: this is a correction, not a second creative attempt.
     improved = await runImprovementCall(input, corrective, 0.2)
-    check = validateImprovedContent(improved, input.formData, sourceText, missingKeywords)
+    check = validateImprovedContent(improved, input.formData, sourceText, missingKeywords, outputLanguage)
     if (!check.ok) {
       // Returning the corrected-but-still-imperfect output beats failing the request. The
       // second pass reliably removes most of the invented figures even when it misses one.
@@ -707,7 +722,7 @@ back in the skills list exactly as the source states it. Keep everything else yo
 
   // Whatever the corrective retry left unsupported in the mechanically-enforceable fields
   // is removed here, not shipped.
-  improved = enforceSourceEvidence(improved, input.formData, sourceText)
+  improved = enforceSourceEvidence(improved, input.formData, sourceText, outputLanguage)
   // Prompted against, then cut deterministically: an unsupported outcome tacked onto a bullet
   // survives the corrective pass often enough that asking is not enough.
   improved = trimVagueResultClauses(improved)
