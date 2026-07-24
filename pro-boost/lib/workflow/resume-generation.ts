@@ -25,6 +25,7 @@ import { SANITIZE_CONFIG } from "@/lib/sanitize-config"
 import { renderResumeHtml } from "@/lib/render/render-resume"
 import { STYLE_PRESETS, STYLE_NAMES, resolveStyleName, type StyleName } from "@/lib/render/styles"
 import type { ImprovedContent } from "@/lib/workflow/content-improver"
+import { stripAllMarkers } from "@/lib/workflow/gap-markers"
 import { logInfo } from "@/lib/logger"
 
 export interface ResumeGenerationInput {
@@ -98,6 +99,19 @@ function formDataToContent(formData: FormData): ImprovedContent {
 }
 
 /**
+ * Compose a display dates string from whichever fields the entry actually carries.
+ *
+ * The /form writes startDate/endDate; the legacy FormData shape carried a single free-text
+ * duration. A missing side is simply omitted — never a placeholder, never a dangling dash.
+ */
+function composeDates(entry: { duration?: unknown; dates?: unknown; startDate?: unknown; endDate?: unknown }): string {
+  for (const direct of [entry.duration, entry.dates]) {
+    if (isNonEmpty(direct)) return direct.trim()
+  }
+  return [entry.startDate, entry.endDate].filter(isNonEmpty).map((s) => s.trim()).join(" – ")
+}
+
+/**
  * Factual sections (certifications, languages, projects) flow from /form STRAIGHT to the
  * renderer — the improver only owns prose (summary, experience bullets, and project bullets
  * when the user kept the improver's project). A defined array on formData means the user
@@ -110,11 +124,41 @@ function formDataToContent(formData: FormData): ImprovedContent {
  */
 function applyFactualOverrides(content: ImprovedContent, formData: FormData): ImprovedContent {
   const form = formData as unknown as {
+    experience?: Array<{ role?: unknown; position?: unknown; company?: unknown; duration?: unknown; dates?: unknown; startDate?: unknown; endDate?: unknown }>
+    education?: Array<{ degree?: unknown; school?: unknown; institution?: unknown; year?: unknown; startDate?: unknown; endDate?: unknown }>
     certifications?: Array<{ name?: unknown; issuer?: unknown; year?: unknown }>
     languages?: Array<{ language?: unknown; proficiency?: unknown }>
     projects?: Array<{ name?: unknown; description?: unknown }>
   }
   const result = { ...content }
+
+  // Per-job dates are factual: whatever the user reviewed in /form wins over anything the
+  // improver wrote. Entries match by position when the counts line up (the improver receives
+  // the form's entries and keeps them); otherwise by role+company, tolerating the improver
+  // having translated the role. An unmatched entry keeps the improver's dates — the marker
+  // strip at the render entry still guarantees no placeholder survives.
+  if (Array.isArray(form.experience)) {
+    const formExperience = form.experience
+    const keyOf = (role: unknown, company: unknown) =>
+      [role, company].filter(isNonEmpty).join("@").trim().toLowerCase()
+    result.experience = content.experience.map((exp, i) => {
+      const match = formExperience.length === content.experience.length
+        ? formExperience[i]
+        : formExperience.find((f) => keyOf(f.role ?? f.position, f.company) === keyOf(exp.role, exp.company))
+      return match ? { ...exp, dates: composeDates(match) } : exp
+    })
+  }
+
+  // Education is entirely factual (institution, degree, year) — rebuild it from the form.
+  if (Array.isArray(form.education)) {
+    result.education = form.education
+      .map((entry) => ({
+        degree: isNonEmpty(entry?.degree) ? entry.degree.trim() : "",
+        school: isNonEmpty(entry?.school) ? entry.school.trim() : isNonEmpty(entry?.institution) ? entry.institution.trim() : "",
+        year: composeDates({ duration: (entry as { year?: unknown })?.year, startDate: entry?.startDate, endDate: entry?.endDate }),
+      }))
+      .filter((entry) => entry.degree || entry.school)
+  }
 
   if (Array.isArray(form.certifications)) {
     result.certifications = form.certifications
@@ -229,9 +273,14 @@ export async function generateResumeHtml(input: ResumeGenerationInput): Promise<
     language,
   })
 
-  const content = applyFactualOverrides(
-    input.improvedContent ?? formDataToContent(input.formData),
-    input.formData,
+  // stripAllMarkers LAST, after the overrides: the invariant is that no literal "[...]"
+  // marker ever reaches the rendered document, whichever path produced each field —
+  // improver output, /form pass-through, or the unimproved formData fallback.
+  const content = stripAllMarkers(
+    applyFactualOverrides(
+      input.improvedContent ?? formDataToContent(input.formData),
+      input.formData,
+    ),
   )
 
   const html = renderResumeHtml({

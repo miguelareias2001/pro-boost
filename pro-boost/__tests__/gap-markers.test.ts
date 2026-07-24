@@ -64,6 +64,33 @@ describe("stripMarkers", () => {
   it("leaves marker-free text unchanged", () => {
     assert.strictEqual(stripMarkers("Led the platform migration"), "Led the platform migration")
   })
+
+  it("removes a mid-sentence connector together with the marker (no 'by through')", () => {
+    assert.strictEqual(
+      stripMarkers("Mentored two junior developers, reducing issue resolution time by [add metric] through structured code review"),
+      "Mentored two junior developers, reducing issue resolution time through structured code review",
+    )
+    assert.strictEqual(
+      stripMarkers("Reduzi o tempo de resolução em [adicionar métrica] através de revisões estruturadas"),
+      "Reduzi o tempo de resolução através de revisões estruturadas",
+    )
+  })
+
+  it("keeps the space before dot-initial tokens like .NET", () => {
+    assert.strictEqual(
+      stripMarkers("Delivered services across .NET/C# and C++ stacks by [add metric]"),
+      "Delivered services across .NET/C# and C++ stacks",
+    )
+    assert.strictEqual(
+      stripMarkers("Leveraged [add metric] years across .NET/C# platforms."),
+      "Leveraged years across .NET/C# platforms.",
+    )
+  })
+
+  it("removes unknown bracketed placeholders, not just the metric markers", () => {
+    assert.strictEqual(stripMarkers("[add dates]"), "")
+    assert.strictEqual(stripMarkers("BSc — IST ([add year])"), "BSc — IST")
+  })
 })
 
 describe("stripAllMarkers", () => {

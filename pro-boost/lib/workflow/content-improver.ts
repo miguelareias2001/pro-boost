@@ -360,15 +360,16 @@ Candidate form data:
 
 === CRITICAL RULES ===
 1. NEVER INVENT A NUMBER OR A FACT. Every percentage, currency amount, team size, user count, year count, company and achievement you write MUST appear literally in the source data above. Do NOT use "qualified ranges" or approximations as cover to invent figures.
-2. WHEN A METRIC IS MISSING, WRITE THE MARKER ${marker} — exactly that literal text, in place of the number. It tells the candidate where to add their own figure. A bullet reading "Cut deployment time by ${marker}" is CORRECT; the same bullet with an invented "40%" is a failure. Use the marker at most once per bullet, and only where a number genuinely belongs.
-3. PROFESSIONAL SUMMARY MUST BE GROUNDED: build it ONLY from the candidate's actual role, skills, and qualifications as they appear in the source. Never invent metrics, achievements, team sizes, revenue, user counts, or years of experience the source does not state. Tightening phrasing is allowed; adding facts is not.
-4. Rewrite bullets using strong action verbs: Led, Drove, Built, Cut, Grew, Optimized, Launched, Delivered.
-5. Every experience bullet should follow: [Action verb] + [What] + [Quantified result], where the quantified result is either taken from the source or written as ${marker}.
-6. Keep the professional summary to 2-3 punchy sentences.
-7. Maintain correct tense: past for previous roles, present for current.
-8. Skills should be 6-8 items, prioritizing those mentioned in the job description.
-9. CERTIFICATIONS, LANGUAGES, PROJECTS: include an entry ONLY when it is explicitly evidenced in the source data above. If the source lists none, return an empty array — never invent a certification, language, or project to pad the resume. Copy names verbatim from the source; do not invent an issuing body or a year the source does not state.
-10. NEVER INVENT A LANGUAGE PROFICIENCY. If the source states a level (e.g. "native", "fluent", "B2"), keep it; if it does not, omit the "proficiency" field entirely rather than guessing.
+2. WHEN A METRIC IS MISSING, WRITE THE MARKER ${marker} — exactly that literal text, in place of the number. It tells the candidate where to add their own figure. A bullet with an invented "40%" is a failure. Use the marker at most once per bullet, and only where a number genuinely belongs. Place it so the sentence stays complete and grammatical if the marker and the connector immediately before it are deleted — put the connector + marker at the END of the sentence: "Cut deployment time through parallel builds by ${marker}" is CORRECT; "Cut deployment time by ${marker} through parallel builds" is WRONG (deleting the marker strands "by" mid-sentence).
+3. THE MARKER IS FOR PROSE ONLY (professionalSummary and bullets). In every other field — "dates", "degree", "school", "year", "issuer", "proficiency", any name — NEVER write ${marker} or any bracketed placeholder such as "[add dates]". If the source does not state a factual value, output an empty string "" for that field.
+4. PROFESSIONAL SUMMARY MUST BE GROUNDED: build it ONLY from the candidate's actual role, skills, and qualifications as they appear in the source. Never invent metrics, achievements, team sizes, revenue, user counts, or years of experience the source does not state. Tightening phrasing is allowed; adding facts is not.
+5. Rewrite bullets using strong action verbs: Led, Drove, Built, Cut, Grew, Optimized, Launched, Delivered.
+6. Every experience bullet should follow: [Action verb] + [What] + [Quantified result], where the quantified result is either taken from the source or written as ${marker}.
+7. Keep the professional summary to 2-3 punchy sentences.
+8. Maintain correct tense: past for previous roles, present for current.
+9. Skills should be 6-8 items, prioritizing those mentioned in the job description.
+10. CERTIFICATIONS, LANGUAGES, PROJECTS: include an entry ONLY when it is explicitly evidenced in the source data above. If the source lists none, return an empty array — never invent a certification, language, or project to pad the resume. Copy names verbatim from the source; do not invent an issuing body or a year the source does not state.
+11. NEVER INVENT A LANGUAGE PROFICIENCY. If the source states a level (e.g. "native", "fluent", "B2"), keep it; if it does not, omit the "proficiency" field entirely rather than guessing.
 
 OUTPUT: Valid JSON only. No markdown, no code blocks, no explanation.
 {

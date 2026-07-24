@@ -77,35 +77,75 @@ export function applyGapFills(content: ImprovedContent, fills: Record<string, st
   }
 }
 
-// Connectors that dangle when the number they introduced is removed
-// ("Cut deployment time by [add metric]" → "Cut deployment time"). Per output language.
-const DANGLING_CONNECTOR_RE =
-  /\s+(?:by|to|of|in|at|per|around|about|por|em|de|para|a|até|un|una|um|uma|hasta|di|del|della|circa|auf|von|zu|etwa|à|en|dans|environ)\s*(?=[.,;:!?]|$)/gi
+// Connectors that introduced the number a marker stood for. Per output language.
+const CONNECTORS =
+  "by|to|of|in|at|per|around|about|por|em|de|para|a|até|un|una|um|uma|hasta|di|del|della|circa|auf|von|zu|etwa|à|en|dans|environ"
+
+// Any bracketed segment is treated as a marker — the localized metric markers, but also
+// factual placeholders the model is forbidden from writing yet occasionally invents
+// ("[add dates]"). The connector immediately before it is consumed in the same match:
+// removing only the marker from "cut time by [add metric] through reviews" leaves the
+// broken "cut time by through reviews", and the end-of-clause pass below cannot see a
+// connector stranded mid-sentence.
+const MARKER_WITH_CONNECTOR_RE = new RegExp(`(?:\\s+(?:${CONNECTORS}))?\\s*\\[[^\\]]*\\]`, "gi")
+
+// Connectors left dangling at a clause end after marker removal.
+const DANGLING_CONNECTOR_RE = new RegExp(`\\s+(?:${CONNECTORS})\\s*(?=[.,;:!?]|$)`, "gi")
 
 /** Remove any remaining markers and tidy the sentence — the bullet stays qualitative. */
 export function stripMarkers(text: string): string {
-  let out = text
-  for (const marker of ALL_METRIC_MARKERS) out = out.split(marker).join("")
-  return out
+  // Marker-free text is returned byte-identical: the grammar cleanup below must never get
+  // the chance to "fix" legitimate content (a company name ending in a connector word, a
+  // deliberate space before punctuation) when there was no marker to clean up after.
+  if (!/\[[^\]]*\]/.test(text)) return text
+  return text
+    .replace(MARKER_WITH_CONNECTOR_RE, "")
     .replace(DANGLING_CONNECTOR_RE, "")
     .replace(/\s{2,}/g, " ")
-    .replace(/\s+([.,;:!?])/g, "$1")
+    // Collapse space before punctuation only when the punctuation ENDS a token. A "." that
+    // starts one must keep its space, or "across .NET" glues into "across.NET".
+    .replace(/\s+([.,;:!?])(?!\w)/g, "$1")
     .replace(/\(\s*\)/g, "")
     .trim()
 }
 
-/** Final guarantee before render: the renderer never sees a marker (spec §3 — clean output). */
+/**
+ * Final guarantee before render: the renderer never sees a marker (spec §3 — clean output).
+ *
+ * Runs over EVERY field, factual ones included. The improver is forbidden from writing
+ * bracketed placeholders outside prose, but a leaked "[add dates]" in a dates field must
+ * still die here — stripped to "" it is gracefully omitted by the renderer instead of
+ * printed to the candidate's PDF.
+ */
 export function stripAllMarkers(content: ImprovedContent): ImprovedContent {
+  const opt = (s: string | undefined) => (s === undefined ? undefined : stripMarkers(s))
   return {
     ...content,
     professionalSummary: stripMarkers(content.professionalSummary),
     experience: content.experience.map((exp) => ({
-      ...exp,
+      role: stripMarkers(exp.role),
+      company: stripMarkers(exp.company),
+      dates: stripMarkers(exp.dates),
       bullets: exp.bullets.map(stripMarkers).filter((b) => b.length > 0),
     })),
+    education: content.education.map((entry) => ({
+      degree: stripMarkers(entry.degree),
+      school: stripMarkers(entry.school),
+      year: stripMarkers(entry.year),
+    })),
+    skills: content.skills.map(stripMarkers).filter((s) => s.length > 0),
+    certifications: content.certifications?.map((cert) => ({
+      name: stripMarkers(cert.name),
+      issuer: opt(cert.issuer),
+      year: opt(cert.year),
+    })),
+    languages: content.languages?.map((lang) => ({
+      language: stripMarkers(lang.language),
+      proficiency: opt(lang.proficiency),
+    })),
     projects: content.projects?.map((project) => ({
-      ...project,
-      description: project.description ? stripMarkers(project.description) : project.description,
+      name: stripMarkers(project.name),
+      description: opt(project.description),
       bullets: project.bullets?.map(stripMarkers).filter((b) => b.length > 0),
     })),
   }

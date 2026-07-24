@@ -17,7 +17,6 @@ import type { EvaluationSummary } from "@/lib/evaluate/summary"
 import type { EnhancedEvaluateResumeResponse, FormData, ReadinessLevel, ResumeWorkflowResponse } from "@/lib/types"
 import type { ResumeGenerationInput } from "@/lib/workflow/resume-generation"
 import { improveResumeContent } from "@/lib/workflow/content-improver"
-import { stripAllMarkers } from "@/lib/workflow/gap-markers"
 import { logInfo, logWarn } from "@/lib/logger"
 
 /** Score the "after" card celebrates reaching. Reporting only — nothing loops on it. */
@@ -111,9 +110,9 @@ export async function runResumeImprovementWorkflow({
     iteration: 0,
     maxIterations: 1,
     language,
-    // The renderer must never see a gap marker: fills happen in /form, and whatever the
-    // user skipped is stripped here so the output stays qualitative (spec §3).
-    improvedContent: improvedContent ? stripAllMarkers(improvedContent) : undefined,
+    // Unfilled gap markers are stripped at the render entry (generateResumeHtml), which
+    // guarantees the invariant for every path into the renderer, not just this one.
+    improvedContent,
     preferredStyle,
   })
 
