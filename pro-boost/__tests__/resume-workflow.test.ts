@@ -2,7 +2,7 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 
 import { runResumeImprovementWorkflow } from "../lib/workflow/resume-workflow"
-import { validateImprovedContent } from "../lib/workflow/content-improver"
+import { validateImprovedContent, enforceSourceEvidence } from "../lib/workflow/content-improver"
 import { metricMarkerFor } from "../lib/workflow/shared-templates"
 import type { ImprovedContent } from "../lib/workflow/content-improver"
 import type { EvaluationSummary } from "../lib/evaluate/summary"
@@ -233,6 +233,101 @@ describe("fabrication guard", () => {
     assert.strictEqual(result.ok, true)
   })
 
+})
+
+describe("source-evidence guard: skills, JD keywords, proficiency levels", () => {
+  const source =
+    "Senior developer at Acme. Skills: JavaScript, React, Node.js, technical leadership. English (fluent)."
+
+  function content(overrides: Partial<ImprovedContent>): ImprovedContent {
+    return { professionalSummary: "", experience: [], education: [], skills: [], ...overrides }
+  }
+
+  it("accepts skills evidenced in the source, whole-phrase or reworded", () => {
+    const result = validateImprovedContent(
+      content({ skills: ["JavaScript", "React", "Technical Leadership"] }),
+      formData,
+      source,
+    )
+    assert.strictEqual(result.ok, true)
+  })
+
+  it("flags an injected technology and a JavaScript→TypeScript swap", () => {
+    const result = validateImprovedContent(
+      content({ skills: ["TypeScript", "Kubernetes"] }),
+      formData,
+      source,
+    )
+    assert.strictEqual(result.ok, false)
+    assert.match(result.warnings.join(" "), /TypeScript/)
+    assert.match(result.warnings.join(" "), /Kubernetes/)
+  })
+
+  it("flags a proficiency level attached to a real skill", () => {
+    const result = validateImprovedContent(content({ skills: ["JavaScript (Advanced)"] }), formData, source)
+    assert.strictEqual(result.ok, false)
+    assert.match(result.warnings[0], /Advanced/)
+  })
+
+  it("flags an invented language proficiency but keeps one the source states", () => {
+    const result = validateImprovedContent(
+      content({
+        languages: [
+          { language: "English", proficiency: "Fluent" },
+          { language: "German", proficiency: "Advanced" },
+        ],
+      }),
+      formData,
+      source,
+    )
+    assert.strictEqual(result.ok, false)
+    assert.strictEqual(result.warnings.length, 1)
+    assert.match(result.warnings[0], /German/)
+  })
+
+  it("flags a missing JD keyword planted in the summary or bullets without evidence", () => {
+    const result = validateImprovedContent(
+      content({
+        professionalSummary: "Engineer with deep Kubernetes expertise.",
+        experience: [{ role: "Dev", company: "Acme", dates: "", bullets: ["Applied microservices principles"] }],
+      }),
+      formData,
+      source,
+      ["Kubernetes", "Microservices", "React"],
+    )
+    assert.strictEqual(result.ok, false)
+    assert.match(result.warnings.join(" "), /Kubernetes/)
+    assert.match(result.warnings.join(" "), /Microservices/)
+    // "React" is in the source, so surfacing it anywhere is legitimate.
+    assert.ok(!result.warnings.join(" ").includes("React"))
+  })
+
+  it("enforceSourceEvidence removes unsupported skills and detaches invented proficiencies", () => {
+    const cleaned = enforceSourceEvidence(
+      content({
+        skills: ["JavaScript", "Kubernetes", "Cloud Architecture & Performance Optimization"],
+        languages: [
+          { language: "English", proficiency: "Fluent" },
+          { language: "German", proficiency: "Advanced" },
+        ],
+      }),
+      formData,
+      source,
+    )
+    assert.deepStrictEqual(cleaned.skills, ["JavaScript"])
+    assert.deepStrictEqual(cleaned.languages, [
+      { language: "English", proficiency: "Fluent" },
+      { language: "German" },
+    ])
+  })
+
+  it("falls back to the user's own form skills when every output skill is fabricated", () => {
+    const cleaned = enforceSourceEvidence(content({ skills: ["Kubernetes", "Terraform"] }), formData, source)
+    assert.deepStrictEqual(cleaned.skills, formData.skills)
+  })
+})
+
+describe("metric marker localization", () => {
   it("returns a language-appropriate marker", () => {
     assert.strictEqual(metricMarkerFor("pt"), "[adicionar métrica]")
     assert.strictEqual(metricMarkerFor("en"), "[add metric]")

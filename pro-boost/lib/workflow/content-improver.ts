@@ -182,6 +182,34 @@ function extractQuantifiedClaims(text: string): QuantifiedClaim[] {
   return claims
 }
 
+// Connector/filler words that carry no skill identity of their own — a composite skill's
+// evidence lives in its content tokens, not in these.
+const SKILL_STOPWORDS = new Set([
+  "and", "or", "with", "of", "for", "in", "the", "using",
+  "e", "de", "da", "do", "das", "dos", "em", "com", "para", "y", "et", "und",
+])
+
+// Split kept permissive for the symbols that spell tech names — "c#", "c++" and ".net"
+// must survive as single tokens or they could never be matched against the source.
+function skillTokens(skillLower: string): string[] {
+  return skillLower.split(/[^a-z0-9#+.]+/).filter((t) => t.length > 1 && !SKILL_STOPWORDS.has(t))
+}
+
+/**
+ * A skill is supported when the source text (or the user's own form skill list) evidences
+ * it — as a whole phrase, or token-by-token for composites/rewordings. Token-by-token is
+ * what catches the three observed fabrication shapes: an injected technology ("Kubernetes"),
+ * a silent swap (JavaScript → TypeScript), and an attached proficiency level ("(Advanced)").
+ */
+function isSkillSupported(skill: string, sourceLower: string, formSkillsLower: string[]): boolean {
+  const s = skill.trim().toLowerCase()
+  if (!s) return true
+  if (sourceLower.includes(s) || formSkillsLower.includes(s)) return true
+  const tokens = skillTokens(s)
+  if (tokens.length === 0) return true
+  return tokens.every((t) => sourceLower.includes(t) || formSkillsLower.some((f) => f.includes(t)))
+}
+
 /**
  * Check improved content against the source for fabricated facts.
  *
@@ -194,6 +222,7 @@ export function validateImprovedContent(
   improved: ImprovedContent,
   formData: FormData,
   sourceText: string | undefined,
+  missingKeywords: string[] = [],
 ): { ok: boolean; warnings: string[] } {
   const warnings: string[] = []
   if (!sourceText) return { ok: true, warnings }
@@ -234,7 +263,63 @@ export function validateImprovedContent(
     }
   }
 
+  // Skills are a closed set: everything in the output must be evidenced in the source or
+  // in the user's own form skill list.
+  const formSkillsLower = (formData.skills || []).map((s) => s.trim().toLowerCase()).filter(Boolean)
+  for (const skill of improved.skills) {
+    if (!isSkillSupported(skill, sourceLower, formSkillsLower)) {
+      warnings.push(`Skill "${skill}" is not evidenced in the source resume`)
+    }
+  }
+
+  // A language proficiency the source never states was guessed.
+  for (const lang of improved.languages ?? []) {
+    const level = lang.proficiency?.trim().toLowerCase()
+    if (level && !sourceLower.includes(level)) {
+      warnings.push(`Language proficiency "${lang.proficiency}" (${lang.language || "unnamed language"}) is not stated in the source resume`)
+    }
+  }
+
+  // The missing-keywords list is shown to the model verbatim, which makes it the known
+  // injection vector: a listed keyword that shows up in the output prose without source
+  // evidence was planted to game the score, not surfaced from the resume.
+  for (const kw of missingKeywords) {
+    const k = kw.trim().toLowerCase()
+    if (!k || sourceLower.includes(k)) continue
+    const inSummary = improved.professionalSummary.toLowerCase().includes(k)
+    const inBullets = improved.experience.some((exp) => exp.bullets.some((b) => b.toLowerCase().includes(k)))
+    if (inSummary || inBullets) {
+      warnings.push(`Job-description keyword "${kw}" appears in the output but has no evidence in the source resume`)
+    }
+  }
+
   return { ok: warnings.length === 0, warnings }
+}
+
+/**
+ * Deterministic last line for the fields that CAN be mechanically enforced. Prose still
+ * carrying an unevidenced claim after the corrective retry can only be logged — editing a
+ * sentence mechanically breaks its grammar — but skills are atomic and proficiency levels
+ * detachable, so here the invariant is enforced rather than requested.
+ */
+export function enforceSourceEvidence(
+  improved: ImprovedContent,
+  formData: FormData,
+  sourceText: string | undefined,
+): ImprovedContent {
+  if (!sourceText) return improved
+  const sourceLower = sourceText.toLowerCase()
+  const formSkillsLower = (formData.skills || []).map((s) => s.trim().toLowerCase()).filter(Boolean)
+  const skills = improved.skills.filter((s) => isSkillSupported(s, sourceLower, formSkillsLower))
+  return {
+    ...improved,
+    // A fully-fabricated list falls back to the user's own — never an empty section.
+    skills: skills.length > 0 ? skills : formData.skills || [],
+    languages: improved.languages?.map((lang) => {
+      const level = lang.proficiency?.trim().toLowerCase()
+      return level && !sourceLower.includes(level) ? { language: lang.language } : lang
+    }),
+  }
 }
 
 /**
@@ -286,13 +371,15 @@ ${subBullets}
    ACTION: ${actionTemplate}`
   }).join("\n\n")
 
-  // Build missing keywords block
+  // Missing keywords are targeting information, never license to add: a keyword may only
+  // enter the output when the source already evidences it. The rest stays out of the CV
+  // and reaches the candidate as a flagged gap through the evaluation instead.
   const keywordsBlock = ctx.missingKeywords.length > 0
-    ? `MISSING KEYWORDS — weave these naturally into the content:
-${ctx.missingKeywords.slice(0, 8).map((kw, i) => {
-  const slot = i % 3 === 0 ? "Professional Summary" : i % 3 === 1 ? "Skills section" : "Experience bullet"
-  return `- "${kw}" → ${slot}`
-}).join("\n")}`
+    ? `KEYWORDS THE JOB DESCRIPTION ASKS FOR THAT THE RESUME WAS SCORED AS MISSING:
+${ctx.missingKeywords.slice(0, 8).map((kw) => `- "${kw}"`).join("\n")}
+For each keyword, exactly one of two moves:
+- The source resume EVIDENCES it (the skill/technology/practice appears there, possibly under different wording) → surface that evidence prominently, using the job description's term.
+- The source does NOT evidence it → LEAVE IT OUT ENTIRELY. Not in the summary, not in skills, not in a bullet. An unevidenced keyword is the candidate's gap to close, never yours to paper over.`
     : ""
 
   // Build strengths preservation block
@@ -362,12 +449,12 @@ Candidate form data:
 1. NEVER INVENT A NUMBER OR A FACT. Every percentage, currency amount, team size, user count, year count, company and achievement you write MUST appear literally in the source data above. Do NOT use "qualified ranges" or approximations as cover to invent figures.
 2. WHEN A METRIC IS MISSING, WRITE THE MARKER ${marker} — exactly that literal text, in place of the number. It tells the candidate where to add their own figure. A bullet with an invented "40%" is a failure. Use the marker at most once per bullet, and only where a number genuinely belongs. Place it so the sentence stays complete and grammatical if the marker and the connector immediately before it are deleted — put the connector + marker at the END of the sentence: "Cut deployment time through parallel builds by ${marker}" is CORRECT; "Cut deployment time by ${marker} through parallel builds" is WRONG (deleting the marker strands "by" mid-sentence).
 3. THE MARKER IS FOR PROSE ONLY (professionalSummary and bullets). In every other field — "dates", "degree", "school", "year", "issuer", "proficiency", any name — NEVER write ${marker} or any bracketed placeholder such as "[add dates]". If the source does not state a factual value, output an empty string "" for that field.
-4. PROFESSIONAL SUMMARY MUST BE GROUNDED: build it ONLY from the candidate's actual role, skills, and qualifications as they appear in the source. Never invent metrics, achievements, team sizes, revenue, user counts, or years of experience the source does not state. Tightening phrasing is allowed; adding facts is not.
+4. PROFESSIONAL SUMMARY MUST BE GROUNDED: build it ONLY from the candidate's actual role, skills, and qualifications as they appear in the source. Never invent metrics, achievements, team sizes, revenue, user counts, or years of experience the source does not state. Tightening phrasing is allowed; adding facts is not — and that covers technologies, methodologies, and practices too: never name a skill, tool, or discipline in the summary that the source does not contain.
 5. Rewrite bullets using strong action verbs: Led, Drove, Built, Cut, Grew, Optimized, Launched, Delivered.
 6. Every experience bullet should follow: [Action verb] + [What] + [Quantified result], where the quantified result is either taken from the source or written as ${marker}.
 7. Keep the professional summary to 2-3 punchy sentences.
 8. Maintain correct tense: past for previous roles, present for current.
-9. Skills should be 6-8 items, prioritizing those mentioned in the job description.
+9. SKILLS ARE A CLOSED SET: output 6-8 skills SELECTED from the source data, reordered so the ones relevant to the job description come first. NEVER add a skill or technology the source does not contain, NEVER swap one for a related one (JavaScript is not TypeScript — copy the source's exact term), and NEVER attach a proficiency level ("Advanced", "Intermediate") to a skill: output the bare skill name exactly as the source states it.
 10. CERTIFICATIONS, LANGUAGES, PROJECTS: include an entry ONLY when it is explicitly evidenced in the source data above. If the source lists none, return an empty array — never invent a certification, language, or project to pad the resume. Copy names verbatim from the source; do not invent an issuing body or a year the source does not state.
 11. NEVER INVENT A LANGUAGE PROFICIENCY. If the source states a level (e.g. "native", "fluent", "B2"), keep it; if it does not, omit the "proficiency" field entirely rather than guessing.
 
@@ -393,7 +480,7 @@ OUTPUT: Valid JSON only. No markdown, no code blocks, no explanation.
 }`
 }
 
-const SYSTEM_PROMPT = "You are an expert resume writer who improves resume content. Output ONLY valid JSON with improved resume sections. No HTML, no markdown, no code blocks. Do NOT include any reasoning, thinking, analysis, or preamble — your entire response MUST start with the character { and contain nothing before or after the JSON object. Preserve all factual information from the source, and never invent facts."
+const SYSTEM_PROMPT = "You are an expert resume writer who improves resume content. Output ONLY valid JSON with improved resume sections. No HTML, no markdown, no code blocks. Do NOT include any reasoning, thinking, analysis, or preamble — your entire response MUST start with the character { and contain nothing before or after the JSON object. Preserve all factual information from the source, and never invent facts. Never introduce a skill, technology, tool, keyword, or proficiency level that the source content does not contain."
 
 /** One improvement call: prompt in, parsed and shape-normalized content out. */
 async function runImprovementCall(
@@ -471,10 +558,11 @@ export async function improveResumeContent(
 
   const prompt = buildImprovementPrompt(input)
   const sourceText = input.evaluationContext.sourceResumeText
+  const missingKeywords = input.evaluationContext.missingKeywords ?? []
   const marker = metricMarkerFor(input.evaluationContext.detectedLanguage || input.language)
 
   let improved = await runImprovementCall(input, prompt, input.iteration === 0 ? 0.5 : 0.3)
-  let check = validateImprovedContent(improved, input.formData, sourceText)
+  let check = validateImprovedContent(improved, input.formData, sourceText, missingKeywords)
 
   if (!check.ok) {
     logWarn("[content-improver]", "Unsupported claims in improved content — running corrective pass", {
@@ -490,12 +578,13 @@ export async function improveResumeContent(
 Each item below is a fact you wrote that does NOT appear in the source data. You invented it.
 ${check.warnings.slice(0, 10).map((w) => `- ${w}`).join("\n")}
 
-Rewrite the JSON. For every item above, either use the real figure from the source data, or
-replace the number with the literal marker ${marker}. Keep everything else you wrote intact.`
+Rewrite the JSON. For each item above: a number → use the real figure from the source data or
+the literal marker ${marker}; a skill, technology, keyword, or proficiency level → REMOVE it
+(or restore the exact term the source uses). Keep everything else you wrote intact.`
 
     // Temperature 0.2: this is a correction, not a second creative attempt.
     improved = await runImprovementCall(input, corrective, 0.2)
-    check = validateImprovedContent(improved, input.formData, sourceText)
+    check = validateImprovedContent(improved, input.formData, sourceText, missingKeywords)
     if (!check.ok) {
       // Returning the corrected-but-still-imperfect output beats failing the request. The
       // second pass reliably removes most of the invented figures even when it misses one.
@@ -505,6 +594,10 @@ replace the number with the literal marker ${marker}. Keep everything else you w
       })
     }
   }
+
+  // Whatever the corrective retry left unsupported in the mechanically-enforceable fields
+  // is removed here, not shipped.
+  improved = enforceSourceEvidence(improved, input.formData, sourceText)
 
   logInfo("[content-improver]", "Content improvement complete", {
     summaryLength: improved.professionalSummary.length,
