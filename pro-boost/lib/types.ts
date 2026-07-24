@@ -76,6 +76,7 @@ export interface GenerateDocumentResponse {
   variation: 1
   attempts?: ResumeWorkflowAttempt[]
   finalEvaluation?: EnhancedEvaluateResumeResponse
+  scoreRegressed?: boolean
   reachedTarget?: boolean
   targetScore?: number
   maxIterations?: number
@@ -180,6 +181,9 @@ export interface ResumeWorkflowResponse {
   variation: 1
   finalEvaluation: EnhancedEvaluateResumeResponse
   attempts: ResumeWorkflowAttempt[]
+  /** The rescore came in BELOW the original score. Reported, never hidden — the before/after
+   *  card must not paint a drop as an improvement (spec §5, honest calibration). */
+  scoreRegressed: boolean
   reachedTarget: boolean
   targetScore: number
   maxIterations: number

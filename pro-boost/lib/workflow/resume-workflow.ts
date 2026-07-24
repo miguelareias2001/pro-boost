@@ -119,9 +119,26 @@ export async function runResumeImprovementWorkflow({
   const finalEvaluation = await rescore(deps, content, evaluationContext)
   const finalScore = finalEvaluation?.overallScore ?? initialScore
 
+  // The pre-refactor loop reverted a regression to its best-scoring previous iteration. That
+  // guard did not "survive" the refactor because what it reverted TO no longer exists: there is
+  // one candidate now, not a series, and the only alternative is the candidate's own unimproved
+  // resume — which is what they paid to replace. So a regression is REPORTED, not hidden: the
+  // rescore is echoed as-is and the UI states a drop in neutral terms (spec §5, honest
+  // calibration). Note the two scores are not strictly comparable — the "before" scored the
+  // uploaded document, the "after" scores a re-rendered one — which is why ATS/structure
+  // criteria should be assigned deterministically rather than re-scored (spec §5, open).
+  const scoreRegressed = !!finalEvaluation && finalScore < initialScore
+  if (scoreRegressed) {
+    logWarn("[resume-workflow]", "Rescore came in below the original — reporting the drop, not hiding it", {
+      initialScore,
+      finalScore,
+    })
+  }
+
   logInfo("[resume-workflow]", "Workflow complete", {
     initialScore,
     finalScore,
+    scoreRegressed,
     rescored: !!finalEvaluation,
     improved: !!improvedContent,
   })
@@ -135,6 +152,7 @@ export async function runResumeImprovementWorkflow({
       { iteration: 0, score: initialScore, readinessLevel: toReadinessLevel(evaluationContext.readinessLevel), summary: "Original resume" },
       { iteration: 1, score: finalScore, readinessLevel: finalEvaluation?.readinessLevel ?? "unknown", summary: finalEvaluation?.summary ?? "Improved resume" },
     ],
+    scoreRegressed,
     reachedTarget: finalScore >= targetScore,
     targetScore,
     maxIterations: 1,
