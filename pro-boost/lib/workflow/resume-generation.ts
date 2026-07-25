@@ -25,6 +25,8 @@ import { SANITIZE_CONFIG } from "@/lib/sanitize-config"
 import { renderResumeHtml } from "@/lib/render/render-resume"
 import { STYLE_PRESETS, STYLE_NAMES, resolveStyleName, type StyleName } from "@/lib/render/styles"
 import type { ImprovedContent } from "@/lib/workflow/content-improver"
+import { stripAllMarkers } from "@/lib/workflow/gap-markers"
+import { localizeDateString, localizeLanguageName, localizeProficiency } from "@/lib/workflow/shared-templates"
 import { logInfo } from "@/lib/logger"
 
 export interface ResumeGenerationInput {
@@ -98,18 +100,151 @@ function formDataToContent(formData: FormData): ImprovedContent {
 }
 
 /**
- * Reduce a possibly-full street address to its city/region tail.
+ * Compose a display dates string from whichever fields the entry actually carries.
  *
- * `formData.address` is populated by AI extraction of the uploaded PDF, so it can carry a
- * full street address ("Rua das Flores 12, 3º Esq, 1200-192 Lisboa"). RenderContact.city
- * contracts city/region only (ATS + privacy), so take the last comma segment and strip
- * postal-code digits rather than trusting the field.
+ * The /form writes startDate/endDate; the legacy FormData shape carried a single free-text
+ * duration. A missing side is simply omitted — never a placeholder, never a dangling dash.
+ */
+function composeDates(entry: { duration?: unknown; dates?: unknown; startDate?: unknown; endDate?: unknown }): string {
+  for (const direct of [entry.duration, entry.dates]) {
+    if (isNonEmpty(direct)) return direct.trim()
+  }
+  return [entry.startDate, entry.endDate].filter(isNonEmpty).map((s) => s.trim()).join(" – ")
+}
+
+/**
+ * Factual sections (certifications, languages, projects) flow from /form STRAIGHT to the
+ * renderer — the improver only owns prose (summary, experience bullets, and project bullets
+ * when the user kept the improver's project). A defined array on formData means the user
+ * reviewed that section, so it wins even when empty (they deleted everything); undefined
+ * means the payload predates the /form step and the improver's output stands.
+ *
+ * TODO(shape-unification): formData is typed FormData but at runtime carries the
+ * ExtractedResumeData shape written by /form. The reads below are defensive because of that
+ * mismatch (lib/types.ts) — fold them into the type once the shapes are unified.
+ */
+function applyFactualOverrides(content: ImprovedContent, formData: FormData): ImprovedContent {
+  const form = formData as unknown as {
+    experience?: Array<{ role?: unknown; position?: unknown; company?: unknown; duration?: unknown; dates?: unknown; startDate?: unknown; endDate?: unknown }>
+    education?: Array<{ degree?: unknown; school?: unknown; institution?: unknown; year?: unknown; startDate?: unknown; endDate?: unknown }>
+    certifications?: Array<{ name?: unknown; issuer?: unknown; year?: unknown }>
+    languages?: Array<{ language?: unknown; proficiency?: unknown }>
+    projects?: Array<{ name?: unknown; description?: unknown }>
+  }
+  const result = { ...content }
+
+  // Per-job dates are factual: whatever the user reviewed in /form wins over anything the
+  // improver wrote. Entries match by position when the counts line up (the improver receives
+  // the form's entries and keeps them); otherwise by role+company, tolerating the improver
+  // having translated the role. An unmatched entry keeps the improver's dates — the marker
+  // strip at the render entry still guarantees no placeholder survives.
+  if (Array.isArray(form.experience)) {
+    const formExperience = form.experience
+    const keyOf = (role: unknown, company: unknown) =>
+      [role, company].filter(isNonEmpty).join("@").trim().toLowerCase()
+    result.experience = content.experience.map((exp, i) => {
+      const match = formExperience.length === content.experience.length
+        ? formExperience[i]
+        : formExperience.find((f) => keyOf(f.role ?? f.position, f.company) === keyOf(exp.role, exp.company))
+      return match ? { ...exp, dates: composeDates(match) } : exp
+    })
+  }
+
+  // Education is entirely factual (institution, degree, year) — rebuild it from the form.
+  if (Array.isArray(form.education)) {
+    result.education = form.education
+      .map((entry) => ({
+        degree: isNonEmpty(entry?.degree) ? entry.degree.trim() : "",
+        school: isNonEmpty(entry?.school) ? entry.school.trim() : isNonEmpty(entry?.institution) ? entry.institution.trim() : "",
+        year: composeDates({ duration: (entry as { year?: unknown })?.year, startDate: entry?.startDate, endDate: entry?.endDate }),
+      }))
+      .filter((entry) => entry.degree || entry.school)
+  }
+
+  if (Array.isArray(form.certifications)) {
+    result.certifications = form.certifications
+      .filter((c) => isNonEmpty(c?.name))
+      .map((c) => ({
+        name: (c.name as string).trim(),
+        issuer: isNonEmpty(c?.issuer) ? c.issuer.trim() : undefined,
+        year: isNonEmpty(c?.year) ? c.year.trim() : undefined,
+      }))
+  }
+
+  if (Array.isArray(form.languages)) {
+    result.languages = form.languages
+      .filter((l) => isNonEmpty(l?.language))
+      .map((l) => ({
+        language: (l.language as string).trim(),
+        proficiency: isNonEmpty(l?.proficiency) ? l.proficiency.trim() : undefined,
+      }))
+  }
+
+  if (Array.isArray(form.projects)) {
+    const improvedBullets = new Map(
+      asArray<NonNullable<ImprovedContent["projects"]>[number]>(content.projects)
+        .filter((p) => isNonEmpty(p?.name))
+        .map((p) => [p.name.trim().toLowerCase(), p.bullets] as const),
+    )
+    result.projects = form.projects
+      .filter((p) => isNonEmpty(p?.name))
+      .map((p) => ({
+        name: (p.name as string).trim(),
+        description: isNonEmpty(p?.description) ? p.description.trim() : undefined,
+        bullets: improvedBullets.get((p.name as string).trim().toLowerCase()),
+      }))
+  }
+
+  return result
+}
+
+// Segments that are a street line rather than a place: house numbers, floors, apartments.
+const STREET_SEGMENT_RE = /\b(?:rua|avenida|av|travessa|praca|praça|largo|estrada|urbanizacao|urbanização|lote|andar|esq|dto|dtº|esqº|apt|apartamento|bloco|calle|carrer|street|st|road|rd|avenue|ave|lane|ln|drive|dr|suite|apt|floor|strasse|straße|rue|via)\b/i
+
+/**
+ * Reduce a possibly-full street address to its city/region part.
+ *
+ * `formData.address` is either typed into /form's "Location" field ("Porto, Portugal") or
+ * populated by AI extraction of the uploaded PDF, where it can carry a full street address
+ * ("Rua das Flores 12, 3º Esq, 1200-192 Lisboa"). RenderContact.city contracts city/region only
+ * (ATS + privacy).
+ *
+ * Taking the LAST comma segment was wrong for the common case: "Porto, Portugal" collapsed to
+ * "Portugal" and the candidate's city disappeared from the header. Street-looking segments are
+ * dropped instead, and up to two place segments are kept — city plus country/region is the
+ * shape a resume header wants.
  */
 function cityFromAddress(address: unknown): string | undefined {
   if (typeof address !== "string") return undefined
-  const lastSegment = address.split(",").map((s) => s.trim()).filter(Boolean).pop() ?? ""
-  const city = lastSegment.replace(/\d[\d\s-]*/g, " ").replace(/\s{2,}/g, " ").trim()
-  return city || undefined
+  const places = address
+    .split(",")
+    .map((segment) => segment.replace(/\d[\d\s/-]*/g, " ").replace(/\s{2,}/g, " ").trim())
+    .filter((segment) => segment.length > 1 && !STREET_SEGMENT_RE.test(segment))
+  return places.slice(-2).join(", ") || undefined
+}
+
+/**
+ * Rewrite the closed-set factual fields into the output language.
+ *
+ * These fields come from /form and never pass through the improver (applyFactualOverrides runs
+ * after it and overwrites them), so no prompt rule can localize them — an English document
+ * otherwise ships "Setembro 2023 – Presente" and "Português (língua materna)".
+ */
+function localizeFactualFields(content: ImprovedContent, language: string): ImprovedContent {
+  const date = (value: string) => localizeDateString(value, language)
+  return {
+    ...content,
+    experience: content.experience.map((entry) => ({ ...entry, dates: date(entry.dates) })),
+    education: content.education.map((entry) => ({ ...entry, year: date(entry.year) })),
+    certifications: content.certifications?.map((entry) => ({
+      ...entry,
+      year: entry.year ? date(entry.year) : entry.year,
+    })),
+    languages: content.languages?.map((entry) => ({
+      language: localizeLanguageName(entry.language, language),
+      proficiency: entry.proficiency ? localizeProficiency(entry.proficiency, language) : entry.proficiency,
+    })),
+  }
 }
 
 /**
@@ -173,7 +308,18 @@ export async function generateResumeHtml(input: ResumeGenerationInput): Promise<
     language,
   })
 
-  const content = input.improvedContent ?? formDataToContent(input.formData)
+  // stripAllMarkers LAST, after the overrides: the invariant is that no literal "[...]"
+  // marker ever reaches the rendered document, whichever path produced each field —
+  // improver output, /form pass-through, or the unimproved formData fallback.
+  const content = stripAllMarkers(
+    localizeFactualFields(
+      applyFactualOverrides(
+        input.improvedContent ?? formDataToContent(input.formData),
+        input.formData,
+      ),
+      language,
+    ),
+  )
 
   const html = renderResumeHtml({
     content,

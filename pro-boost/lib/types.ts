@@ -55,6 +55,9 @@ export interface CreditBalanceData {
 export interface GenerateDocumentRequest {
   type: DocumentType
   formData: FormData
+  /** Improved (and gap-filled) content from the /form review step — when present the
+   *  server skips the improve call and only renders + rescores. */
+  improvedContent?: import("@/lib/workflow/content-improver").ImprovedContent
 }
 
 export interface GeneratedFile {
@@ -73,6 +76,7 @@ export interface GenerateDocumentResponse {
   variation: 1
   attempts?: ResumeWorkflowAttempt[]
   finalEvaluation?: EnhancedEvaluateResumeResponse
+  scoreRegressed?: boolean
   reachedTarget?: boolean
   targetScore?: number
   maxIterations?: number
@@ -116,7 +120,7 @@ export interface EnhancedEvaluateResumeResponseCriterion {
 
 export type ReadinessLevel = "not-ready" | "needs-work" | "good" | "excellent"
 
-export type DetectedLanguage = "pt" | "en" | "es" | "fr" | "de" | "other"
+export type DetectedLanguage = "pt" | "en" | "es" | "fr" | "de" | "it" | "other"
 
 export interface EvaluationMetadata {
   promptVersion: string
@@ -140,7 +144,7 @@ export interface RoadmapAction {
 export interface EnhancedEvaluateResumeResponse {
   overallScore: number // 0 - 100
   criteria: EnhancedEvaluateResumeResponseCriterion[]
-  detectedLanguage?: DetectedLanguage // ISO language code detected from resume content
+  detectedLanguage?: DetectedLanguage // output language for the whole pipeline — the JD's language, not the resume's (spec §4)
   readinessLevel: ReadinessLevel
   atsScore: number // 0 - 100
   keywordMatch: KeywordMatch
@@ -177,6 +181,9 @@ export interface ResumeWorkflowResponse {
   variation: 1
   finalEvaluation: EnhancedEvaluateResumeResponse
   attempts: ResumeWorkflowAttempt[]
+  /** The rescore came in BELOW the original score. Reported, never hidden — the before/after
+   *  card must not paint a drop as an improvement (spec §5, honest calibration). */
+  scoreRegressed: boolean
   reachedTarget: boolean
   targetScore: number
   maxIterations: number
@@ -204,6 +211,23 @@ export interface ExtractedEducationEntry {
   gpa?: string
 }
 
+export interface ExtractedCertificationEntry {
+  name?: string
+  issuer?: string
+  year?: string
+}
+
+export interface ExtractedLanguageEntry {
+  language?: string
+  proficiency?: string
+}
+
+export interface ExtractedProjectEntry {
+  name?: string
+  description?: string
+  bullets?: string[]
+}
+
 export interface ExtractedResumeData {
   fullName?: string
   email?: string
@@ -218,6 +242,13 @@ export interface ExtractedResumeData {
   experience: ExtractedExperienceEntry[]
   education: ExtractedEducationEntry[]
   skills: string[]
+  certifications?: ExtractedCertificationEntry[]
+  languages?: ExtractedLanguageEntry[]
+  projects?: ExtractedProjectEntry[]
   preferredStyle?: string // template preset chosen in /form (modern|classic|minimal|corporate|vibrant)
+  // TODO(Delta F): certifications/languages/projects edited here do not yet reach the content
+  // improver — improveResumeContent() extracts them from sourceResumeText, and the FormData it
+  // receives (the ExtractedResumeData/FormData naming mismatch, lib/types.ts:4-28) carries no
+  // such fields. Plumb corrected /form values through when the mandatory two-phase /form lands.
 }
 

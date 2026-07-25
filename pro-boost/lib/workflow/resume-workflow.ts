@@ -43,6 +43,9 @@ export interface RunResumeWorkflowInput {
   language?: string
   /** User-selected template preset (modern|classic|minimal|corporate|vibrant) */
   preferredStyle?: string
+  /** Content already improved (and gap-filled) in the /form review step. When present the
+   *  improve call is skipped entirely — the improve step runs at most once per resume. */
+  improvedContent?: import("./content-improver").ImprovedContent
   dependencies?: Partial<ResumeWorkflowDependencies>
 }
 
@@ -52,6 +55,7 @@ export async function runResumeImprovementWorkflow({
   targetScore = RESUME_TARGET_SCORE,
   language,
   preferredStyle,
+  improvedContent: providedContent,
   dependencies,
 }: RunResumeWorkflowInput): Promise<ResumeWorkflowResponse> {
   const sourceResumeText = evaluationContext.sourceResumeText?.trim()
@@ -85,7 +89,7 @@ export async function runResumeImprovementWorkflow({
   logInfo("[resume-workflow]", "Workflow starting", { initialScore, targetScore })
 
   const improveContent = deps.improveContent ?? improveResumeContent
-  const improvedContent = await improveContent({
+  const improvedContent = providedContent ?? await improveContent({
     formData,
     evaluationContext,
     iteration: 0,
@@ -106,16 +110,35 @@ export async function runResumeImprovementWorkflow({
     iteration: 0,
     maxIterations: 1,
     language,
-    improvedContent: improvedContent ?? undefined,
+    // Unfilled gap markers are stripped at the render entry (generateResumeHtml), which
+    // guarantees the invariant for every path into the renderer, not just this one.
+    improvedContent,
     preferredStyle,
   })
 
   const finalEvaluation = await rescore(deps, content, evaluationContext)
   const finalScore = finalEvaluation?.overallScore ?? initialScore
 
+  // The pre-refactor loop reverted a regression to its best-scoring previous iteration. That
+  // guard did not "survive" the refactor because what it reverted TO no longer exists: there is
+  // one candidate now, not a series, and the only alternative is the candidate's own unimproved
+  // resume — which is what they paid to replace. So a regression is REPORTED, not hidden: the
+  // rescore is echoed as-is and the UI states a drop in neutral terms (spec §5, honest
+  // calibration). Note the two scores are not strictly comparable — the "before" scored the
+  // uploaded document, the "after" scores a re-rendered one — which is why ATS/structure
+  // criteria should be assigned deterministically rather than re-scored (spec §5, open).
+  const scoreRegressed = !!finalEvaluation && finalScore < initialScore
+  if (scoreRegressed) {
+    logWarn("[resume-workflow]", "Rescore came in below the original — reporting the drop, not hiding it", {
+      initialScore,
+      finalScore,
+    })
+  }
+
   logInfo("[resume-workflow]", "Workflow complete", {
     initialScore,
     finalScore,
+    scoreRegressed,
     rescored: !!finalEvaluation,
     improved: !!improvedContent,
   })
@@ -129,6 +152,7 @@ export async function runResumeImprovementWorkflow({
       { iteration: 0, score: initialScore, readinessLevel: toReadinessLevel(evaluationContext.readinessLevel), summary: "Original resume" },
       { iteration: 1, score: finalScore, readinessLevel: finalEvaluation?.readinessLevel ?? "unknown", summary: finalEvaluation?.summary ?? "Improved resume" },
     ],
+    scoreRegressed,
     reachedTarget: finalScore >= targetScore,
     targetScore,
     maxIterations: 1,

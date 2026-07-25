@@ -36,6 +36,7 @@ import {
 } from "lucide-react"
 import type { GeneratedFile, GenerateDocumentResponse, ResumeWorkflowAttempt, EnhancedEvaluateResumeResponse } from "@/lib/types"
 import { loadEvaluationSummary, type EvaluationSummary } from "@/lib/evaluate/summary"
+import type { ImprovedContent } from "@/lib/workflow/content-improver"
 import { toast } from "sonner"
 
 type GenerationStage = "ready" | "preparing" | "analyzing" | "drafting" | "refining" | "complete"
@@ -152,6 +153,7 @@ export default function GeneratePage() {
 	const router = useRouter()
 
 	const [formData, setFormData] = useState<Record<string, unknown> | null>(null)
+	const [improvedContent, setImprovedContent] = useState<ImprovedContent | null>(null)
 	const [progress, setProgress] = useState(0)
 	const [currentStep, setCurrentStep] = useState("")
 	const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([])
@@ -163,6 +165,11 @@ export default function GeneratePage() {
 	const generationStartedRef = useRef(false)
 	const [evaluationContext, setEvaluationContext] = useState<EvaluationSummary | null>(null)
 	const [csrfToken, setCsrfToken] = useState<string | null>(null)
+
+	// The rescore came in below the original. Drives the neutral (non-celebratory) variants of
+	// the success banner and the before/after card — see spec §5, honest calibration.
+	const scoreDropped =
+		!!finalEvaluation && !!evaluationContext && finalEvaluation.overallScore < evaluationContext.overallScore
 
 	// New state for redesign
 	const [generationStage, setGenerationStage] = useState<GenerationStage>("ready")
@@ -208,6 +215,18 @@ export default function GeneratePage() {
 				setFormData(JSON.parse(savedFormData))
 			} catch {
 				setFormData(null)
+			}
+		}
+
+		// Improved (and gap-filled) content from the /form review step. When present the
+		// server only renders + rescores — the improve step already ran exactly once.
+		const savedImproved = localStorage.getItem("improvedContent")
+		if (savedImproved) {
+			try {
+				const stored = JSON.parse(savedImproved) as { content?: unknown }
+				if (stored?.content) setImprovedContent(stored.content as ImprovedContent)
+			} catch {
+				setImprovedContent(null)
 			}
 		}
 
@@ -310,6 +329,7 @@ export default function GeneratePage() {
 					type: "resume",
 					formData,
 					evaluationContext,
+					...(improvedContent && { improvedContent }),
 				}),
 				signal: controller.signal,
 			})
@@ -391,7 +411,7 @@ export default function GeneratePage() {
 			toast.success("Resume generated!", { description: "Your improved resume is ready to download." })
 		}
 		setIsGenerating(false)
-	}, [formData, evaluationContext, csrfToken, router])
+	}, [formData, evaluationContext, improvedContent, csrfToken, router])
 
 	useEffect(() => {
 		if (formData && csrfToken && !generationStartedRef.current) {
@@ -641,55 +661,81 @@ export default function GeneratePage() {
 					</Card>
 				)}
 
-				{/* Success Banner */}
+				{/* Success Banner. Says the document is ready — never that it scored better, which is
+				    the score card's job. When the rescore dropped, the green tick and the word
+				    "Improved" would be a claim the numbers contradict, so both go. */}
 				{isComplete && (
-					<div className="mb-6 rounded-xl bg-gradient-to-r from-emerald-50 to-green-50 dark:from-emerald-950/30 dark:to-green-950/30 p-8 text-center animate-scaleIn">
-						<div className="flex justify-center mb-4">
-							<div className="bg-emerald-100 dark:bg-emerald-900/50 p-3 rounded-full">
-								<CheckCircle2 className="h-10 w-10 text-emerald-600" />
+					<div className={`mb-6 rounded-xl p-8 text-center animate-scaleIn ${scoreDropped ? "bg-muted/40" : "bg-gradient-to-r from-emerald-50 to-green-50 dark:from-emerald-950/30 dark:to-green-950/30"}`}>
+						{!scoreDropped && (
+							<div className="flex justify-center mb-4">
+								<div className="bg-emerald-100 dark:bg-emerald-900/50 p-3 rounded-full">
+									<CheckCircle2 className="h-10 w-10 text-emerald-600" />
+								</div>
 							</div>
-						</div>
-						<h2 className="text-2xl font-display font-bold text-emerald-900 dark:text-emerald-100 mb-1">
-							Your Improved Resume is Ready!
+						)}
+						<h2 className={`text-2xl font-display font-bold mb-1 ${scoreDropped ? "text-foreground" : "text-emerald-900 dark:text-emerald-100"}`}>
+							{scoreDropped ? "Your Rewritten Resume is Ready" : "Your Improved Resume is Ready!"}
 						</h2>
-						<p className="text-sm text-emerald-600 dark:text-emerald-400 mt-2">
+						<p className={`text-sm mt-2 ${scoreDropped ? "text-muted-foreground" : "text-emerald-600 dark:text-emerald-400"}`}>
 							{generatedFiles.length} resume{generatedFiles.length !== 1 ? "s" : ""} generated successfully
 						</p>
 					</div>
 				)}
 
-				{/* Before/After Score Card */}
-				{isComplete && finalEvaluation && evaluationContext && finalEvaluation.overallScore !== evaluationContext.overallScore && (
-					<Card className="mb-6 rounded-xl border bg-gradient-to-br from-emerald-500/5 to-green-500/5 border-emerald-500/20 animate-fadeIn">
-						<CardContent className="pt-6">
-							<h3 className="text-sm font-semibold text-center text-muted-foreground uppercase tracking-wider mb-4">Score Improvement</h3>
-							<div className="flex items-center justify-center gap-4">
-								<div className="text-center">
-									<div className="text-4xl font-bold text-muted-foreground">{evaluationContext.overallScore}</div>
-									<div className="text-xs text-muted-foreground mt-1">Before</div>
-								</div>
-								<div className="flex flex-col items-center gap-1">
-									<div className="text-2xl text-emerald-600 dark:text-emerald-400">→</div>
-									{finalEvaluation.overallScore > evaluationContext.overallScore && (
-										<span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/30 px-2 py-0.5 rounded-full">
-											+{finalEvaluation.overallScore - evaluationContext.overallScore}
+				{/* Before/After Score Card.
+				    The card renders on any difference, INCLUDING a drop. A drop is stated in neutral
+				    terms — no green, no delta badge, no claim of improvement — because presenting
+				    47 → 44 as a "Score Improvement" in green is the one thing this card must never
+				    do (spec §5, honest calibration). */}
+				{isComplete && finalEvaluation && evaluationContext && finalEvaluation.overallScore !== evaluationContext.overallScore && (() => {
+					const before = evaluationContext.overallScore
+					const after = finalEvaluation.overallScore
+					const improved = after > before
+					return (
+						<Card className={`mb-6 rounded-xl border animate-fadeIn ${improved ? "bg-gradient-to-br from-emerald-500/5 to-green-500/5 border-emerald-500/20" : "bg-muted/30 border-border"}`}>
+							<CardContent className="pt-6">
+								<h3 className="text-sm font-semibold text-center text-muted-foreground uppercase tracking-wider mb-4">
+									{improved ? "Score Improvement" : "Score Change"}
+								</h3>
+								<div className="flex items-center justify-center gap-4">
+									<div className="text-center">
+										<div className="text-4xl font-bold text-muted-foreground">{before}</div>
+										<div className="text-xs text-muted-foreground mt-1">Before</div>
+									</div>
+									<div className="flex flex-col items-center gap-1">
+										<div className={`text-2xl ${improved ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`}>→</div>
+										<span className={`text-xs font-bold px-2 py-0.5 rounded-full ${improved ? "text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/30" : "text-muted-foreground bg-muted"}`}>
+											{improved ? "+" : "−"}{Math.abs(after - before)}
 										</span>
-									)}
+									</div>
+									<div className="text-center">
+										<div className={`text-4xl font-bold ${improved ? "text-emerald-700 dark:text-emerald-400" : "text-foreground"}`}>{after}</div>
+										<div className="text-xs text-muted-foreground mt-1">After</div>
+									</div>
 								</div>
-								<div className="text-center">
-									<div className="text-4xl font-bold text-emerald-700 dark:text-emerald-400">{finalEvaluation.overallScore}</div>
-									<div className="text-xs text-muted-foreground mt-1">After</div>
-								</div>
-							</div>
-							<p className="text-center text-xs text-muted-foreground mt-4">
-								AI-optimized score · Re-evaluate to confirm final result
-							</p>
-						</CardContent>
-					</Card>
-				)}
+								<p className="text-center text-xs text-muted-foreground mt-4">
+									{improved
+										? "AI-optimized score · Re-evaluate to confirm final result"
+										: "The re-scored resume came out lower than your original. The rewrite keeps only what your resume supports, so a resume without concrete results can score lower once padding is removed. Your original is unchanged — review the gaps in your evaluation report and add real figures."}
+								</p>
+							</CardContent>
+						</Card>
+					)
+				})()}
 
 				{/* AI Transparency Notice - Delivery Disclosure */}
 				<AiTransparencyNotice variant="banner" className="mb-6" />
+
+				{/* Best-effort translation notice — PT/EN output is audited, other languages are not (spec §4) */}
+				{generatedFiles.length > 0 &&
+					evaluationContext?.detectedLanguage &&
+					!["pt", "en"].includes(evaluationContext.detectedLanguage) && (
+						<div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
+							This resume was written in the job posting&apos;s language on a best-effort basis. Please
+							review the wording — especially job titles, certifications and degree names — before
+							sending it.
+						</div>
+					)}
 
 				{/* Generated Files Grid */}
 				{generatedFiles.length > 0 && (

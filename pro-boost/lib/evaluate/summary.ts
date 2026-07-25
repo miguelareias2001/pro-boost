@@ -118,13 +118,17 @@ export function saveEvaluationSummary(summary: EvaluationSummary): void {
   }
 }
 
+// Deliberately NON-destructive. This used to remove the entry on read ("one-time
+// consumption") when /generate was the only reader. The mandatory /form step made the
+// summary a multi-page contract — /form reads it to run the improve step, then /generate
+// reads it again — so a destructive read left /generate without a job description and the
+// server correctly refused with a 400. Staleness is handled by /evaluate overwriting the
+// entry on every new evaluation, and sessionStorage dies with the tab.
 export function loadEvaluationSummary(): EvaluationSummary | null {
   if (typeof window === "undefined") return null
 
   const stored = sessionStorage.getItem(EVALUATION_SUMMARY_STORAGE_KEY)
   if (!stored) return null
-
-  sessionStorage.removeItem(EVALUATION_SUMMARY_STORAGE_KEY)
 
   try {
     return JSON.parse(stored) as EvaluationSummary

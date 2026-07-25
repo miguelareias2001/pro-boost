@@ -238,7 +238,7 @@ I have skills and am available for work`,
 }
 
 export function buildFewShotPrompt(
-  language: "pt" | "en" | "es" | "fr" | "de"
+  language: "pt" | "en" | "es" | "fr" | "de" | "it"
 ): string {
   // For English: include full calibration examples (resume excerpt + scoring)
   // For other languages: include scoring calibration only (no resume text to avoid language conflicts)

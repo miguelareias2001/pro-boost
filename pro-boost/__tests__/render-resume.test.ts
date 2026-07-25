@@ -100,6 +100,86 @@ describe("renderResumeHtml — structure", () => {
   })
 })
 
+describe("renderResumeHtml — certifications, languages, projects", () => {
+  const WITH_EXTRAS: ImprovedContent = {
+    ...CONTENT,
+    certifications: [
+      { name: "AWS Certified Solutions Architect", issuer: "Amazon Web Services", year: "2023" },
+      { name: "Certified Kubernetes Administrator" },
+    ],
+    languages: [
+      { language: "English", proficiency: "Native" },
+      { language: "Portuguese", proficiency: "Fluent" },
+      { language: "Spanish" },
+    ],
+    projects: [
+      {
+        name: "Realtime Analytics Dashboard",
+        description: "Open-source dashboard for streaming metrics.",
+        bullets: ["Handled 5k concurrent viewers.", "Adopted by 12 teams."],
+      },
+    ],
+  }
+
+  it("renders the three new sections with localized headings and content in modern and classic", () => {
+    for (const style of ["modern", "classic"] as StyleName[]) {
+      const html = renderResumeHtml(baseInput({ content: WITH_EXTRAS, style }))
+      for (const heading of ["Certifications", "Languages", "Projects"]) {
+        assert.ok(html.includes(heading), `${style}: missing heading ${heading}`)
+      }
+      assert.ok(html.includes("AWS Certified Solutions Architect"), `${style}: missing certification`)
+      assert.ok(html.includes("Amazon Web Services"), `${style}: missing issuer`)
+      assert.ok(html.includes("English (Native)"), `${style}: missing language with proficiency`)
+      // A language without a stated proficiency must not gain invented parentheses.
+      assert.ok(html.includes("Spanish") && !html.includes("Spanish ("), `${style}: proficiency invented`)
+      assert.ok(html.includes("Realtime Analytics Dashboard"), `${style}: missing project`)
+      assert.ok(html.includes("Handled 5k concurrent viewers."), `${style}: missing project bullet`)
+    }
+  })
+
+  it("uses the localized headings for pt and never the English ones", () => {
+    const html = renderResumeHtml(baseInput({ content: WITH_EXTRAS, language: "pt" }))
+    for (const heading of ["Certificações", "Idiomas", "Projetos"]) {
+      assert.ok(html.includes(heading), `missing heading: ${heading}`)
+    }
+    for (const english of ["Certifications", "Languages", "Projects"]) {
+      assert.ok(!html.includes(english), `English heading leaked: ${english}`)
+    }
+  })
+
+  it("renders no certifications/languages/projects headings when the fields are absent", () => {
+    const html = renderResumeHtml(baseInput())
+    for (const heading of ["Certifications", "Languages", "Projects"]) {
+      assert.ok(!html.includes(heading), `empty section heading was rendered: ${heading}`)
+    }
+  })
+
+  it("renders no such headings when the fields are present but empty", () => {
+    const html = renderResumeHtml(
+      baseInput({ content: { ...CONTENT, certifications: [], languages: [], projects: [] } }),
+    )
+    for (const heading of ["Certifications", "Languages", "Projects"]) {
+      assert.ok(!html.includes(heading), `empty section heading was rendered: ${heading}`)
+    }
+  })
+
+  it("escapes an XSS payload injected through a certification name or project description", () => {
+    const payload = "<script>alert(1)</script>"
+    const inputs: RenderInput[] = [
+      baseInput({ content: { ...CONTENT, certifications: [{ name: payload, issuer: payload, year: payload }] } }),
+      baseInput({ content: { ...CONTENT, languages: [{ language: payload, proficiency: payload }] } }),
+      baseInput({
+        content: { ...CONTENT, projects: [{ name: payload, description: payload, bullets: [payload] }] },
+      }),
+    ]
+    for (const input of inputs) {
+      const html = renderResumeHtml(input)
+      assert.ok(!/<script/i.test(html), "script tag survived")
+      assert.ok(html.includes("&lt;script&gt;"), "payload was not escaped")
+    }
+  })
+})
+
 describe("renderResumeHtml — determinism", () => {
   it("produces byte-identical output for identical input", () => {
     assert.strictEqual(renderResumeHtml(baseInput()), renderResumeHtml(baseInput()))
