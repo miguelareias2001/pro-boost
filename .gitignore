@@ -40,3 +40,6 @@ pnpm-debug.log*
 nohup.out
 
 .next/
+# Local agent config (may hold API keys) and private documents
+opencode.jsonc
+Documentos/
