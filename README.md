@@ -1,171 +1,114 @@
 # Pro Boost — AI Resume Optimizer
 
-Credit-based resume evaluation and optimization service powered by Together AI. Upload your resume, get an AI-powered evaluation across 10 criteria, then generate an improved version ready for download.
+Web app that evaluates a resume against a job description and produces a tailored version as a PDF. Users buy credit packs through Stripe; there are no user accounts.
 
-![Next.js](https://img.shields.io/badge/Next.js-15.5.14-black)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.9.3-blue)
-![React](https://img.shields.io/badge/React-18.3.1-61DAFB)
-![AI](https://img.shields.io/badge/AI-Together%20AI%20%7C%20Qwen3.5-9B-purple)
-![Payments](https://img.shields.io/badge/Payments-Stripe-635BFF)
-![Deploy](https://img.shields.io/badge/Deploy-Vercel-000)
+**The hosted site is no longer online.** This repository holds the source code.
 
-## Features
+## How it works
 
-- **Credit-based system** — Buy credit packs, spend 1 credit per evaluation + generation cycle
-- **AI resume evaluation** — 10 weighted criteria with radar chart visualization
-- **AI resume generation** — Improved resume from evaluation context, 6 professional styles
-- **PDF upload & download** — Upload PDF resumes for evaluation, download generated resumes as PDF
-- **Stripe payments** — Secure checkout with credit pack pricing in EUR
-- **Dark mode** — System-aware light/dark theme via `next-themes`
-- **Security hardened** — CSRF protection, rate limiting, HTML sanitization, JWT credit tokens
-- **Responsive** — Mobile-friendly UI with shadcn/ui components
+1. **Buy credits** on `/pricing` and pay through Stripe at `/checkout`. The balance is carried in a signed token in an HttpOnly cookie (90 days) and can be recovered by email.
+2. **Evaluate** at `/evaluate`: upload a PDF or DOCX (up to 10 MB, with OCR fallback for scanned PDFs) or paste the text, and paste the **job description, which is required**. The AI scores the resume and returns feedback. This step consumes 1 credit; a repeat of identical inputs within 24 hours is served from cache and consumes none.
+3. **Review** at `/form`: correct the extracted data, pick one of 5 styles (modern, classic, minimal, corporate, vibrant), then fill in any missing figures the rewrite flags.
+4. **Generate** at `/generate`: the resume is rendered, scored again and downloaded as a PDF. No extra credit. If the new score is lower, the app says so.
 
-## 3-Step Workflow
+The home page also has a free Quick-Check that scores a pasted resume with fixed rules (no AI, job description optional, rate limited).
 
-```
-1. Buy Credits        2. Evaluate Resume       3. Generate Resume
-   ┌─────────┐          ┌──────────────┐         ┌────────────────┐
-   │ Homepage │──────►   │ /evaluate    │──────►  │ /generate      │
-   │ /pricing │          │ Upload PDF   │         │ AI-improved    │
-   │ /checkout│          │ or paste text│         │ PDF download   │
-   └─────────┘          └──────────────┘         └────────────────┘
-   Select pack           AI evaluates across      AI generates improved
-   Stripe payment        10 weighted criteria     resume (no extra credit)
-```
+The output language follows the job description. Portuguese and English are the fully supported ones; Spanish, French, German and Italian are best-effort.
 
-1. **Buy Credits** — Choose a credit pack on the homepage or `/pricing`, complete payment via Stripe at `/checkout`
-2. **Evaluate Resume** — Upload a PDF or paste text at `/evaluate`; AI scores it across 10 criteria and returns detailed feedback (consumes 1 credit)
-3. **Generate Resume** — AI generates an improved resume using the evaluation context at `/generate`; download as PDF (no additional credit consumed)
+## Safeguards against invented content
 
-## Credit Pack Pricing
+The code is in [`pro-boost/lib/workflow/`](pro-boost/lib/workflow/).
 
-| Pack | Credits | Price (EUR) | Per-Credit | Savings |
-|------|---------|-------------|------------|---------|
-| Trial | 1 | €2.00 | €2.00 | — |
-| Starter | 3 | €5.99 | €2.00 | — |
-| Standard | 10 | €17.99 | €1.80 | 10% |
-| Professional | 25 | €39.99 | €1.60 | 20% |
+- The rewriting prompt forbids inventing numbers or facts. Where a figure is missing it may insert a marker such as `[add metric]` for the user to fill in; unfilled markers are removed before rendering.
+- The model's output is checked against the uploaded resume and the form data: figures with a unit (percentages, money, years, headcounts), company names, project names, skills, language proficiency levels and job-description keywords. A failed check triggers one corrective retry.
+- After that retry, unsupported skills and proficiency levels are removed, dropped skills are restored, and vague closing result clauses are trimmed. Other unsupported claims in the text are only logged.
+- When the resume is translated into another language, the word-matching checks (skills, proficiency, keywords) cannot apply; the figure, company and project checks remain.
+- The model returns structured content only. The HTML is built by code, and education, dates, certifications, languages and projects reviewed in the form take precedence over the model's.
 
-Each credit = 1 resume evaluation + 1 improved resume generation.
+These checks are heuristics, not a guarantee. Users should read the result before using it.
 
-## Tech Stack
+## Evaluation criteria
+
+| Criterion | Weight |
+|-----------|--------|
+| Keyword & Job Alignment | 20% |
+| Skills-Based Evidence | 15% |
+| Quantifiable Achievements | 14% |
+| ATS Parsing Compatibility | 12% |
+| Structure & Readability | 12% |
+| Relevance to Target Role | 12% |
+| Achievement-Oriented Language | 9% |
+| Professional Brand & Value Proposition | 6% |
+
+Each criterion is scored 0–10; the overall score (0–100) is the weighted sum. The model also returns a separate ATS score, which sets the readiness level: not-ready (<50), needs-work (50–69), good (70–84), excellent (85+).
+
+## Credit packs
+
+Prices in EUR as set in [`pro-boost/lib/pricing.ts`](pro-boost/lib/pricing.ts). No VAT is charged (small business exemption, as stated there).
+
+| Pack | Credits | Price | Per credit | Savings |
+|------|---------|-------|------------|---------|
+| Trial | 1 | €1.49 | €1.49 | — |
+| Starter | 5 | €3.99 | €0.80 | 46% |
+| Standard | 15 | €7.99 | €0.53 | 64% |
+| Professional | 50 | €14.99 | €0.30 | 80% |
+
+## Tech stack
 
 | Layer | Technology |
 |-------|------------|
-| **Frontend** | Next.js ^15.5.14, React ^18.3.1, TypeScript ^5.9.3, Tailwind CSS, shadcn/ui |
-| **Backend** | Node.js, Next.js API Routes |
-| **AI** | Together AI (together-ai ^0.39.0) with Qwen/Qwen3.5-9B |
-| **Payments** | Stripe ^22.0.0 (EUR) |
-| **Validation** | Zod ^3.25.76 |
-| **Security** | jose ^6.2.2 (JWT), sanitize-html ^2.17.2, CSRF double-submit |
-| **Rate Limiting** | @vercel/kv ^3.0.0 (Redis-backed) |
-| **Charts** | recharts 2.15.0 |
-| **PDF** | jspdf (client-side generation), unpdf ^1.4.0 (extraction), mammoth ^1.12.0 (DOCX) |
-| **Theming** | next-themes |
-| **Notifications** | sonner ^1.7.4 |
-| **Deployment** | Vercel (primary) |
+| App | Next.js 15 (App Router, API routes), React 18, TypeScript |
+| UI | Tailwind CSS, Radix UI / shadcn/ui, recharts, next-themes (light/dark) |
+| AI | `openai` SDK pointed at [LLMBase](https://llmbase.ai); default model `z-ai/glm-5.2` for both evaluation and rewriting |
+| Payments | Stripe (PaymentIntents and webhooks, EUR) |
+| Storage | Redis via `ioredis`, with an in-memory fallback |
+| Files | `unpdf`, `mammoth`, `tesseract.js` for input; `puppeteer-core` and `@sparticuz/chromium` for PDF output |
+| Email | `nodemailer` over Zoho SMTP |
+| Security | `jose` (JWT), CSRF double-submit, rate limiting, `sanitize-html`, Cloudflare Turnstile |
 
-## Quick Start
+## Quick start
+
+Requires Node.js and pnpm (version pinned in `pro-boost/package.json`).
 
 ```bash
-# Clone the repository
-git clone https://github.com/miguelareias2001/personal-branding-package.git
-cd personal-branding-package/pro-boost
+git clone https://github.com/miguelareias2001/pro-boost.git
+cd pro-boost/pro-boost
 
-# Install dependencies
-npm install
-
-# Set up environment variables
-cp .env.example .env.local
-# Edit .env.local — see docs/SETUP.md for all required keys
-
-# Start development server
-npm run dev
+pnpm install
+cp .env.example .env.local   # then fill in the keys
+pnpm dev                     # http://localhost:3000
 ```
 
-Visit http://localhost:3000 to access the app.
+You need an [LLMBase](https://llmbase.ai) API key and [Stripe](https://dashboard.stripe.com/apikeys) keys. The full list of variables, scripts and deployment steps is in [pro-boost/README.md](pro-boost/README.md). PDF export on macOS or Windows uses a locally installed Chrome (set `CHROME_PATH` if it is not in the default location).
 
-### Required API Keys
-
-- **Together AI:** https://api.together.ai — for resume evaluation and generation
-- **Stripe:** https://dashboard.stripe.com/apikeys — for payment processing
-
-See [docs/SETUP.md](docs/SETUP.md) for complete configuration instructions.
-
-## Documentation
-
-| Document | Description |
-|----------|-------------|
-| [docs/SETUP.md](docs/SETUP.md) | Local setup, environment variables, project structure |
-| [docs/API.md](docs/API.md) | Complete API reference for all 9 endpoints |
-| [docs/DEPLOYMENT-RAILWAY.md](docs/DEPLOYMENT-RAILWAY.md) | Vercel and Railway deployment guides |
-| [pro-boost/docs/](pro-boost/docs/) | Feature-specific domain documentation |
-
-## npm Scripts
-
-```bash
-npm run dev       # Start development server (localhost:3000)
-npm run build     # Build for production
-npm start         # Start production server
-npm run lint      # Run ESLint
-```
-
-## Deployment
-
-**Vercel** (recommended) — native support for KV, cron jobs, and edge functions:
-
-```bash
-# Push to GitHub, then import in Vercel dashboard
-# See docs/DEPLOYMENT-RAILWAY.md for step-by-step
-```
-
-**Railway** (alternative) — note that @vercel/kv features degrade to in-memory fallback.
-
-See [docs/DEPLOYMENT-RAILWAY.md](docs/DEPLOYMENT-RAILWAY.md) for detailed deployment instructions for both platforms.
-
-## Project Structure
+## Project structure
 
 ```
 pro-boost/
 ├── app/
-│   ├── page.tsx                    # Home — credit packs + CTA
-│   ├── layout.tsx                  # Root layout (ThemeProvider, ErrorBoundary)
-│   ├── evaluate/page.tsx           # Resume upload + evaluation results
-│   ├── generate/page.tsx           # AI resume generation + PDF download
-│   ├── checkout/page.tsx           # Stripe payment + Turnstile CAPTCHA
-│   ├── pricing/page.tsx            # Standalone pricing page
-│   ├── api/
-│   │   ├── generate-document/      # AI resume generation endpoint
-│   │   ├── evaluate-resume/        # Resume evaluation endpoint
-│   │   ├── create-payment-intent/  # Stripe PaymentIntent creation
-│   │   ├── credits/                # Credit balance, confirm, recover
-│   │   ├── webhooks/stripe/        # Stripe webhook handler
-│   │   ├── csrf-token/             # CSRF token issuance
-│   │   └── cron/                   # Scheduled cleanup jobs
-│   └── privacy-policy/ terms/ cookies/ imprint/  # Legal pages
-├── components/                     # React components (credit-balance, radar chart, etc.)
-├── lib/                            # Core logic (Together AI client, credits, pricing, etc.)
-├── middleware.ts                   # CSRF middleware
-├── next.config.mjs                 # Security headers
-└── vercel.json                     # Cron job configuration
+│   ├── page.tsx        # Home: Quick-Check and credit packs
+│   ├── pricing/  checkout/  evaluate/  form/  generate/
+│   ├── pt/             # Portuguese pages
+│   ├── api/            # API routes (below)
+│   └── …               # Legal pages
+├── components/         # UI components
+├── lib/
+│   ├── evaluate/       # Scoring engine
+│   ├── workflow/       # Rewriting, safeguards, generation
+│   ├── render/         # HTML rendering and styles
+│   └── …               # AI client, credits, Stripe, Redis, email
+├── __tests__/
+├── docs/               # Compliance and analytics notes
+└── middleware.ts       # Security headers (CSP) and locale
 ```
 
-## Evaluation Criteria (10 Dimensions)
+### API routes
 
-| Criterion | Weight |
-|-----------|--------|
-| Formatting & Readability | 10% |
-| Structure & Sections | 10% |
-| Achievement Orientation | 12% |
-| Quantification & Metrics | 10% |
-| Skills Relevance & Keywords | 12% |
-| Tailoring to Target Role | 10% |
-| ATS Optimization | 8% |
-| Clarity & Conciseness | 10% |
-| Consistency & Grammar | 9% |
-| Professional Branding | 9% |
+All under `/api`: `evaluate-resume`, `improve-content`, `generate-document`, `generate-pdf`, `quick-check`, `create-payment-intent`, `credits/balance`, `credits/confirm`, `credits/recover`, `webhooks/stripe`, `csrf-token`, `cron/cleanup-payment-intents`, `health`, `admin/evaluation-quality`.
 
-Scoring: each criterion 0–10, overall 0–100 (weighted). Readiness levels: not-ready (<50), needs-work (50–69), good (70–84), excellent (85+).
+## Other documentation
+
+The files in [`docs/`](docs/) (setup, API, deployment) were written for an earlier version and have not been updated: they still describe a different AI provider, storage and scoring. Where they differ from this README, follow the code.
 
 ## License
 

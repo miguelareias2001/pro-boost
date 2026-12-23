@@ -1,36 +1,34 @@
-# Pro Boost
+# Pro Boost — developer notes
 
-Credit-based SaaS that AI-evaluates and improves **resumes** (resume-only).
-Users buy credits via Stripe, spend **1 credit per evaluate→generate cycle**.
-No accounts — a JWT credit token rides in an HttpOnly `__Host-` cookie; Stripe
-metadata is the source of truth.
+Resume evaluation and tailoring app. No user accounts: a JWT credit token rides in an HttpOnly cookie (`__Host-` prefixed over HTTPS), and Stripe metadata is the source of truth for credit usage.
 
-> Solo-founder handover insurance: this mirrors `CLAUDE.md` for humans.
+The hosted site is no longer online. See the [root README](../README.md) for the product overview, the scoring criteria and the safeguards against invented content.
 
 ## Stack
 
 | Layer | Tech |
 |---|---|
 | Framework | Next.js 15 App Router (TypeScript strict) |
-| AI | `openai` SDK → LLMBase (`https://api.llmbase.ai/v1`), model `qwen/qwen3.6-35b-a3b` |
+| AI | `openai` SDK → LLMBase (`https://api.llmbase.ai/v1`), default model `z-ai/glm-5.2` |
 | Payments | Stripe (PaymentIntents + webhooks) |
-| Auth/credits | JWT HS256 (`jose`) — no user accounts |
-| KV | Railway Redis via `ioredis` (`REDIS_URL`) — **not** Vercel KV |
-| PDF | `puppeteer-core` + `@sparticuz/chromium` |
-| Text extract | `unpdf` (PDF), `mammoth` (DOCX), `tesseract.js` (OCR fallback) |
-| Email | `nodemailer` → Zoho SMTP (transactional only) |
+| Auth/credits | JWT HS256 (`jose`) |
+| KV | Redis via `ioredis` (`REDIS_URL`) |
+| PDF output | `puppeteer-core` + `@sparticuz/chromium` |
+| Text extraction | `unpdf` (PDF), `mammoth` (DOCX), `tesseract.js` (OCR fallback) |
+| Email | `nodemailer` → Zoho SMTP (transactional and abandoned-checkout) |
 | UI | Radix UI + Tailwind CSS |
-| Package manager | **pnpm** |
+| Package manager | pnpm |
 
-## User flow (3 steps)
+## User flow
 
-1. **Buy credits** (`/pricing` → `/checkout`) → Stripe → JWT credit token cookie
-2. **Evaluate** (`/evaluate`) → AI scores resume across **12 criteria** → consumes 1 credit
-3. **Form** (`/form`) → review + photo + style → **Generate** (`/generate`) → improved resume HTML → PDF (no extra credit)
+1. **Buy credits** (`/pricing` → `/checkout`) → Stripe → credit token cookie
+2. **Evaluate** (`/evaluate`) → resume plus a required job description, scored on 8 criteria → consumes 1 credit
+3. **Review** (`/form`) → correct the extracted data, choose a style, fill missing figures
+4. **Generate** (`/generate`) → resume HTML → PDF (no extra credit)
 
-A free, no-LLM **Quick-Check** on the home page gives an instant score before the paywall.
+The Quick-Check on the home page is rule-based (no LLM) and free.
 
-## Dev commands
+## Commands
 
 ```bash
 pnpm install
@@ -38,46 +36,40 @@ pnpm dev          # http://localhost:3000
 pnpm build
 pnpm start
 pnpm lint
-pnpm test         # __tests__/*.test.ts via tsx
+pnpm test         # runs __tests__/*.test.ts with `npx tsx` (tsx is not a listed dependency)
 ```
 
 ## Environment variables
 
-Names only — fill values in Railway (or `.env.local` for dev). See `CLAUDE.md`
-for the full list.
+Copy `.env.example` to `.env.local` for development. `.env.example` does not list every variable the code reads; the lists below do.
 
-**Required:** `LLMBASE_API_KEY`, `STRIPE_SECRET_KEY`,
-`NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `JWT_SECRET`,
-`REDIS_URL`.
+**Required:** `LLMBASE_API_KEY`, `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `JWT_SECRET` (at least 32 characters).
 
-**Optional:** `TURNSTILE_SECRET_KEY` / `NEXT_PUBLIC_TURNSTILE_SITE_KEY`,
-`CRON_SECRET`, `ADMIN_API_TOKEN`, `LLMBASE_MODEL_*` overrides,
-`NEXT_PUBLIC_APP_URL`, `ENABLE_DEBUG_LOGGING`, `LOG_LEVEL`,
-`ZOHO_SMTP_USER` / `ZOHO_SMTP_PASS`, `ERROR_WEBHOOK_URL`,
-`NEXT_PUBLIC_UMAMI_WEBSITE_ID` / `NEXT_PUBLIC_UMAMI_SRC`.
+**Also required in production:**
+
+- `REDIS_URL`: without it, state is kept in memory, per process.
+- `TURNSTILE_SECRET_KEY` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY`: outside development, checkout is rejected if the secret is missing.
+
+**Optional:**
+
+- Models: `LLMBASE_MODEL_EVALUATION`, `LLMBASE_MODEL_CONTENT_IMPROVEMENT`, `LLMBASE_MODEL_GENERATION` (no current call uses the last one; the HTML is rendered by code)
+- Endpoints: `CRON_SECRET` (needed for the cron route), `ADMIN_API_TOKEN` (at least 32 characters, for the admin route)
+- Email: `ZOHO_SMTP_USER`, `ZOHO_SMTP_PASS` (without them, email-code credit recovery does not work in production)
+- General: `NEXT_PUBLIC_APP_URL`, `CHROME_PATH`, `ENABLE_DEBUG_LOGGING`, `LOG_LEVEL`, `ERROR_WEBHOOK_URL`, `NEXT_PUBLIC_UMAMI_WEBSITE_ID`, `NEXT_PUBLIC_UMAMI_SRC`
 
 ## Deployment (Railway)
 
-1. **Redis**: add a Railway Redis plugin → copy `REDIS_URL` into the Pro Boost service.
-2. **Pro Boost service**: connect this repo, set all env vars, deploy.
-3. **Stripe webhook**: in the Stripe dashboard add an endpoint for
-   `payment_intent.succeeded` → `https://<your-domain>/api/webhooks/stripe`,
-   copy the signing secret into `STRIPE_WEBHOOK_SECRET`.
-4. **Cron**: add a Railway Cron job hitting `GET /api/cron/cleanup-payment-intents`
-   hourly with header `Authorization: Bearer <CRON_SECRET>`.
-5. **Health/uptime**: register UptimeRobot against `GET /api/health`.
-6. **Public assets** (see `public/ASSETS_NEEDED.md`): drop `favicon.ico`,
-   `icon.png`, `apple-icon.png`, `og.png`.
+1. **Redis**: add a Railway Redis service and give the app its `REDIS_URL`.
+2. **App**: connect this repo with `pro-boost/` as the root directory, set the variables, deploy.
+3. **Stripe webhook**: add an endpoint for `payment_intent.succeeded` at `https://<your-domain>/api/webhooks/stripe` and put the signing secret in `STRIPE_WEBHOOK_SECRET`.
+4. **Cron**: call `GET /api/cron/cleanup-payment-intents` hourly with the header `Authorization: Bearer <CRON_SECRET>`. It handles abandoned-checkout emails and cancels stale PaymentIntents.
+5. **Health check**: `GET /api/health`.
 
-## Critical gotchas
+## Things to know
 
-- **`enable_thinking: false` is mandatory** on every LLMBase call — without it
-  the Qwen model emits raw reasoning text → JSON parse failure + token overflow.
-- **pnpm only** — do not use npm/yarn.
-- **Railway Redis, not Vercel KV.**
-- **Stripe cents** — use `euroToCents()` (€1.49 = 149), never hardcode.
-- **Never skip sanitize-html** on AI-generated HTML.
-- **Model must never emit `<img>`** — the photo is injected server-side post-sanitize.
+- **Reasoning effort**: the AI client sends `reasoning_effort` (`medium` for evaluation, `high` for rewriting). The default model accepts only `low`, `medium` or `high`.
+- **pnpm only**: the lockfile is `pnpm-lock.yaml`.
+- **Stripe amounts are in cents**: use `euroToCents()` (€1.49 = 149).
+- **Keep `sanitize-html`** on any HTML that reaches the renderer or the PDF route.
 
-See `CLAUDE.md` for the complete spec and `docs/` for the dispute runbook +
-analytics setup.
+Compliance and analytics notes are in [`docs/`](docs/).
